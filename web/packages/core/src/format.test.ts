@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import {  possessive } from "./format";
 import type { Schemas } from "./api";
 import {
   ago,
@@ -33,7 +34,17 @@ describe("minutes", () => {
     expect(minutes(0)).toBe("");
   });
 });
+describe("possessive", () => {
+  it("adds an apostrophe after names ending in s", () => {
+    expect(possessive("James")).toBe("James’");
+    expect(possessive("Chris")).toBe("Chris’");
+  });
 
+  it("adds apostrophe-s to other names", () => {
+    expect(possessive("Vijay")).toBe("Vijay’s");
+    expect(possessive("Helga")).toBe("Helga’s");
+  });
+});
 describe("ago", () => {
   const now = Date.parse("2026-01-01T12:00:00Z");
   const at = (s: number) => new Date(now - s * 1000).toISOString();
@@ -92,6 +103,18 @@ describe("subtitles", () => {
     expect(line(t("xyz"), t(), t("und"))).toBe("XYZ, Unknown");
     expect(line(t("ENG"), t("en-US", "SDH"))).toBe("English, English SDH");
   });
+
+describe("possessive", () => {
+  it("adds an apostrophe after names ending in s", () => {
+    expect(possessive("James")).toBe("James’");
+    expect(possessive("Chris")).toBe("Chris’");
+  });
+
+  it("adds apostrophe-s to other names", () => {
+    expect(possessive("Vijay")).toBe("Vijay’s");
+    expect(possessive("Helga")).toBe("Helga’s");
+  });
+});
 
   it("past three tracks, lists the English ones and counts the other languages", () => {
     expect(line(t("eng"), t("eng", "SDH"), t("spa"), t("fre"), t("ger"))).toBe(
