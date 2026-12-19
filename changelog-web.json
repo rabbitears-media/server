@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-19",
+    "changes": [
+      "Admin: the Extensions page is now Integrations, and holds API keys and webhooks, moved from Settings."
+    ]
+  },
+  {
     "date": "2026-12-18",
     "changes": [
       "Movies, TV and YouTube no longer have an In progress filter.",
