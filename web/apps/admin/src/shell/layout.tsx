@@ -61,7 +61,7 @@ export function Layout() {
                 {r.title}
                 {r.path === "attention" ? <span className="tag warn">{attention}</span> : null}
               </NavLink>
-              {r.path === "extensions"
+              {r.path === "integrations"
                 ? extensions.flatMap((e) =>
                     e.nav.map((n) => (
                       <NavLink key={`${e.slug}/${n.path}`} to={`/x/${e.slug}/${n.path}`}>

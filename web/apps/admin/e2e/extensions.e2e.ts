@@ -32,7 +32,7 @@ test("an admin registers an extension and its entry joins the sidebar", async ({
   request,
 }) => {
   await admin(request);
-  await open(page, "extensions", "Extensions");
+  await open(page, "integrations", "Integrations");
   await page.getByRole("button", { name: "Add extension" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Extension URL").fill(fake.url);
@@ -52,7 +52,7 @@ test("an extension's page is styled as an admin card and reaches its API as the 
 }) => {
   const headers = await admin(request);
   const me = await (await request.get(`${api}/me`, { headers })).json();
-  await open(page, "extensions", "Extensions");
+  await open(page, "integrations", "Integrations");
   await side(page).getByRole("link", { name: "Fake things" }).click();
   await expect(page).toHaveURL(/\/admin\/x\/fake\/things$/);
   const card = page.locator("re-ext-fake .card");
@@ -63,7 +63,7 @@ test("an extension's page is styled as an admin card and reaches its API as the 
 });
 
 test("the same element is handed a new host as the address moves", async ({ page }) => {
-  await open(page, "extensions", "Extensions");
+  await open(page, "integrations", "Integrations");
   const h2 = page.locator("re-ext-fake .card h2");
   await page.goto("/admin/x/fake/things/3");
   await expect(h2).toHaveText("things/3");
@@ -88,7 +88,7 @@ test("the same element is handed a new host as the address moves", async ({ page
 test("extension page shows unavailable", async ({ page }) => {
   await fake.stop();
   stopped = true;
-  await open(page, "extensions", "Extensions");
+  await open(page, "integrations", "Integrations");
   await side(page).getByRole("link", { name: "Fake things" }).click();
   await expect(page.getByText("This extension is not answering")).toBeVisible();
 });

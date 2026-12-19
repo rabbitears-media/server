@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
-import { attribution, calls, page, renderAdmin, serverSettings, shell, ts } from "../test-support";
+import { calls, page, renderAdmin, shell, ts } from "../test-support";
 
 const hook = (id: number, name: string, extra = {}) => ({
   id: uid(id),
@@ -33,10 +33,8 @@ const extension = {
 
 const open = (extra = {}) =>
   renderAdmin(
-    "/settings",
+    "/integrations",
     shell({
-      "GET /settings": serverSettings,
-      "GET /attribution": attribution,
       "GET /api-keys": page([]),
       "GET /extensions": page([extension]),
       ...extra,

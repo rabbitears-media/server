@@ -1,5 +1,5 @@
-// Extensions: registered by previewing a manifest and approving it, updated the same way, and
-// listed in the sidebar.
+// Integrations: extensions, registered by previewing a manifest and approving it, updated the same
+// way, and listed in the sidebar; then API keys and webhooks.
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -64,7 +64,15 @@ const extension = (extra = {}) => ({
 });
 
 const open = (extra = {}) =>
-  renderAdmin("/extensions", shell({ "GET /extensions": page([extension()]), ...extra }));
+  renderAdmin(
+    "/integrations",
+    shell({
+      "GET /extensions": page([extension()]),
+      "GET /api-keys": page([]),
+      "GET /webhooks": page([]),
+      ...extra,
+    }),
+  );
 
 const dialog = () => screen.getByRole("dialog");
 
@@ -80,16 +88,43 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-describe("extensions", () => {
+describe("integrations", () => {
+  it("shows the Extensions, API keys and Webhooks cards, in that order", async () => {
+    open();
+    await screen.findByRole("heading", { name: "Integrations", level: 1 });
+    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual([
+      "Extensions",
+      "API keys",
+      "Webhooks",
+    ]);
+    const add = within(screen.getByRole("region", { name: "Extensions" })).getByRole("button", {
+      name: "Add extension",
+    });
+    expect(add.closest("h2")).not.toBeNull();
+  });
+
+  it("sends the Extensions page's old address to Integrations", async () => {
+    renderAdmin(
+      "/extensions",
+      shell({
+        "GET /extensions": page([extension()]),
+        "GET /api-keys": page([]),
+        "GET /webhooks": page([]),
+      }),
+    );
+    await screen.findByRole("heading", { name: "Integrations", level: 1 });
+    expect(location.pathname).toBe("/admin/integrations");
+  });
+
   it("lists the extensions and shows each one's entries in the sidebar before Settings", async () => {
     open();
-    await screen.findByRole("heading", { name: "Extensions", level: 1 });
+    await screen.findByRole("heading", { name: "Integrations", level: 1 });
     const row = screen.getByRole("row", { name: /Fake Bridge/ });
     expect(within(row).getByText("1.0.0")).toBeTruthy();
     const side = within(screen.getByRole("navigation", { name: "Admin" }));
     const links = side.getAllByRole("link").map((l) => l.textContent);
-    expect(links.slice(links.indexOf("Extensions"), links.indexOf("Settings") + 1)).toEqual([
-      "Extensions",
+    expect(links.slice(links.indexOf("Integrations"), links.indexOf("Settings") + 1)).toEqual([
+      "Integrations",
       "Fake things",
       "Settings",
     ]);

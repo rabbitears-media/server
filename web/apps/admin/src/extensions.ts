@@ -1,4 +1,4 @@
-// The extensions the sidebar and the Extensions page both read, under one cache key.
+// The extensions the sidebar and the Integrations page both read, under one cache key.
 import { ok, type Api } from "@rabbit-ears/core";
 
 export const EXTENSIONS_KEY = ["extensions"];

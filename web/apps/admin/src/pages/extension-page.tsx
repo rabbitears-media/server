@@ -96,7 +96,7 @@ export default function ExtensionPage() {
   const { slug = "", "*": path = "" } = useParams();
   const { data: list } = useSuspenseQuery(extensionsQuery(api));
   const e = list.find((x) => x.slug === slug);
-  if (!e) return <Navigate replace to="/extensions" />;
+  if (!e) return <Navigate replace to="/integrations" />;
   if (!e.entry)
     return (
       <div className="stack">

@@ -1,4 +1,4 @@
-// The Settings page's cards, but for Email and API keys: each saves as it changes, and says so.
+// The Settings page's cards, but for Email: each saves as it changes, and says so.
 import { useId, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, MIN_PASSWORD, ok, type Schemas } from "@rabbit-ears/core";

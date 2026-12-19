@@ -94,7 +94,7 @@ describe("the frame", () => {
       "Single sign-on",
       "Tasks",
       "Logs",
-      "Extensions",
+      "Integrations",
       "Settings",
       "What’s new",
     ]);

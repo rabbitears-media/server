@@ -1,9 +1,10 @@
-// Extensions: registered by previewing the manifest an extension serves and approving what it
-// asks for, kept current the same way, and removed.
+// Integrations: extensions, registered by previewing the manifest an extension serves and approving
+// what it asks for, kept current the same way, and removed; then API keys and webhooks.
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { ApiError, ok, type Schemas } from "@rabbit-ears/core";
+import { useMutation, useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
+import { ApiError, ok, paged, type Schemas } from "@rabbit-ears/core";
 import { Dialog, ErrorLine, Field, Input, messageOf } from "@rabbit-ears/web-ui";
+import { API_KEYS, ApiKeysCard } from "../components/api-keys-card";
 import {
   Card,
   Confirming,
@@ -17,6 +18,7 @@ import {
   Tag,
   type Col,
 } from "../components/common";
+import { WEBHOOKS, WebhooksCard } from "../components/webhooks-card";
 import { EXTENSIONS_KEY, extensionsQuery } from "../extensions";
 import { useAdmin } from "../session";
 
@@ -99,9 +101,30 @@ const Actions = ({
   </div>
 );
 
-export default function ExtensionsPage() {
+export default function IntegrationsPage() {
   const { api } = useAdmin();
-  const { data: list } = useSuspenseQuery(extensionsQuery(api));
+  // Read again on each visit; the cards then keep what they save in the cache.
+  const [{ data: list }, { data: keys }, { data: webhooks }] = useSuspenseQueries({
+    queries: [
+      { ...extensionsQuery(api), staleTime: 0 },
+      {
+        queryKey: API_KEYS,
+        queryFn: () =>
+          paged((offset) =>
+            ok(api.GET("/api-keys", { params: { query: { limit: 200, offset } } })),
+          ),
+        staleTime: 0,
+      },
+      {
+        queryKey: WEBHOOKS,
+        queryFn: () =>
+          paged((offset) =>
+            ok(api.GET("/webhooks", { params: { query: { limit: 200, offset } } })),
+          ),
+        staleTime: 0,
+      },
+    ],
+  });
   const [editing, setEditing] = useState<Extension | "new">();
   const cols: Col<Extension>[] = [
     {
@@ -127,17 +150,19 @@ export default function ExtensionsPage() {
   ];
   return (
     <div className="stack">
-      <Header
+      <Header title="Integrations" caption="Extensions, API keys and webhooks" />
+      <Card
         title="Extensions"
-        caption={`${list.length} extension${list.length === 1 ? "" : "s"}`}
+        action={
+          <button type="button" className="ib" onClick={() => setEditing("new")}>
+            Add extension
+          </button>
+        }
       >
-        <button type="button" className="ib p" onClick={() => setEditing("new")}>
-          Add extension
-        </button>
-      </Header>
-      <Card title="Extensions">
         <Grid cols={cols} items={list} empty="No extensions yet." rowKey={(e) => e.id} />
       </Card>
+      <ApiKeysCard keys={keys} extensions={list} />
+      <WebhooksCard webhooks={webhooks} extensions={list} />
       {editing === "new" ? <AddExtension close={() => setEditing(undefined)} /> : null}
       {editing && editing !== "new" ? (
         <ManageExtension

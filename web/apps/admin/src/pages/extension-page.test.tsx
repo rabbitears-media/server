@@ -136,9 +136,12 @@ describe("an extension's page", () => {
     expect(screen.getByRole("alert").textContent).toBe("This extension is not answering");
   });
 
-  it("returns to Extensions for a slug that is not registered", async () => {
-    renderAdmin("/x/gone/servers", shell({ "GET /extensions": page([]) }));
-    await screen.findByRole("heading", { name: "Extensions", level: 1 });
-    expect(location.pathname).toBe("/admin/extensions");
+  it("returns to Integrations for a slug that is not registered", async () => {
+    renderAdmin(
+      "/x/gone/servers",
+      shell({ "GET /extensions": page([]), "GET /api-keys": page([]), "GET /webhooks": page([]) }),
+    );
+    await screen.findByRole("heading", { name: "Integrations", level: 1 });
+    expect(location.pathname).toBe("/admin/integrations");
   });
 });
