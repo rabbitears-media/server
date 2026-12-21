@@ -399,7 +399,7 @@ func TestAScanThatChangesALibraryIsHeard(t *testing.T) {
 	film := e.movie(lib, "Film")
 	root := t.TempDir()
 	must(t, os.MkdirAll(filepath.Join(root, "A (2001)"), 0o750))
-	must(t, os.Link(fixturePath(t, "h264-high41.mp4"), filepath.Join(root, "A (2001)", "a.mp4")))
+	fixtureCopy(t, "h264-high41.mp4", filepath.Join(root, "A (2001)", "a.mp4"))
 	must(t, e.svc.Libraries.Repo().AddFolder(&library.Folder{LibraryID: lib, Path: root}, nil))
 	sc := scan.New(scan.Config{Libraries: e.svc.Libraries.Repo(), Items: e.svc.Items.Repo(), Files: e.svc.MediaFiles.Repo(),
 		Editions: e.svc.Editions.Repo(), Genres: e.svc.Genres.Repo(), People: e.svc.People.Repo(), ThumbDir: t.TempDir(),

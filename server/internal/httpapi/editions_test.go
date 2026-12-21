@@ -149,7 +149,7 @@ func TestPlaylistEntriesNameTheirEdition(t *testing.T) {
 func TestPlaybackTrustsTheDiskOverTheMark(t *testing.T) {
 	e := newEnv(t)
 	path := filepath.Join(t.TempDir(), "a.mkv")
-	must(t, os.Link(fixturePath(t, "hdr10-main10.mkv"), path))
+	fixtureCopy(t, "hdr10-main10.mkv", path)
 	m := e.probed("hdr10-main10.mkv", path)
 	files := e.svc.MediaFiles.Repo()
 	mkv, err := files.FileByPath(path)

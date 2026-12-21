@@ -22,7 +22,7 @@ func TestADiscoveredMovieIsListedAndPlaysBeforeItsMetadata(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "Lamplight (2011)")
 	must(t, os.MkdirAll(dir, 0o750))
-	must(t, os.Link(fixturePath(t, "chapters.mkv"), filepath.Join(dir, "Lamplight (2011).mkv")))
+	fixtureCopy(t, "chapters.mkv", filepath.Join(dir, "Lamplight (2011).mkv"))
 	must(t, e.svc.Libraries.Repo().AddFolder(&library.Folder{LibraryID: lib, Path: root}, nil))
 	_, v, _ := e.snapshot(e.plain.token)
 

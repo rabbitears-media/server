@@ -34,6 +34,13 @@ func fixturePath(t *testing.T, name string) string {
 	return p
 }
 
+func fixtureCopy(t *testing.T, name, dest string) {
+	t.Helper()
+	b, err := os.ReadFile(fixturePath(t, name)) //nolint:gosec // fixture path
+	must(t, err)
+	must(t, os.WriteFile(dest, b, 0o600)) //nolint:gosec // test temp dir
+}
+
 // probed adds a G-rated movie whose file is a probed fixture, the way a scan
 // stores it, in the first movie library. path overrides where the file is
 // said to live.
