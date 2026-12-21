@@ -16,6 +16,8 @@ import (
 const (
 	releaseID = "11111111-2222-3333-4444-555555555555"
 	artistID  = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+	undatedID = "33333333-2222-3333-4444-555555555555"
+	groupID   = "99999999-8888-7777-6666-555555555555"
 )
 
 var routes = map[string]string{
@@ -24,9 +26,12 @@ var routes = map[string]string{
 		 "artist-credit":[{"name":"The Example Band","artist":{"id":"` + artistID + `","name":"The Example Band"}}]},
 		{"id":"` + releaseID + `","score":98,"title":"First Light","date":"2024-03-01",
 		 "artist-credit":[{"name":"The Example Band","artist":{"id":"` + artistID + `","name":"The Example Band"}}]}]}`,
-	"/ws/2/release/" + releaseID: `{"id":"` + releaseID + `","title":"First Light","genres":[{"name":"indie rock","count":2}],
-		"release-group":{"genres":[{"name":"rock","count":5},{"name":"indie rock","count":1}]}}`,
-	"/ws/2/artist/" + artistID: `{"id":"` + artistID + `","name":"The Example Band","genres":[{"name":"rock","count":3}]}`,
+	"/ws/2/release/" + releaseID: `{"id":"` + releaseID + `","title":"First Light","date":"2024-03-07","genres":[{"name":"indie rock","count":2}],
+		"release-group":{"first-release-date":"2023-11-02","genres":[{"name":"rock","count":5},{"name":"indie rock","count":1}]}}`,
+	"/ws/2/release/" + undatedID: `{"id":"` + undatedID + `","title":"First Light","date":"",
+		"release-group":{"id":"` + groupID + `","first-release-date":"2023-11-02"}}`,
+	"/ws/2/release-group/" + groupID: `{"id":"` + groupID + `","title":"First Light","first-release-date":"2023-11"}`,
+	"/ws/2/artist/" + artistID:       `{"id":"` + artistID + `","name":"The Example Band","genres":[{"name":"rock","count":3}]}`,
 }
 
 // fake serves routes, answers 503 for the first `busy` requests, and checks
@@ -112,6 +117,21 @@ func TestReleaseFlow(t *testing.T) {
 	before := *hits
 	if _, err := c.SearchRelease(ctx, "The Example Band", "First Light"); err != nil || *hits != before {
 		t.Fatal("a repeated lookup is served from the cache")
+	}
+}
+
+// A release's date is its own, else its release group's first; a release
+// group's is its first. Each is as MusicBrainz gives it.
+func TestDetailsCarryTheReleaseDate(t *testing.T) {
+	c, _, _ := fake(t, 0)
+	ctx := context.Background()
+	for id, want := range map[string]string{releaseID: "2024-03-07", undatedID: "2023-11-02"} {
+		if d, err := c.Release(ctx, id); err != nil || d.Date != want {
+			t.Errorf("release %s: %+v %v, want date %s", id, d, err, want)
+		}
+	}
+	if d, err := c.ReleaseGroup(ctx, groupID); err != nil || d.Date != "2023-11" {
+		t.Errorf("release group: %+v %v", d, err)
 	}
 }
 

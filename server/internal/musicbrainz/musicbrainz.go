@@ -6,6 +6,7 @@ package musicbrainz
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -405,6 +406,9 @@ type Details struct {
 	// GroupID is a release's release group, and ArtistID a release's or a
 	// release group's first credited artist.
 	GroupID, ArtistID string
+	// Date is a release's or a release group's, as MusicBrainz gives it:
+	// YYYY, YYYY-MM or YYYY-MM-DD.
+	Date string
 }
 
 var mbid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -419,16 +423,19 @@ func checkID(id string) error {
 	return nil
 }
 
-// Release returns a release's genres with its release group's.
+// Release returns a release's genres with its release group's, and its
+// date, else its release group's first.
 func (c *Client) Release(ctx context.Context, id string) (*Details, error) {
 	if err := checkID(id); err != nil {
 		return nil, err
 	}
 	var r struct {
 		ID     string `json:"id"`
+		Date   string `json:"date"`
 		Genres genres `json:"genres"`
 		Group  struct {
 			ID     string `json:"id"`
+			Date   string `json:"first-release-date"`
 			Genres genres `json:"genres"`
 		} `json:"release-group"`
 		Credits []credit `json:"artist-credit"`
@@ -436,7 +443,8 @@ func (c *Client) Release(ctx context.Context, id string) (*Details, error) {
 	if err := c.get(ctx, "/release/"+id, url.Values{"inc": {"genres release-groups artist-credits"}}, &r); err != nil {
 		return nil, err
 	}
-	return &Details{ID: r.ID, Genres: names(r.Genres, r.Group.Genres), GroupID: r.Group.ID, ArtistID: first(r.Credits)}, nil
+	return &Details{ID: r.ID, Genres: names(r.Genres, r.Group.Genres), GroupID: r.Group.ID, ArtistID: first(r.Credits),
+		Date: cmp.Or(r.Date, r.Group.Date)}, nil
 }
 
 func first(cs []credit) string {
@@ -446,21 +454,23 @@ func first(cs []credit) string {
 	return cs[0].Artist.ID
 }
 
-// ReleaseGroup returns a release group's genres: an album whatever its
-// edition. A group is never a release; its id is only ever sent here.
+// ReleaseGroup returns a release group's genres and first release date:
+// an album whatever its edition. A group is never a release; its id is
+// only ever sent here.
 func (c *Client) ReleaseGroup(ctx context.Context, id string) (*Details, error) {
 	if err := checkID(id); err != nil {
 		return nil, err
 	}
 	var r struct {
 		ID      string   `json:"id"`
+		Date    string   `json:"first-release-date"`
 		Genres  genres   `json:"genres"`
 		Credits []credit `json:"artist-credit"`
 	}
 	if err := c.get(ctx, "/release-group/"+id, url.Values{"inc": {"genres artist-credits"}}, &r); err != nil {
 		return nil, err
 	}
-	return &Details{ID: r.ID, Genres: names(r.Genres), GroupID: r.ID, ArtistID: first(r.Credits)}, nil
+	return &Details{ID: r.ID, Genres: names(r.Genres), GroupID: r.ID, ArtistID: first(r.Credits), Date: r.Date}, nil
 }
 
 // Artist returns an artist's genres.

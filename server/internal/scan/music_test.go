@@ -56,11 +56,12 @@ func TestReadSong(t *testing.T) {
 
 func eqInt(a, b *int) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 
-// fakeMusic is a MusicBrainz that knows one release and one release group;
-// down fails every call and blind finds nothing by name. It records the
-// ids each endpoint was asked for.
+// fakeMusic is a MusicBrainz that knows one release and one release group,
+// both of date; down fails every call and blind finds nothing by name. It
+// records the ids each endpoint was asked for.
 type fakeMusic struct {
 	down, blind      bool
+	date             string
 	calls            int
 	releases, groups []string
 }
@@ -76,7 +77,7 @@ func (f *fakeMusic) ReleaseGroup(_ context.Context, id string) (*musicbrainz.Det
 	if id != fakeGroup {
 		return nil, musicbrainz.ErrNotFound
 	}
-	return &musicbrainz.Details{ID: id, GroupID: id, Genres: []string{"Shoegaze"}}, nil
+	return &musicbrainz.Details{ID: id, GroupID: id, Genres: []string{"Shoegaze"}, Date: f.date}, nil
 }
 
 const fakeRelease = "11111111-2222-3333-4444-555555555555"
@@ -99,7 +100,7 @@ func (f *fakeMusic) Release(_ context.Context, id string) (*musicbrainz.Details,
 	if id != fakeRelease && id != otherRelease {
 		return nil, musicbrainz.ErrNotFound
 	}
-	return &musicbrainz.Details{ID: id, GroupID: fakeGroup, Genres: []string{"Indie Rock"}}, nil
+	return &musicbrainz.Details{ID: id, GroupID: fakeGroup, Genres: []string{"Indie Rock"}, Date: f.date}, nil
 }
 
 func (f *fakeMusic) Artist(context.Context, string) (*musicbrainz.Details, error) {
@@ -332,6 +333,28 @@ func TestAlbumArtFollowsAReplacedSong(t *testing.T) {
 	}
 	if _, err := os.Stat(now.PosterPath); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A matched album's remote row holds its release's date, and one matched
+// without it gains it, or a corrected one, at its next refresh.
+func TestMatchedAlbumTakesTheReleaseDate(t *testing.T) {
+	e, mb := musicEnv(t)
+	mb.date = "2024-05-09"
+	e.mustScan()
+	al, m := e.firstLight()
+	if m.Status != item.Matched || m.ReleaseDate != "2024-05-09" {
+		t.Fatalf("matched %+v", m)
+	}
+	_, err := e.d.Exec(`UPDATE item_metadata SET release_date = NULL WHERE item_id = ? AND source = 'remote'`, al.ID)
+	must(t, err)
+	mb.date = "2024-07"
+	*e.clock = m.RetryAt.Add(time.Minute)
+	if _, _, err := e.s.RetryDue(context.Background(), 10, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, m = e.firstLight(); m.Status != item.Matched || m.ReleaseDate != "2024-07" || !m.FetchedAt.Equal(*e.clock) {
+		t.Fatalf("refreshed %+v", m)
 	}
 }
 

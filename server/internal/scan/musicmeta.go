@@ -139,11 +139,12 @@ func (s *Scanner) identifyAlbum(ctx context.Context, al, artist *item.Item, st s
 }
 
 // lookupAlbum identifies the album (or reuses its match), stores the
-// release id, its genres and the archive's cover, and matches the album
-// artist, returning the identity stamp to record for an album left
-// unmatched. The settings choose them over the tags' and the files' when
-// read. An album stated only as a release group is matched to the group:
-// it takes the group's genres and names no release, so no edition's cover.
+// release id, its date, its genres and the archive's cover, and matches
+// the album artist, returning the identity stamp to record for an album
+// left unmatched. The settings choose them over the tags' and the files'
+// when read. An album stated only as a release group is matched to the
+// group: it takes the group's date and genres and names no release, so no
+// edition's cover.
 // The line between applying what the folders and tags state and asking an
 // admin runs as rematch draws it, but for editions: a match never checked
 // takes another release of its release group that the names state, as the
@@ -238,6 +239,7 @@ func (s *Scanner) lookupAlbum(ctx context.Context, al *item.Item, m *item.Metada
 	}
 	refresh := tmdb.RefreshAt(now)
 	m.Provider, m.Status, m.ExternalID, m.FetchedAt, m.RetryAt = item.MusicBrainz, item.Matched, release, &now, &refresh
+	m.ReleaseDate = d.Date
 	if err := s.Items.SetMetadata(m); err != nil {
 		return "", err
 	}
