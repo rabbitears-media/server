@@ -63,7 +63,8 @@ func alive(pid int) bool { return !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH
 // calls waits for at least want registrations and returns them.
 func calls(t *testing.T, log string, want int) []string {
 	t.Helper()
-	for range 200 {
+	// Loaded CI runners can take seconds to restart the fake dns-sd.
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
 		b, _ := os.ReadFile(log) //nolint:gosec // test temp path
 		if lines := strings.Split(strings.TrimSpace(string(b)), "\n"); len(lines) >= want && lines[0] != "" {
 			return lines
