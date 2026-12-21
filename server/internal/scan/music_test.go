@@ -10,9 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/library"
 	"github.com/rabbitears-media/server/server/internal/musicbrainz"
+	"github.com/rabbitears-media/server/server/internal/playlist"
+	"github.com/rabbitears-media/server/server/internal/smart"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
 
@@ -27,7 +30,7 @@ func TestReadSong(t *testing.T) {
 		{"tags win", map[string]string{"title": "Opening", "artist": "Guest", "album_artist": "The Band", "album": "LP",
 			"track": "3/12", "disc": "2/2", "date": "2007-05-01", "genre": "Rock; Pop"}, "/music/x/y/01 z.flac",
 			songInfo{Artist: "Guest", AlbumArtist: "The Band", Album: "LP", Title: "Opening", Disc: new(2), Track: new(3), Year: new(2007),
-				Genres: []string{"Rock", "Pop"}}},
+				Date: "2007-05-01", Genres: []string{"Rock", "Pop"}}},
 		{"vorbis names", map[string]string{"title": "T", "artist": "A", "albumartist": "AA", "album": "Al", "tracknumber": "7", "discnumber": "1", "year": "1999"},
 			"/music/f.flac", songInfo{Artist: "A", AlbumArtist: "AA", Album: "Al", Title: "T", Disc: new(1), Track: new(7), Year: new(1999)}},
 		{"artist stands for the album artist", map[string]string{"title": "T", "artist": "Solo", "album": "Al"}, "/music/f.mp3",
@@ -42,12 +45,20 @@ func TestReadSong(t *testing.T) {
 			songInfo{Artist: "Band", AlbumArtist: "Band", Album: "Double", Title: "Song", Disc: new(2), Track: new(5)}},
 		{"loose at the root", map[string]string{}, "/music/1984.mp3",
 			songInfo{Artist: "Unknown Artist", AlbumArtist: "Unknown Artist", Album: "Unknown Album", Title: "1984"}},
+		{"a full date", map[string]string{"title": "T", "album": "Al", "date": "2026-03-14"}, "/music/f.flac",
+			songInfo{Artist: "Unknown Artist", AlbumArtist: "Unknown Artist", Album: "Al", Title: "T", Year: new(2026), Date: "2026-03-14"}},
+		{"a timestamp", map[string]string{"title": "T", "album": "Al", "date": "2025-10-03T07:00:00Z"}, "/music/f.flac",
+			songInfo{Artist: "Unknown Artist", AlbumArtist: "Unknown Artist", Album: "Al", Title: "T", Year: new(2025), Date: "2025-10-03"}},
+		{"a year alone is no date", map[string]string{"title": "T", "album": "Al", "date": "2026", "originaldate": "2019-08-21"}, "/music/f.flac",
+			songInfo{Artist: "Unknown Artist", AlbumArtist: "Unknown Artist", Album: "Al", Title: "T", Year: new(2026)}},
+		{"a month is no date", map[string]string{"title": "T", "album": "Al", "year": "2026-03"}, "/music/f.flac",
+			songInfo{Artist: "Unknown Artist", AlbumArtist: "Unknown Artist", Album: "Al", Title: "T", Year: new(2026)}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			got := readSong(c.tags, root, c.path)
 			if got.Artist != c.want.Artist || got.AlbumArtist != c.want.AlbumArtist || got.Album != c.want.Album || got.Title != c.want.Title ||
-				!eqInt(got.Disc, c.want.Disc) || !eqInt(got.Track, c.want.Track) || !eqInt(got.Year, c.want.Year) || !slices.Equal(got.Genres, c.want.Genres) {
+				!eqInt(got.Disc, c.want.Disc) || !eqInt(got.Track, c.want.Track) || !eqInt(got.Year, c.want.Year) || got.Date != c.want.Date || !slices.Equal(got.Genres, c.want.Genres) {
 				t.Errorf("got %+v, want %+v", got, c.want)
 			}
 		})
@@ -355,6 +366,78 @@ func TestMatchedAlbumTakesTheReleaseDate(t *testing.T) {
 	}
 	if _, m = e.firstLight(); m.Status != item.Matched || m.ReleaseDate != "2024-07" || !m.FetchedAt.Equal(*e.clock) {
 		t.Fatalf("refreshed %+v", m)
+	}
+}
+
+// dated checks the song at path: its parsed year, and the release date of
+// its local row, which it has only with a date ("" for none).
+func (e *env) dated(path, date string, year int) {
+	e.t.Helper()
+	song, err := e.items.ByPath(e.lib.ID, item.Song, path)
+	must(e.t, err)
+	m, err := e.items.LocalRow(song.ID)
+	switch {
+	case song.ParsedYear == nil || *song.ParsedYear != year:
+		e.t.Errorf("%s: year %v, want %d", filepath.Base(path), song.ParsedYear, year)
+	case date == "" && !errors.Is(err, db.ErrNotFound):
+		e.t.Errorf("%s: a local row %+v %v, want none", filepath.Base(path), m, err)
+	case date != "" && (err != nil || m.ReleaseDate != date):
+		e.t.Errorf("%s: local row %+v %v, want date %s", filepath.Base(path), m, err, date)
+	}
+}
+
+// A song keeps the full date its tags give, a timestamp's day too, on its
+// local row; a year alone is its year only, and a song retagged to a year
+// alone loses the date it had.
+func TestSongTakesItsTaggedDate(t *testing.T) {
+	e, _ := musicEnv(t)
+	dir := filepath.Join(e.root, "The Example Band", "First Light (2024)")
+	opening, second := filepath.Join(dir, "01 Opening.flac"), filepath.Join(dir, "02 Second Wind.mp3")
+	e.retag(opening, "date=2026-03-14")
+	e.mustScan()
+	e.dated(opening, "2026-03-14", 2026)
+	e.dated(second, "", 2024)
+
+	e.retag(opening, "date=2025-10-03T07:00:00Z")
+	e.mustScan()
+	e.dated(opening, "2025-10-03", 2025)
+
+	e.retag(opening, "date=2026")
+	e.mustScan()
+	e.dated(opening, "", 2026)
+}
+
+// The smart field released counts a scanned song's whole days from the
+// date its tags give, not from the end of its year.
+func TestReleasedCountsFromASongsTaggedDate(t *testing.T) {
+	e, _ := musicEnv(t)
+	opening := filepath.Join(e.root, "The Example Band", "First Light (2024)", "01 Opening.flac")
+	e.retag(opening, "date=2026-03-14")
+	e.mustScan()
+	song, err := e.items.ByPath(e.lib.ID, item.Song, opening)
+	must(t, err)
+	_, err = e.d.Exec(`INSERT INTO account (id, kind, name, created_at, modified_at) VALUES (?, 'adult', 'A', 0, 0)`, uid.N(1))
+	must(t, err)
+	p := &playlist.Playlist{AccountID: uid.N(1), Name: "P", Kind: "music"}
+	must(t, playlist.New(e.d).Create(p, nil))
+	svc := smart.New(e.d)
+	svc.Now = func() time.Time { return time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC) }
+	// 259 days and a half since March 14; the year's end is 33 days ahead.
+	r := smart.Rules{Match: smart.All, Groups: []smart.Group{{Match: smart.All,
+		Conditions: []smart.Condition{{Field: "released", Operator: "is", Number: new(int64(259))}}}}}
+	must(t, svc.PutPlaylist(p, &r, nil))
+	var got []uid.ID
+	rows, err := e.d.Query(`SELECT item_id FROM playlist_entry WHERE playlist_id = ?`, p.ID)
+	must(t, err)
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id uid.ID
+		must(t, rows.Scan(&id))
+		got = append(got, id)
+	}
+	must(t, rows.Err())
+	if !slices.Equal(got, []uid.ID{song.ID}) {
+		t.Fatalf("released 259 days ago holds %v, want %s", got, song.ID)
 	}
 }
 

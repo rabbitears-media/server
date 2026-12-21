@@ -6442,7 +6442,7 @@ export interface components {
          * @description What an item shows under the metadata settings, each field from the
          *     local or remote data they pick. provider, providerId and a matched
          *     status are present only while remote data is in use; releaseDate is
-         *     absent when the files give only a year.
+         *     absent when the data gives only a year or a month.
          */
         ItemMetadata: {
             /**

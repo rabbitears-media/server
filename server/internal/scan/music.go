@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rabbitears-media/server/server/internal/atomicfile"
 	"github.com/rabbitears-media/server/server/internal/db"
@@ -34,6 +35,7 @@ type songInfo struct {
 	Title       string
 	Disc, Track *int
 	Year        *int
+	Date        string // a full ISO date; a year alone is only Year
 	Genres      []string
 	Explicit    bool
 }
@@ -105,10 +107,14 @@ func readSong(tags map[string]string, root, path string) songInfo {
 		}
 	}
 	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	date := tag(tags, "date", "year", "originaldate")
 	in := songInfo{Title: tag(tags, "title"), Track: number(tag(tags, "track", "tracknumber")),
-		Disc: number(tag(tags, "disc", "discnumber")), Year: year(tag(tags, "date", "year", "originaldate")),
+		Disc: number(tag(tags, "disc", "discnumber")), Year: year(date),
 		Album: tag(tags, "album"), Artist: tag(tags, "artist"),
 		AlbumArtist: tag(tags, "album_artist", "albumartist", "album artist")}
+	if d := localDate(date); len(d) == len(time.DateOnly) {
+		in.Date = d
+	}
 	if m := leadTrack.FindStringSubmatch(base); m != nil {
 		if in.Title == "" {
 			in.Title = strings.TrimSpace(m[3])
@@ -196,6 +202,15 @@ func (s *Scanner) syncSong(ctx context.Context, lib *library.Library, c candidat
 	}
 	if err := s.Items.SetSongRelease(song.ID, tag(res.Tags, "musicbrainz_albumid", "musicbrainz album id"),
 		tag(res.Tags, "musicbrainz_releasegroupid", "musicbrainz release group id")); err != nil {
+		return err
+	}
+	// A song's local row holds only its tags' date, so goes with it.
+	if info.Date == "" {
+		err = s.Items.DeleteLocal([]uid.ID{song.ID})
+	} else {
+		err = s.Items.SetLocal(&item.Metadata{ItemID: song.ID, ReleaseDate: info.Date})
+	}
+	if err != nil {
 		return err
 	}
 	// A file replaced in place may hold another picture than its album shows.
