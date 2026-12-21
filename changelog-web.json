@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-21",
+    "changes": [
+      "Kids' Preferences add Browsing, What's new and Troubleshooting to Playback, without Hide kids' content or Troubleshooting's Clear cached data and Reset."
+    ]
+  },
+  {
     "date": "2026-12-20",
     "changes": [
       "Discover is now Requests, in the profile menu and at /requests; old Discover links still open it."
