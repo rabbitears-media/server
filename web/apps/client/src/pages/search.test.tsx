@@ -3,7 +3,8 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
-import { calls, item, page, renderApp, shell, ts } from "../test-support";
+import { music, resetMusic } from "../music/engine";
+import { calls, item, page, renderApp, shell, ts, until } from "../test-support";
 
 const found = (extra = {}) => ({
   movies: [],
@@ -33,11 +34,31 @@ const open = (path: string, result: object, extra = {}) =>
   );
 
 beforeEach(() => {
+  resetMusic();
   calls.length = 0;
   localStorage.clear();
 });
 
 describe("search", () => {
+  it("plays a song alone, never the songs found with it", async () => {
+    const song = (n: number) => ({
+      id: uid(n),
+      libraryId: uid(3),
+      albumId: uid(41),
+      albumTitle: "Album A",
+      albumArtistId: uid(42),
+      artistId: uid(42),
+      artistName: "Artist A",
+      title: `Song ${n}`,
+      durationMs: 185_000,
+      lossless: false,
+    });
+    open("/search?q=song", found({ songs: [song(40), song(43), song(44)] }));
+    await userEvent.click(await screen.findByRole("button", { name: /Song 43/ }));
+    await until(() => !!music()?.q.songs.length);
+    expect(music()!.q.songs.map((s) => s.id)).toEqual([uid(43)]);
+  });
+
   it("asks for a title or a name before there is a query", async () => {
     open("/search", found());
     expect(await screen.findByRole("heading", { name: "Search" })).toBeTruthy();

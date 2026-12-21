@@ -137,14 +137,15 @@ function Songs({ songs, q }: { songs: Schemas["MusicSong"][]; q: string }) {
   const href = `/search?q=${encodeURIComponent(q)}`;
   return (
     <ol className="tracks">
-      {songs.map((s, i) => (
+      {/* A song plays alone; the other results never follow it. */}
+      {songs.map((s) => (
         <SongRow
           key={s.id}
           id={s.id}
           title={s.title}
           sub={`${s.artistName} · ${s.albumTitle}`}
           ms={s.durationMs}
-          onPlay={() => play(songs, i, "Search", href)}
+          onPlay={() => play([s], 0, "Search", href)}
         />
       ))}
     </ol>
