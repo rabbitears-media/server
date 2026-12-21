@@ -1,4 +1,4 @@
-// Discover: TMDB's five rows of titles to browse, or what a typed query finds, each marked with
+// Requests: TMDB's five rows of titles to browse, or what a typed query finds, each marked with
 // what the library and the requests say of it. The box keeps its query in ?q=.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
@@ -8,7 +8,7 @@ import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
 import { messageOf } from "@rabbit-ears/web-ui";
 import { Section } from "../components/tile";
 import { useSession } from "../session";
-import { Attribution, DiscoverCard, DiscoverTabs, POLL, type DiscoverTitle } from "./cards";
+import { Attribution, TitleCard, RequestsTabs, POLL, type DiscoverTitle } from "./cards";
 
 const ROW_LABELS: Record<string, string> = {
   trending: "Trending",
@@ -59,7 +59,7 @@ function Rows() {
               </div>
               <div className="strip">
                 {r.titles.map((t) => (
-                  <DiscoverCard key={keyOf(t)} t={t} />
+                  <TitleCard key={keyOf(t)} t={t} />
                 ))}
               </div>
             </Section>
@@ -92,7 +92,7 @@ function Results({ q }: { q: string }) {
               <h2 className="sec">{label}</h2>
               <div className="grid">
                 {of.map((t) => (
-                  <DiscoverCard key={keyOf(t)} t={t} />
+                  <TitleCard key={keyOf(t)} t={t} />
                 ))}
               </div>
             </Section>
@@ -111,7 +111,7 @@ function Results({ q }: { q: string }) {
   );
 }
 
-export default function DiscoverPage() {
+export default function RequestsBrowse() {
   const initial = useSearchParams()[0].get("q") ?? "";
   const [value, setValue] = useState(initial);
   const [q, setQ] = useState(initial.trim());
@@ -131,8 +131,8 @@ export default function DiscoverPage() {
   return (
     <>
       <div className="titlerow">
-        <h1>Discover</h1>
-        <DiscoverTabs current="browse" />
+        <h1>Requests</h1>
+        <RequestsTabs current="browse" />
       </div>
       <form
         className="dsearch"
@@ -145,7 +145,7 @@ export default function DiscoverPage() {
         <input
           className="in"
           type="search"
-          aria-label="Search Discover"
+          aria-label="Search Requests"
           placeholder="Search movies and TV to request"
           value={value}
           onChange={(e) => {

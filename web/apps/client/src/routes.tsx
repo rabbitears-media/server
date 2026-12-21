@@ -30,9 +30,9 @@ const Channel = lazy(() => import("./pages/channel"));
 const Who = lazy(() => import("./pages/who"));
 const Play = lazy(() => import("./pages/play"));
 const Link = lazy(() => import("./pages/link"));
-const Discover = lazy(() => import("./discover/discover"));
-const DiscoverTitle = lazy(() => import("./discover/title"));
-const MyRequests = lazy(() => import("./discover/my-requests"));
+const RequestsBrowse = lazy(() => import("./requests/browse"));
+const RequestTitle = lazy(() => import("./requests/title"));
+const MyRequests = lazy(() => import("./requests/my-requests"));
 
 export interface RouteDef {
   /** The path's first segment; "home" for /. */
@@ -78,6 +78,8 @@ export const ROUTES: RouteDef[] = [
   { key: "password", path: "/password/*", moved: "/preferences/account/password" },
   { key: "kid", path: "/kid/*", moved: "/preferences/household/kid" },
   { key: "favorites", path: "/favorites/*", moved: "/" },
+  { key: "discover-mine", path: "/discover/requests", moved: "/requests/mine" },
+  { key: "discover", path: "/discover/*", moved: "/requests" },
   { key: "show", path: "/show/:id", element: <Show />, section: "tv" },
   { key: "season", path: "/season/:id", element: <Season />, section: "tv" },
   { key: "episode", path: "/episode/:id", element: <Episode />, section: "tv" },
@@ -91,24 +93,24 @@ export const ROUTES: RouteDef[] = [
   { key: "youtube", path: "/youtube", element: <YouTube /> },
   { key: "channel", path: "/channel/:id", element: <Channel />, section: "youtube" },
   { key: "video", path: "/video/:id", element: <Video />, section: "youtube" },
-  { key: "discover", path: "/discover", element: <Discover />, adult: true, requests: true },
+  { key: "requests", path: "/requests", element: <RequestsBrowse />, adult: true, requests: true },
   {
-    key: "discover-movie",
-    path: "/discover/movie/:tmdbId",
-    element: <DiscoverTitle kind="movie" />,
+    key: "requests-movie",
+    path: "/requests/movie/:tmdbId",
+    element: <RequestTitle kind="movie" />,
     adult: true,
     requests: true,
   },
   {
-    key: "discover-show",
-    path: "/discover/show/:tmdbId",
-    element: <DiscoverTitle kind="show" />,
+    key: "requests-show",
+    path: "/requests/show/:tmdbId",
+    element: <RequestTitle kind="show" />,
     adult: true,
     requests: true,
   },
   {
-    key: "discover-requests",
-    path: "/discover/requests",
+    key: "requests-mine",
+    path: "/requests/mine",
     element: <MyRequests />,
     adult: true,
     requests: true,

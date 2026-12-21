@@ -1,4 +1,4 @@
-// The pieces Discover's pages share: a title's poster card with its status, the status labels,
+// The pieces the Requests pages share: a title's poster card with its status, the status labels,
 // the view tabs and TMDB's attribution.
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +8,7 @@ import { join } from "@rabbit-ears/core/format";
 import { Art } from "@rabbit-ears/web-ui";
 import { ViewTabs } from "../components/browse-tiles";
 import { useSession } from "../session";
-import "@rabbit-ears/web-ui/discover.css";
+import "@rabbit-ears/web-ui/requests.css";
 
 export type DiscoverTitle = Schemas["DiscoverTitle"];
 type Status = Schemas["MediaRequestStatus"];
@@ -37,12 +37,12 @@ export const captionOf = (t: { kind: string; releaseDate?: string }) =>
 /** What colors a title's placeholder: its TMDB id's digits, which end the way a tint reads. */
 export const tintOf = (tmdbId: number) => String(tmdbId).padStart(2, "0");
 
-/** The page of a title in Discover. */
+/** The page of a title in Requests. */
 export const titlePath = (t: Pick<DiscoverTitle, "kind" | "tmdbId">) =>
-  `/discover/${t.kind}/${t.tmdbId}`;
+  `/requests/${t.kind}/${t.tmdbId}`;
 
-/** A poster linking to the library's page for a title it has, else to Discover's. */
-export function DiscoverCard({ t }: { t: DiscoverTitle }) {
+/** A poster linking to the library's page for a title it has, else to Requests'. */
+export function TitleCard({ t }: { t: DiscoverTitle }) {
   const state = stateOf(t);
   return (
     <Link className="poster" to={t.itemId ? `/${t.kind}/${t.itemId}` : titlePath(t)}>
@@ -66,11 +66,11 @@ export const Stat = ({ status }: { status: Status }) => (
   <span className={`stat c-${status}`}>{STATUS_LABEL[status]}</span>
 );
 
-export const DiscoverTabs = ({ current }: { current: "browse" | "requests" }) => (
+export const RequestsTabs = ({ current }: { current: "browse" | "requests" }) => (
   <ViewTabs
     views={[
-      ["Browse", "/discover", current === "browse"],
-      ["My requests", "/discover/requests", current === "requests"],
+      ["Browse", "/requests", current === "browse"],
+      ["My requests", "/requests/mine", current === "requests"],
     ]}
   />
 );

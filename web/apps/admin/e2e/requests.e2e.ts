@@ -36,12 +36,12 @@ test("an admin turns requests on, an adult requests a movie, and a failure shows
     await requests.getByRole("switch", { name: "Requests", exact: true }).click();
     await expect(requests.getByText("Saved")).toBeVisible();
 
-    // An adult finds the movie in Discover and requests it.
+    // An adult finds the movie in Requests and requests it.
     const home = await adult.newPage();
     await signIn(home, { email: rhea.email, profile: rhea.name });
     await home.getByRole("button", { name: rhea.name }).click();
-    await home.getByRole("menuitem", { name: "Discover" }).click();
-    await home.getByRole("searchbox", { name: "Search Discover" }).fill("lantern");
+    await home.getByRole("menuitem", { name: "Requests" }).click();
+    await home.getByRole("searchbox", { name: "Search Requests" }).fill("lantern");
     // Only a search has a Movies group; Browse names its rows.
     await home
       .getByRole("region", { name: "Movies", exact: true })
@@ -67,20 +67,20 @@ test("an admin turns requests on, an adult requests a movie, and a failure shows
     expect(failed.ok()).toBeTruthy();
 
     // The adult sees Failed and why under My requests.
-    await home.getByRole("link", { name: "Discover", exact: true }).click();
+    await home.getByRole("link", { name: "Requests", exact: true }).click();
     await home.getByRole("link", { name: "My requests" }).click();
     const mine = home.getByRole("listitem").filter({ hasText: MOVIE.title });
     await expect(mine.getByText("Failed")).toBeVisible();
     await expect(mine).toContainText(reason);
 
-    // A kid has no Discover, and its address lands on Home.
+    // A kid has no Requests, and its address lands on Home.
     const child = await kids.newPage();
     await signIn(child, { email: rhea.email, profile: kid });
     await child.getByRole("button", { name: kid }).click();
     await expect(child.getByRole("menuitem", { name: "Preferences" })).toBeVisible();
-    await expect(child.getByRole("menuitem", { name: "Discover" })).toHaveCount(0);
+    await expect(child.getByRole("menuitem", { name: "Requests" })).toHaveCount(0);
     await child.keyboard.press("Escape");
-    await child.goto("/discover");
+    await child.goto("/requests");
     await expect(child).toHaveURL(/\/$/);
   } finally {
     // Later specs expect no key and requests off.

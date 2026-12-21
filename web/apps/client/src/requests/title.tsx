@@ -1,4 +1,4 @@
-// A TMDB title's page in Discover: what it is, its state, and Request: one button for a movie, a
+// A TMDB title's page in Requests: what it is, its state, and Request: one button for a movie, a
 // checklist of the seasons not yet in the library or requested for a show.
 import { useState } from "react";
 import { Link, useParams } from "react-router";
@@ -21,7 +21,7 @@ const requestError = (e: unknown) =>
       ? "This title’s request was declined."
       : messageOf(e);
 
-export default function DiscoverTitlePage({ kind }: { kind: "movie" | "show" }) {
+export default function RequestTitlePage({ kind }: { kind: "movie" | "show" }) {
   const { api } = useSession();
   const qc = useQueryClient();
   const tmdbId = Number(useParams().tmdbId);
@@ -110,7 +110,7 @@ export default function DiscoverTitlePage({ kind }: { kind: "movie" | "show" }) 
 
   return (
     <>
-      <BackLink to="/discover">Discover</BackLink>
+      <BackLink to="/requests">Requests</BackLink>
       <div className="detail">
         <Art id={tintOf(tmdbId)} src={d.posterUrl} kind={placeholderKind(kind)} cls="poster220" />
         <div className="info">

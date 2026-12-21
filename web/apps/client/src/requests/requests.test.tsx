@@ -1,4 +1,4 @@
-// Discover: the rows and search, a title's page with Request, and the caller's own requests.
+// Requests: the rows and search, a title's page with Request, and the caller's own requests.
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -84,15 +84,15 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-describe("Discover access", () => {
-  it("offers Discover in the profile menu while requests are on", async () => {
+describe("Requests access", () => {
+  it("offers Requests in the profile menu while requests are on", async () => {
     open("/");
     const u = userEvent.setup();
     await u.click(await screen.findByRole("button", { name: /Helga/ }));
     const items = screen.getAllByRole("menuitem").map((m) => m.textContent);
-    expect(items).toEqual(["Switch profile", "Preferences", "Discover", "Admin", "Sign out"]);
-    expect(screen.getByRole("menuitem", { name: "Discover" }).getAttribute("href")).toBe(
-      "/discover",
+    expect(items).toEqual(["Switch profile", "Preferences", "Requests", "Admin", "Sign out"]);
+    expect(screen.getByRole("menuitem", { name: "Requests" }).getAttribute("href")).toBe(
+      "/requests",
     );
   });
 
@@ -100,10 +100,10 @@ describe("Discover access", () => {
     renderApp("/", shell({ [`GET /profiles/${uid(1)}/home`]: { rows: [] } }));
     const u = userEvent.setup();
     await u.click(await screen.findByRole("button", { name: /Helga/ }));
-    expect(screen.queryByRole("menuitem", { name: "Discover" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Requests" })).toBeNull();
   });
 
-  it.each(["/discover", "/discover/requests", "/discover/movie/1", "/discover/show/1"])(
+  it.each(["/requests", "/requests/mine", "/requests/movie/1", "/requests/show/1"])(
     "sends %s to Home while requests are off",
     async (path) => {
       renderApp(path, shell({ [`GET /profiles/${uid(1)}/home`]: { rows: [] } }));
@@ -113,14 +113,24 @@ describe("Discover access", () => {
   );
 
   it("sends a kid to Home", async () => {
-    open("/discover", { [`GET /profiles/${uid(2)}/home`]: { rows: [] } }, true);
+    open("/requests", { [`GET /profiles/${uid(2)}/home`]: { rows: [] } }, true);
     await until(() => location.pathname === "/");
+  });
+
+  it.each([
+    ["/discover", "/requests"],
+    ["/discover/requests", "/requests/mine"],
+    ["/discover/movie/1", "/requests/movie/1"],
+    ["/discover/show/5", "/requests/show/5"],
+  ])("moves %s to %s", async (from, to) => {
+    open(from, { "GET /discover": rows(), "GET /requests": page([]) });
+    await until(() => location.pathname === to);
   });
 });
 
-describe("Discover rows", () => {
+describe("Requests rows", () => {
   it("shows the five rows, each under its title, with view tabs", async () => {
-    open("/discover", { "GET /discover": rows() });
+    open("/requests", { "GET /discover": rows() });
     await screen.findByRole("region", { name: "Trending" });
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(
       FEEDS.map(([, label]) => label),
@@ -130,12 +140,12 @@ describe("Discover rows", () => {
       "page",
     );
     expect(within(tabs).getByRole("link", { name: "My requests" }).getAttribute("href")).toBe(
-      "/discover/requests",
+      "/requests/mine",
     );
   });
 
   it("links a title to its page, and one in the library to the library's, reading Available", async () => {
-    open("/discover", {
+    open("/requests", {
       "GET /discover": rows({
         trending: [
           title(1, "movie"),
@@ -146,7 +156,7 @@ describe("Discover rows", () => {
     });
     const row = await screen.findByRole("region", { name: "Trending" });
     const href = (name: RegExp) => within(row).getByRole("link", { name }).getAttribute("href");
-    expect(href(/Title 1/)).toBe("/discover/movie/1");
+    expect(href(/Title 1/)).toBe("/requests/movie/1");
     expect(href(/Title 2/)).toBe(`/show/${uid(20)}`);
     expect(href(/Title 3/)).toBe(`/movie/${uid(30)}`);
     expect(within(row).getByRole("link", { name: /Title 3/ }).textContent).toContain("Available");
@@ -159,7 +169,7 @@ describe("Discover rows", () => {
   it("marks a requested title with its status label", async () => {
     const asked = (status: string, n: number) =>
       title(n, "movie", { request: { id: uid(70 + n), status, mine: true } });
-    open("/discover", {
+    open("/requests", {
       "GET /discover": rows({
         trending: [
           asked("pending", 1),
@@ -183,28 +193,28 @@ describe("Discover rows", () => {
   });
 
   it("shows TMDB's attribution, with a link to it, at the foot", async () => {
-    open("/discover", { "GET /discover": rows() });
+    open("/requests", { "GET /discover": rows() });
     expect(await screen.findByText(new RegExp(ATTRIBUTION.text))).toBeTruthy();
     expect(screen.getByRole("link", { name: "TMDB" }).getAttribute("href")).toBe(ATTRIBUTION.url);
   });
 });
 
-describe("Discover search", () => {
+describe("Requests search", () => {
   const found = (...titles: object[]) => ({ titles, page: 1, pages: 1 });
 
   it("searches after the debounce, keeps the query in ?q=, and never goes to /search", async () => {
     const user = userEvent.setup();
-    open("/discover", {
+    open("/requests", {
       "GET /discover": rows(),
       "GET /discover/search": found(title(1, "movie"), title(2, "show", { itemId: uid(20) })),
     });
-    const box = await screen.findByRole("searchbox", { name: "Search Discover" });
+    const box = await screen.findByRole("searchbox", { name: "Search Requests" });
     await user.type(box, "lan");
     await screen.findByRole("region", { name: "Movies" }, { timeout: 2000 });
     expect(calls.filter((c) => c.key === "GET /discover/search").map((c) => c.query)).toEqual([
       "?q=lan",
     ]);
-    expect(location.pathname).toBe("/discover");
+    expect(location.pathname).toBe("/requests");
     expect(location.search).toBe("?q=lan");
     expect(calls.some((c) => c.key === "GET /search")).toBe(false);
     // Results replace the rows; movies and TV are grouped.
@@ -220,10 +230,10 @@ describe("Discover search", () => {
   });
 
   it("searches for the query in the address", async () => {
-    open("/discover?q=lantern", { "GET /discover/search": found() });
+    open("/requests?q=lantern", { "GET /discover/search": found() });
     expect(await screen.findByText("Nothing matches “lantern”.")).toBeTruthy();
     expect(
-      (screen.getByRole("searchbox", { name: "Search Discover" }) as HTMLInputElement).value,
+      (screen.getByRole("searchbox", { name: "Search Requests" }) as HTMLInputElement).value,
     ).toBe("lantern");
     expect(calls.some((c) => c.key === "GET /discover")).toBe(false);
   });
@@ -231,7 +241,7 @@ describe("Discover search", () => {
   it("shows a failed search's error and keeps the box working", async () => {
     const user = userEvent.setup();
     let fail = true;
-    open("/discover?q=lantern", {
+    open("/requests?q=lantern", {
       "GET /discover/search": () =>
         fail
           ? json({ code: "upstream_unavailable", message: "TMDB cannot be asked" }, 503)
@@ -241,7 +251,7 @@ describe("Discover search", () => {
       "Search is unavailable right now. Try again in a moment.",
     );
     fail = false;
-    const box = screen.getByRole("searchbox", { name: "Search Discover" });
+    const box = screen.getByRole("searchbox", { name: "Search Requests" });
     await user.type(box, "s");
     await screen.findByRole("link", { name: /Title 1/ }, { timeout: 2000 });
     expect(screen.queryByRole("alert")).toBeNull();
@@ -250,11 +260,11 @@ describe("Discover search", () => {
 
   it("returns to the rows when the box is cleared", async () => {
     const user = userEvent.setup();
-    open("/discover?q=lantern", {
+    open("/requests?q=lantern", {
       "GET /discover": rows(),
       "GET /discover/search": found(title(1)),
     });
-    const box = await screen.findByRole("searchbox", { name: "Search Discover" });
+    const box = await screen.findByRole("searchbox", { name: "Search Requests" });
     await screen.findByRole("region", { name: "Movies" });
     await user.clear(box);
     await screen.findByRole("region", { name: "Trending" }, { timeout: 2000 });
@@ -262,19 +272,19 @@ describe("Discover search", () => {
   });
 });
 
-describe("Discover movie page", () => {
+describe("Requests movie page", () => {
   const route = "GET /discover/movies/1";
 
   it("asks for the movie, and replaces Request with Requested", async () => {
     const user = userEvent.setup();
-    open("/discover/movie/1", {
+    open("/requests/movie/1", {
       [route]: details(1),
       "POST /requests": request(),
     });
     expect(await screen.findByRole("heading", { name: "Title 1 (2026)" })).toBeTruthy();
     expect(screen.getByText("2h 4m")).toBeTruthy();
     expect(screen.getByText("Drama, Mystery")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Discover/ }).getAttribute("href")).toBe("/discover");
+    expect(screen.getByRole("link", { name: /Requests/ }).getAttribute("href")).toBe("/requests");
     await user.click(screen.getByRole("button", { name: "Request" }));
     await screen.findByText("Requested");
     expect(screen.queryByRole("button", { name: "Request" })).toBeNull();
@@ -285,7 +295,7 @@ describe("Discover movie page", () => {
   });
 
   it("shows the status of a request, with its reason", async () => {
-    open("/discover/movie/1", {
+    open("/requests/movie/1", {
       [route]: details(1, "movie", { request: { id: uid(70), status: "declined", mine: false } }),
       [`GET /requests/${uid(70)}`]: request({ status: "declined", reason: "Better edition soon." }),
     });
@@ -295,14 +305,14 @@ describe("Discover movie page", () => {
   });
 
   it("links a title in the library to its page, reading Available", async () => {
-    open("/discover/movie/1", { [route]: details(1, "movie", { itemId: uid(10) }) });
+    open("/requests/movie/1", { [route]: details(1, "movie", { itemId: uid(10) }) });
     const link = await screen.findByRole("link", { name: /Available/ });
     expect(link.getAttribute("href")).toBe(`/movie/${uid(10)}`);
     expect(screen.queryByRole("button", { name: "Request" })).toBeNull();
   });
 
   it("asks again for a movie that has left the library", async () => {
-    open("/discover/movie/1", {
+    open("/requests/movie/1", {
       [route]: details(1, "movie", { request: { id: uid(70), status: "available", mine: true } }),
     });
     expect(await screen.findByRole("button", { name: "Request" })).toBeTruthy();
@@ -313,7 +323,7 @@ describe("Discover movie page", () => {
     ["request_declined", "This title’s request was declined."],
   ])("says what a 409 %s means", async (code, message) => {
     const user = userEvent.setup();
-    open("/discover/movie/1", {
+    open("/requests/movie/1", {
       [route]: details(1),
       "POST /requests": err(code, "conflict", 409),
     });
@@ -323,12 +333,12 @@ describe("Discover movie page", () => {
   });
 
   it("shows the attribution at the foot", async () => {
-    open("/discover/movie/1", { [route]: details(1) });
+    open("/requests/movie/1", { [route]: details(1) });
     expect(await screen.findByText(new RegExp(ATTRIBUTION.text))).toBeTruthy();
   });
 });
 
-describe("Discover show page", () => {
+describe("Requests show page", () => {
   const route = "GET /discover/shows/5";
   const show = (extra = {}) =>
     details(5, "show", {
@@ -343,7 +353,7 @@ describe("Discover show page", () => {
 
   it("locks seasons the library has or a request holds, and sends only the new ones", async () => {
     const user = userEvent.setup();
-    open("/discover/show/5", {
+    open("/requests/show/5", {
       [route]: show({ request: { id: uid(70), status: "pending", mine: true } }),
       "POST /requests": request({
         kind: "show",
@@ -391,7 +401,7 @@ describe("Discover show page", () => {
 
   it("says what a 409 request_declined means", async () => {
     const user = userEvent.setup();
-    open("/discover/show/5", {
+    open("/requests/show/5", {
       [route]: show(),
       "POST /requests": err("request_declined", "conflict", 409),
     });
@@ -428,14 +438,14 @@ describe("My requests", () => {
   ];
 
   it("lists the caller's requests with status, reason and seasons available", async () => {
-    open("/discover/requests", { "GET /requests": page(mine) });
+    open("/requests/mine", { "GET /requests": page(mine) });
     const rowOf = async (name: string) =>
       (await screen.findByRole("link", { name })).closest("li") as HTMLElement;
     const shown = await rowOf("Salt Harbor");
     expect(shown.textContent).toContain("Processing");
     expect(shown.textContent).toContain("1 of 3 seasons available");
     expect(within(shown).getByRole("link", { name: "Salt Harbor" }).getAttribute("href")).toBe(
-      "/discover/show/5",
+      "/requests/show/5",
     );
     const declined = await rowOf("Nine Winters");
     expect(declined.textContent).toContain("Declined");
@@ -452,7 +462,7 @@ describe("My requests", () => {
 
   it("withdraws a request and removes its row", async () => {
     const user = userEvent.setup();
-    open("/discover/requests", {
+    open("/requests/mine", {
       "GET /requests": page(mine),
       [`DELETE /requests/${uid(73)}`]: none,
     });
@@ -464,7 +474,7 @@ describe("My requests", () => {
   });
 
   it("says when there are none", async () => {
-    open("/discover/requests", { "GET /requests": page([]) });
+    open("/requests/mine", { "GET /requests": page([]) });
     expect(await screen.findByText("You have not requested anything yet.")).toBeTruthy();
   });
 });

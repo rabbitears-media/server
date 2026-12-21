@@ -381,7 +381,7 @@ export function RequestsCard({ s }: { s: Settings }) {
         s={s}
         name="requestsEnabled"
         label="Requests"
-        caption="Adults can browse TMDB in Discover and ask for movies and shows. Kids cannot."
+        caption="Adults can browse TMDB in Requests and ask for movies and shows. Kids cannot."
         disabled={!s.metadata.ownTmdbKey}
         why="Save your own TMDB key first"
       />

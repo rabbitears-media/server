@@ -6,7 +6,7 @@ import { placeholderKind } from "@rabbit-ears/core/artwork";
 import { plural } from "@rabbit-ears/core/format";
 import { Art, messageOf, toast } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
-import { Attribution, captionOf, DiscoverTabs, POLL, Stat, tintOf, titlePath } from "./cards";
+import { Attribution, captionOf, RequestsTabs, POLL, Stat, tintOf, titlePath } from "./cards";
 
 type Request = Schemas["MediaRequest"];
 const KEY = ["discover", "requests"];
@@ -59,8 +59,8 @@ export default function MyRequests() {
   return (
     <>
       <div className="titlerow">
-        <h1>Discover</h1>
-        <DiscoverTabs current="requests" />
+        <h1>Requests</h1>
+        <RequestsTabs current="requests" />
       </div>
       {data.items.length ? (
         <ul className="reqs">
