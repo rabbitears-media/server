@@ -245,13 +245,15 @@ type ShowProgress struct {
 // showProgress pages the visible shows by sort title, which every show
 // has, so the page walks item_kind_sort. Episodes are numbered in
 // play order: seasons by number with specials (0 or none) last, then by
-// episode number. The next episode follows the clients' rule: the episode
-// in progress, the latest played of several; else the first unwatched one
-// after the latest played watched one (the earliest in play order on a tie,
-// never-played last); with none, nothing is watched, so the first. Marking
-// an episode watched or unwatched stamps it played, so it moves next on.
-// Seasons and episodes are found from the page's shows by parent; +kind
-// keeps the planner off the kind index, which would walk every episode.
+// episode number. The next episode follows the clients' rule over the
+// show's episodes, its specials only when it has nothing else: the episode
+// in progress, the latest played of several; else the one right after the
+// latest played watched one, watched or not (the earliest in play order on
+// a tie, never-played last); else, with none watched or the latest the
+// last, the first unwatched; with none, nothing. Marking an episode watched
+// or unwatched stamps it played, so it moves next on. Seasons and episodes
+// are found from the page's shows by parent; +kind keeps the planner off
+// the kind index, which would walk every episode.
 var showProgress = `WITH page AS (
 	SELECT item.id, item.sort_title FROM item WHERE item.kind = 'show' AND item.sort_title IS NOT NULL AND ` + item.VisibleWhere + `
 	ORDER BY item.sort_title COLLATE NOCASE, item.id LIMIT ?4 OFFSET ?5
@@ -264,19 +266,21 @@ var showProgress = `WITH page AS (
 		ROW_NUMBER() OVER (PARTITION BY se.parent_id ORDER BY COALESCE(se.season_number, 0) = 0, se.season_number, se.id,
 			item.episode_number, item.id) AS pos,
 		COALESCE(w.watched, 0) AS watched, COALESCE(w.position_ms, 0) > 0 AS going,
-		w.last_played_at AS at
+		w.last_played_at AS at,
+		COALESCE(se.season_number, 0) <> 0 OR MAX(COALESCE(se.season_number, 0) <> 0) OVER (PARTITION BY se.parent_id) = 0 AS scoped
 	FROM item JOIN item se ON se.id = item.parent_id
 	LEFT JOIN watch_state w ON w.account_id = ?1 AND w.item_id = item.id
 	WHERE +item.kind = 'episode' AND se.parent_id IN (SELECT id FROM page) AND ` + item.VisibleWhere + `
 ), latest AS (
 	SELECT show_id, pos, going FROM (SELECT show_id, pos, going,
-		ROW_NUMBER() OVER (PARTITION BY show_id ORDER BY going DESC, at IS NULL, at DESC, pos) AS k FROM eps WHERE watched OR going)
+		ROW_NUMBER() OVER (PARTITION BY show_id ORDER BY going DESC, at IS NULL, at DESC, pos) AS k FROM eps WHERE scoped AND (watched OR going))
 	WHERE k = 1
 ), sums AS (
 	SELECT page.id AS show_id, page.sort_title, COUNT(eps.id) AS episodes, COALESCE(SUM(NOT eps.watched), 0) AS unwatched,
 		COALESCE(MAX(eps.going), 0) AS going, MAX(eps.at) AS at,
 		CASE WHEN latest.going THEN latest.pos
-			ELSE MIN(CASE WHEN NOT eps.watched AND eps.pos > COALESCE(latest.pos, 0) THEN eps.pos END) END AS next_pos
+			WHEN latest.pos < MAX(CASE WHEN eps.scoped THEN eps.pos END) THEN latest.pos + 1
+			ELSE MIN(CASE WHEN eps.scoped AND NOT eps.watched THEN eps.pos END) END AS next_pos
 	FROM page LEFT JOIN eps ON eps.show_id = page.id LEFT JOIN latest ON latest.show_id = page.id
 	GROUP BY page.id
 )

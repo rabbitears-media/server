@@ -1924,18 +1924,20 @@ export interface paths {
          *       collection whose progress is resuming carries it, the latest
          *       active of several (listPlaylistProgress).
          *     - next_up: of the shows the profile has played (ShowProgress
-         *       lastPlayedAt), the episode ShowProgress.nextEpisodeId names, and
+         *       lastPlayedAt), the episode ShowProgress.nextEpisodeId names,
+         *       watched or not, and
          *       of the playlists and collections with progress at status next,
          *       the current item, a video of a YouTube playlist as video, with its
          *       container; most recent activity first
          *       (a show's lastPlayedAt, a container's as listPlaylistProgress
          *       has it), then shows by Item.sortTitle. A show's episode every
-         *       file of which is missing gives way to the first unwatched
-         *       episode after it in play order that has a file on disk, as
-         *       getUpNext skips; a show with none is left out. A show whose next
-         *       episode is in progress is left out, since continue_watching
-         *       holds it. Specials (season 0) are in play order, last. An item
-         *       in continue_watching or earlier in next_up is left out; where a
+         *       file of which is missing gives way to the next episode after it
+         *       in play order that has a file on disk, as getUpNext skips, but
+         *       not to a special after the show's other episodes; a show with
+         *       none is left out. A show whose next episode is in progress is
+         *       left out, since continue_watching holds it. Specials (season 0)
+         *       are in play order, last, and count only in a show with no
+         *       others. An item in continue_watching or earlier in next_up is left out; where a
          *       show and a container would show the same item, the container's
          *       entry takes the show's place. At most 12.
          *     - on_now: the stations listStations lists with something on air,
@@ -6952,7 +6954,7 @@ export interface components {
              * @description Latest across the show's episodes; absent when none was played.
              */
             lastPlayedAt?: string;
-            /** @description The episode in progress, the latest played of several. Else the first unwatched episode after the latest played watched one, or none and this is absent. With no episode watched or in progress, the first episode. putWatchState and putWatchStates count as playing: marking an episode watched moves this to the first unwatched one after it, unless another is in progress, and marking one unwatched makes it this when it is the first unwatched one after the latest played watched one and none is in progress. */
+            /** @description Of the show's episodes in play order, its specials (season 0) only when it has no others: the episode in progress, the latest played of several. Else the episode right after the latest played watched one, watched or not. Else, with none watched or the latest played watched one the last, the first unwatched episode, or none and this is absent. putWatchState and putWatchStates count as playing: marking an episode watched moves this to the one after it, unless another is in progress, and marking one unwatched makes it this when it is right after the latest played watched one and none is in progress. */
             nextEpisodeId?: components["schemas"]["Id"];
         };
         /** @description What Up next plays: item for a movie or episode, video for a YouTube video. Play it with startPlayback, its itemId, its editionId, and the playlistId and index, or collectionId, it came from. */

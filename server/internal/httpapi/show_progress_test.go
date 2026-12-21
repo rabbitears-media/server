@@ -99,12 +99,12 @@ func TestShowProgress(t *testing.T) {
 	if a := at(e.showProgress(me, ""), 0); !a.InProgress || a.Unwatched != 3 || a.LastPlayedAt == nil {
 		t.Fatalf("%+v", a)
 	}
-	e.mark(s2e1, true, 0)
-	next(&s0e1)
-	e.mark(s0e1, true, 0)
-	next(nil)
+	e.mark(s2e1, true, 0) // the last, so the first unwatched, not the special after it
+	next(&s1e2)
+	e.mark(s0e1, true, 0) // a special does not count where there are other episodes
+	next(&s1e2)
 	if a := at(e.showProgress(me, ""), 0); a.Unwatched != 1 || a.InProgress {
-		t.Fatalf("an earlier unwatched episode is not next: %+v", a)
+		t.Fatalf("%+v", a)
 	}
 	e.mark(s1e1, true, 6000)
 	next(&s1e1)
@@ -112,6 +112,12 @@ func TestShowProgress(t *testing.T) {
 		t.Fatalf("a watched episode played again partway is in progress: %+v", a)
 	}
 	e.mark(s1e1, true, 0)
+	next(&s1e2)
+	e.mark(s1e2, true, 0) // every episode watched: the one after, watched too
+	next(&s2e1)
+	e.mark(s2e1, true, 6000) // every episode watched and the last played last
+	e.mark(s2e1, true, 0)
+	next(nil)
 
 	paged := e.showProgress(me, "?limit=1&offset=1")
 	if len(paged.Items) != 1 || paged.Items[0].ShowId == alpha || paged.NextOffset == nil || *paged.NextOffset != 2 {
@@ -134,10 +140,10 @@ func TestShowProgress(t *testing.T) {
 	e.expect(403, "GET", "/profiles/"+itoa(me)+"/show-progress", e.plain.token, nil, nil)
 }
 
-// Marking an episode watched moves its show's next episode past it, unless
-// another episode of the show is in progress, which stays next. Marking one
-// unwatched makes it next again when it is the first unwatched episode after
-// the latest watched one and nothing of the show is in progress.
+// Marking an episode watched moves its show's next episode to the one after
+// it, watched or not, unless another episode of the show is in progress,
+// which stays next. Marking one unwatched makes it next again when it is
+// right after the latest watched one and nothing of the show is in progress.
 func TestNextUpFollowsWatchedToggles(t *testing.T) {
 	e := newEnv(t)
 	tv := e.library("tv")
@@ -192,5 +198,22 @@ func TestNextUpFollowsWatchedToggles(t *testing.T) {
 	e.mark(b1[0], false, 0)
 	next(b, &b1[2])
 	e.mark(b1[2], true, 0) // the one in progress
-	next(b, nil)
+	next(b, &b1[3])
+
+	// E2 and E3 watched, then E1 again: E2, not the first unwatched after E1.
+	c := newShow("Gamma")
+	c1 := e.episodes(tv, c, 1, 4)
+	e.mark(c1[1], true, 0)
+	e.mark(c1[2], true, 0)
+	e.mark(c1[0], true, 0)
+	next(c, &c1[1])
+	e.mark(c1[3], true, 0) // the last: the first unwatched, none, so nothing
+	next(c, nil)
+
+	// A show of specials alone plays them.
+	d := newShow("Delta")
+	d0 := e.episodes(tv, d, 0, 2)
+	next(d, &d0[0])
+	e.mark(d0[0], true, 0)
+	next(d, &d0[1])
 }

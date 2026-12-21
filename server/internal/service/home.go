@@ -253,14 +253,14 @@ func (s *HomeService) resumingEntry(v station.Viewer, w *watchstate.State) (Home
 
 // nextUp merges two kinds of tile, latest activity first, at most
 // homeNextUp: each played show at the episode ShowProgress names next,
+// watched or not, so a show watched through and started over has a tile,
 // and each container whose progress is at a next item not in progress.
-// For a show, one with every file missing gives way to the first unwatched
-// one after it with a file on disk, and a show at an episode in progress
-// is left out. A show with nothing watched is not played: episodes set
-// back to unwatched keep when they last played. An item in Continue
-// watching or earlier in the row is left out; where a show's tile and a
-// container's would show the same item, the container's takes the show's
-// place.
+// For a show, one with every file missing gives way to the next one after
+// it with a file on disk, and a show at an episode in progress is left
+// out. A show with nothing watched is not played: episodes set back to
+// unwatched keep when they last played. An item in Continue watching or
+// earlier in the row is left out; where a show's tile and a container's
+// would show the same item, the container's takes the show's place.
 func (s *HomeService) nextUp(v station.Viewer, progress []*watchstate.ShowProgress, containers []*ProgressView, resuming []HomeEntry) ([]HomeEntry, error) {
 	type tile struct {
 		at   time.Time
@@ -362,23 +362,41 @@ func (s *HomeService) nextEntry(v station.Viewer, it *item.Item) (HomeEntry, err
 }
 
 // showNext is the episode a played show's tile shows: the one p names
-// next, or when its files are gone or it is watched the first unwatched
-// one after it with a file on disk; nil for none.
+// next, watched or not, or when its files are gone the next one after it
+// with a file on disk, never a special after the show's other episodes;
+// nil for none.
 func (s *HomeService) showNext(v station.Viewer, p *watchstate.ShowProgress, gone map[uid.ID]bool) (*uid.ID, error) {
 	id := p.NextEpisodeID
-	var w *watchstate.State
-	var err error
-	for gone[*id] || w != nil && w.Watched {
-		// NextEpisode skips what has no file on disk.
-		if id, err = s.items.NextEpisode(*id, v.Audience); err != nil || id == nil {
-			return nil, err
-		}
-		gone[*id] = false
-		if w, err = s.state(v.ProfileID, *id); err != nil {
-			return nil, err
-		}
+	if !gone[*id] {
+		return id, nil
 	}
-	return id, nil
+	from, err := s.special(*id)
+	if err != nil {
+		return nil, err
+	}
+	// NextEpisode skips what has no file on disk.
+	next, err := s.items.NextEpisode(*id, v.Audience)
+	if err != nil || next == nil {
+		return nil, err
+	}
+	if to, err := s.special(*next); err != nil || to && !from {
+		return nil, err
+	}
+	return next, nil
+}
+
+// special is whether episode id is in season 0 or none, which play order
+// puts last.
+func (s *HomeService) special(id uid.ID) (bool, error) {
+	ep, err := s.items.Get(id)
+	if err != nil || ep.ParentID == nil {
+		return false, err
+	}
+	se, err := s.items.Get(*ep.ParentID)
+	if err != nil {
+		return false, err
+	}
+	return se.SeasonNumber == nil || *se.SeasonNumber == 0, nil
 }
 
 // onNow is the stations the viewer sees with something on air, by name.

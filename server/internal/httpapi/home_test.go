@@ -242,25 +242,50 @@ func TestHomeNextUpLeavesOutAShowSetBackToUnwatched(t *testing.T) {
 	}
 }
 
-// Specials come last, as ShowProgress plays them.
+// Specials are left out of a show with other episodes, as ShowProgress
+// plays them.
 func TestHomeNextUpSpecials(t *testing.T) {
 	e := newEnv(t)
 	tv := e.library("tv")
 	show, s1e1 := e.show(tv, "Alpha", "TV-PG")
-	s0 := e.episodes(tv, show, 0, 1)
+	e.episodes(tv, show, 0, 1)
 	s1e2 := e.child(tv, *e.parentOf(s1e1), "episode", 2)
 	e.mark(s1e1, true, 0)
 	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); !slices.Equal(got, []uid.ID{s1e2}) {
 		t.Fatalf("season 1 before the specials: %v", got)
 	}
 	e.mark(s1e2, true, 0)
-	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); !slices.Equal(got, s0) {
-		t.Fatalf("then the specials: %v", got)
+	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); len(got) != 0 {
+		t.Fatalf("not then the specials: %v", got)
 	}
 }
 
-// A next episode with every file missing gives way to the first unwatched
-// one after it with a file on disk.
+// A show watched through and started over is at the episode after the one
+// played last, though it is watched.
+func TestHomeNextUpRewatch(t *testing.T) {
+	e := newEnv(t)
+	tv := e.library("tv")
+	_, ep := e.show(tv, "Alpha", "TV-PG")
+	eps := []uid.ID{ep, e.child(tv, *e.parentOf(ep), "episode", 2), e.child(tv, *e.parentOf(ep), "episode", 3)}
+	for _, ep := range eps {
+		e.mark(ep, true, 0)
+	}
+	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); len(got) != 0 {
+		t.Fatalf("watched through: %v", got)
+	}
+	e.mark(eps[0], true, 6000) // played again, to the end
+	e.mark(eps[0], true, 0)
+	row := homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)
+	if got := homeIDs(row); !slices.Equal(got, eps[1:2]) {
+		t.Fatalf("the one after, watched: %v", got)
+	}
+	if w := row.Entries[0].WatchState; w == nil || !w.Watched {
+		t.Fatalf("carries its watched state: %+v", row.Entries[0])
+	}
+}
+
+// A next episode with every file missing gives way to the next one after it
+// with a file on disk, watched or not.
 func TestHomeNextUpSkipsWhatIsNotOnDisk(t *testing.T) {
 	e := newEnv(t)
 	tv := e.library("tv")
@@ -272,13 +297,32 @@ func TestHomeNextUpSkipsWhatIsNotOnDisk(t *testing.T) {
 	e.mark(eps[0], true, 0)
 	e.gone(eps[1])
 	e.mark(eps[2], true, 0)
+	e.mark(eps[0], true, 6000) // played again, to the end
 	e.mark(eps[0], true, 0)
-	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); !slices.Equal(got, eps[3:]) {
-		t.Fatalf("past the missing one and the watched one: %v", got)
+	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); !slices.Equal(got, eps[2:3]) {
+		t.Fatalf("past the missing one to the watched one: %v", got)
 	}
+	e.gone(eps[2])
 	e.gone(eps[3])
 	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); len(got) != 0 {
 		t.Fatalf("nothing on disk follows: %v", got)
+	}
+}
+
+// Missing files never move a show's tile on to the specials after its
+// other episodes.
+func TestHomeNextUpSkipsNotIntoSpecials(t *testing.T) {
+	e := newEnv(t)
+	tv := e.library("tv")
+	show, _ := e.show(tv, "Alpha", "TV-PG")
+	eps := append(e.episodes(tv, show, 2, 2), e.episodes(tv, show, 0, 1)...)
+	for _, ep := range eps {
+		e.file(ep, 60000)
+	}
+	e.mark(eps[0], true, 0)
+	e.gone(eps[1])
+	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); len(got) != 0 {
+		t.Fatalf("not the special: %v", got)
 	}
 }
 
