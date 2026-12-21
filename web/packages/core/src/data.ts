@@ -179,30 +179,27 @@ export const resumeFraction = (w: { positionMs: number } | undefined, durationMs
 export const playFraction = (i: Item, ws: Map<string, WatchState>) =>
   resumeFraction(ws.get(i.id), (i.metadata?.runtimeMinutes ?? 0) * 60000);
 
-/** The episode to play next: the one in progress, else the first unwatched after the latest played. */
-export function nextEpisode(eps: Item[], ws: Map<string, WatchState>): Item | undefined {
-  const lastPlayed = eps
-    .map((e, i) => ({ i, w: ws.get(e.id) }))
-    .filter((x) => x.w && (x.w.watched || inProgress(x.w)))
-    .sort((a, b) => (b.w!.lastPlayedAt ?? "").localeCompare(a.w!.lastPlayedAt ?? ""))[0];
-  const last = lastPlayed ? lastPlayed.i : -1;
-  if (lastPlayed && inProgress(lastPlayed.w)) return eps[last];
-  return eps.slice(last + 1).find((e) => !ws.get(e.id)?.watched) ?? (last < 0 ? eps[0] : undefined);
-}
-
 /**
- * What a show's or season's Play starts, given its episodes: the one in progress; else the next
- * unwatched after the latest played; else the first unwatched, or when all are watched the
- * first again, to start over. `resume` says it continues a position.
+ * What a show's or season's Play starts, given its episodes in play order. Specials (season 0 or
+ * none) count only when there is nothing else. Of those: the one in progress played last; else the
+ * one right after the latest played watched one, watched or not; else the first unwatched; else
+ * the first. `resume` says it continues a position.
  */
-export function playTarget(eps: Item[], ws: Map<string, WatchState>) {
-  const resuming = eps
-    .filter((e) => inProgress(ws.get(e.id)))
-    .sort((a, b) =>
-      (ws.get(b.id)!.lastPlayedAt ?? "").localeCompare(ws.get(a.id)!.lastPlayedAt ?? ""),
-    )[0];
+export function playTarget(all: Item[], ws: Map<string, WatchState>) {
+  const regular = all.filter((e) => e.seasonNumber);
+  const eps = regular.length ? regular : all;
+  // A stable sort keeps the earliest in play order on a tie.
+  const latest = (f: (w?: WatchState) => boolean) =>
+    eps
+      .filter((e) => f(ws.get(e.id)))
+      .sort((a, b) =>
+        (ws.get(b.id)!.lastPlayedAt ?? "").localeCompare(ws.get(a.id)!.lastPlayedAt ?? ""),
+      )[0];
+  const resuming = latest(inProgress);
   if (resuming) return { episode: resuming, resume: true };
-  const episode = nextEpisode(eps, ws) ?? eps.find((e) => !ws.get(e.id)?.watched) ?? eps[0];
+  const watched = latest((w) => !!w?.watched);
+  const episode =
+    (watched && eps[eps.indexOf(watched) + 1]) ?? eps.find((e) => !ws.get(e.id)?.watched) ?? eps[0];
   return episode && { episode, resume: false };
 }
 

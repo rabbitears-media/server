@@ -1,5 +1,5 @@
-// A show's page: what Play starts (the episode in progress, else the next unwatched), Shuffle,
-// the More menu, then its seasonal rows, cast and crew, and its seasons.
+// A show's page: what Play starts (playTarget), Shuffle, the More menu, then its seasonal rows,
+// cast and crew, and its seasons.
 import { Link, useParams } from "react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ok } from "@rabbit-ears/core";
