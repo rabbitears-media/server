@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-20",
+    "changes": [
+      "A video transcode converts the audio too, so a client that refuses a codec it reported, as an Apple TV HD refuses 5.1 Opus, still plays; audio bitstreamed to a receiver is still copied first, with converted audio after it."
+    ]
+  },
+  {
     "date": "2026-12-18",
     "changes": [
       "A client that accepts gzip gets its sync snapshot compressed, a download about 60% smaller; the server compresses it once per snapshot, and a client that does not accept gzip gets the file as before."
