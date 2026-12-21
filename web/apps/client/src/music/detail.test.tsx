@@ -199,6 +199,18 @@ describe("album and artist controls", () => {
     expect(document.querySelector(".back")!.getAttribute("href")).toBe(`/artist/${uid(50)}`);
   });
 
+  it("plays an artist's albums oldest first, as the server's released sort orders them", async () => {
+    await open(`/artist/${uid(50)}`);
+    calls.length = 0;
+    await userEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Play" }));
+    await until(() => music()?.q.songs.length);
+    expect(
+      calls
+        .filter((c) => c.key === "GET /music/songs")
+        .map((c) => new URLSearchParams(c.query).get("sort")),
+    ).toEqual(["released"]);
+  });
+
   it("shows an artist's popular songs and albums, and goes back to Artists", async () => {
     await open(`/artist/${uid(50)}`);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Radiohead");

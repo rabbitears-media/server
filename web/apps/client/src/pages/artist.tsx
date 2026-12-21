@@ -56,7 +56,7 @@ export default function ArtistPage() {
             {a.genres.map((g) => g.name).join(", ")}
           </Meta>
           <PlayRow
-            songs={() => songsOf(api, { artistId, sort: "album" })}
+            songs={() => songsOf(api, { artistId, sort: "released" })}
             from={a.name}
             href={href}
           >
