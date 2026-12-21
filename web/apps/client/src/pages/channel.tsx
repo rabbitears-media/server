@@ -41,7 +41,7 @@ export default function ChannelPage() {
         ok(api.GET("/youtube/videos", { params: { query: { channelId, limit: 1, ...q } } }));
       const [c, resume, newest, allowed] = await Promise.all([
         ok(api.GET("/youtube/channels/{channelId}", { params: { path: { channelId } } })),
-        video({ inProgress: true, sort: "played" }).then((p) => p.items[0]),
+        video({ inProgress: true, sort: "newest" }).then((p) => p.items[0]),
         video({ sort: "newest" }).then((p) => p.items[0]),
         allowedFor(session, channelId),
       ]);
@@ -52,7 +52,7 @@ export default function ChannelPage() {
   });
   const { c, resume, newest, allowed } = data;
   const started = !!resume;
-  // Play resumes the latest played video in progress, else starts the newest, whatever the sort.
+  // Play resumes the newest video in progress, else starts the newest, whatever the sort.
   const target = resume ?? newest;
   const tg = useWatchTogether(target?.id);
 

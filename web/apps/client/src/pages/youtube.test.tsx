@@ -513,8 +513,8 @@ describe("Channel", () => {
     const asked = calls.find(
       (c) => c.key === "GET /youtube/videos" && c.query.includes("inProgress=true"),
     )!;
-    // The latest played of several in progress.
-    expect(new URLSearchParams(asked.query).get("sort")).toBe("played");
+    // The newest by publish date of several in progress.
+    expect(new URLSearchParams(asked.query).get("sort")).toBe("newest");
     expect(screen.queryByRole("link", { name: "Play" })).toBeNull();
   });
 
