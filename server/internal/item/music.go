@@ -252,16 +252,18 @@ var SongColumns = `al.parsed_title AS album_title, al.parent_id AS album_artist_
 		ORDER BY x.media_file_id, t.stream_index LIMIT 1) AS codec, ` + mediafile.UnavailableOf("s.id") + ` AS unavailable`
 
 // Songs pages songs. With AlbumID and no sort they come in disc then track
-// order; sorts are title (the default otherwise), artist, album, added and
-// popular, which is most played sessions across every profile first.
+// order; sorts are title (the default otherwise), artist, album, released,
+// added and popular, which is most played sessions across every profile first.
 func (r *Repo) Songs(f MusicFilter) ([]*SongView, error) {
 	track := `COALESCE(s.disc_number, 1), s.track_number IS NULL, s.track_number, ` + sortKey("s") + `, s.id`
 	by := map[string]string{
-		"title":   sortKey("s") + `, s.id`,
-		"artist":  `COALESCE(pa.sort_title, pa.parsed_title, ar.sort_title, ar.parsed_title) COLLATE NOCASE, ` + sortKey("al") + `, al.id, ` + track,
-		"album":   sortKey("al") + `, al.id, ` + track,
-		"added":   `s.added_at DESC, s.id DESC`,
-		"popular": `(SELECT COUNT(*) FROM playback_session p WHERE p.item_id = s.id AND p.station = 0) DESC, ` + sortKey("s") + `, s.id`,
+		"title":  sortKey("s") + `, s.id`,
+		"artist": `COALESCE(pa.sort_title, pa.parsed_title, ar.sort_title, ar.parsed_title) COLLATE NOCASE, ` + sortKey("al") + `, al.id, ` + track,
+		"album":  sortKey("al") + `, al.id, ` + track,
+		// Albums oldest first, undated last, as an artist's Play plays them.
+		"released": `al.parsed_year IS NULL, al.parsed_year, ` + sortKey("al") + `, al.id, ` + track,
+		"added":    `s.added_at DESC, s.id DESC`,
+		"popular":  `(SELECT COUNT(*) FROM playback_session p WHERE p.item_id = s.id AND p.station = 0) DESC, ` + sortKey("s") + `, s.id`,
 	}[f.Sort]
 	switch {
 	case by != "":

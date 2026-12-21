@@ -8005,12 +8005,13 @@ export interface components {
         };
         /**
          * @description title is A to Z; artist and album group by artist or album and keep
-         *     disc and track order within an album; added is newest first;
-         *     popular is most played across the server's profiles first.
+         *     disc and track order within an album; released groups by album too,
+         *     oldest album year first and undated albums last; added is newest
+         *     first; popular is most played across the server's profiles first.
          *     Without albumId the default is title.
          * @enum {string}
          */
-        MusicSongSort: "title" | "artist" | "album" | "added" | "popular";
+        MusicSongSort: "title" | "artist" | "album" | "released" | "added" | "popular";
         /** @description Each list holds at most limit matches, best first. */
         SearchResult: {
             movies: components["schemas"]["Item"][];

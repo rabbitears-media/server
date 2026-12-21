@@ -268,6 +268,33 @@ func TestMusicViews(t *testing.T) {
 	}
 }
 
+// released plays an artist's albums oldest first, undated last, each in
+// disc and track order; album would go A to Z instead.
+func TestSongsReleasedSort(t *testing.T) {
+	d := dbtest.OpenPreferLocal(t)
+	music := seed.Library(t, d, library.Music)
+	r, files := item.New(d), mediafile.New(d)
+	band := mustCreate(t, r, &item.Item{LibraryID: music.ID, Kind: item.Artist, ParsedTitle: "Band", SortTitle: "Band"})
+	album := func(title string, year *int) *item.Item {
+		return mustCreate(t, r, &item.Item{LibraryID: music.ID, ParentID: &band.ID, Kind: item.Album, ParsedTitle: title, SortTitle: title, ParsedYear: year})
+	}
+	undated, late, early := album("Aardvark", nil), album("Beta", new(1990)), album("Zeta", new(1970))
+	// Titles run against the expected order, so a title sort fails.
+	song(t, r, files, undated, "Alpha", 1, 1, "mp3", 1000)
+	song(t, r, files, late, "Lima", 1, 2, "mp3", 1000)
+	song(t, r, files, late, "Mike", 1, 1, "mp3", 1000)
+	song(t, r, files, early, "Xray", 2, 1, "mp3", 1000)
+	song(t, r, files, early, "Zulu", 1, 1, "mp3", 1000)
+	song(t, r, files, early, "Yankee", 1, 2, "mp3", 1000)
+	got, err := r.Songs(item.MusicFilter{ArtistID: &band.ID, Sort: "released"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if order := titles(got, func(s *item.SongView) string { return s.ParsedTitle }); !slices.Equal(order, []string{"Zulu", "Yankee", "Xray", "Mike", "Lima", "Alpha"}) {
+		t.Fatalf("released order %v", order)
+	}
+}
+
 // Refresh all makes albums due too; artists and songs are filled by them.
 func TestMarkAllDueIncludesAlbums(t *testing.T) {
 	d := dbtest.OpenPreferLocal(t)
