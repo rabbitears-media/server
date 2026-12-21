@@ -75,16 +75,24 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("troubleshooting", () => {
-  it("is the last section of an adult's Preferences and no kid's", async () => {
-    open("/preferences");
-    const nav = await screen.findByRole("navigation", { name: "Preferences sections" });
-    expect(within(nav).getAllByRole("link").at(-1)!.textContent).toBe("Troubleshooting");
+  it("is the last section of an adult's Preferences and a kid's", async () => {
+    for (const active of [1, 2]) {
+      const { unmount } = open("/preferences", {}, active);
+      const nav = await screen.findByRole("navigation", { name: "Preferences sections" });
+      expect(within(nav).getAllByRole("link").at(-1)!.textContent).toBe("Troubleshooting");
+      unmount();
+    }
   });
 
-  it("gives a kid no Troubleshooting, whatever address they type", async () => {
+  it("gives a kid the details and reports, but nothing to clear", async () => {
     open("/preferences/troubleshooting", {}, 2);
-    expect(await screen.findByRole("heading", { level: 2, name: "Playback" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Troubleshooting", level: 2 })).toBeNull();
+    expect(await screen.findByRole("heading", { level: 2, name: "Troubleshooting" })).toBeTruthy();
+    await screen.findByText("2560×1440");
+    expect(screen.getByRole("button", { name: "Send to server log" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Danger" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Clear cached data…" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset…" })).toBeNull();
+    expect(document.querySelector(".dangers")).toBeNull();
   });
 
   it("shows what the browser knows, and no other person", async () => {

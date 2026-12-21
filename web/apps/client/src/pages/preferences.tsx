@@ -1,6 +1,6 @@
 // The active profile's Preferences: who they are and their Color beside the sections, and the
 // chosen section's pane. Below the phone breakpoint the stylesheet shows the list alone until a
-// section is picked, then that section alone. A kid sets only their own playback.
+// section is picked, then that section alone. A kid has only the sections of their own settings.
 import { Suspense, useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { ok, type Schemas } from "@rabbit-ears/core";
@@ -11,16 +11,26 @@ import { PrefsContext, type Prefs } from "../preferences/context";
 import Friends, { useFriendRequests } from "../preferences/friends";
 import HouseholdPane from "../preferences/household";
 import { Browsing, Playback, ThisBrowser, WhatsNew } from "../preferences/panes";
-import { prefsRoute, SECTIONS, type HouseholdPage } from "../preferences/route";
+import {
+  KID_SECTIONS,
+  prefsRoute,
+  SECTIONS,
+  type HouseholdPage,
+  type Section,
+} from "../preferences/route";
 import Troubleshooting from "../preferences/troubleshooting";
 import { Swatches } from "../preferences/ui";
 
 export default function PreferencesPage() {
   const { profile } = useSession();
   const args = (useParams()["*"] ?? "").split("/").filter(Boolean);
-  // A kid sets only their own playback; any other address is that section.
-  if (profile.kind === "kid" && (args[0] !== "playback" || args.length > 1))
-    return <Navigate replace to="/preferences/playback" />;
+  // Any address but one of a kid's sections is the list for a kid.
+  if (
+    profile.kind === "kid" &&
+    args.length &&
+    (!KID_SECTIONS.includes(args[0] as Section) || args.length > 1)
+  )
+    return <Navigate replace to="/preferences" />;
   return <Preferences args={args} />;
 }
 
@@ -69,7 +79,9 @@ function Preferences({ args }: { args: string[] }) {
   else if (sub === "pin") body = <Pin />;
   else body = <Account />;
 
-  const cats = Object.entries(kid ? { playback: SECTIONS.playback } : SECTIONS);
+  const cats = Object.entries(SECTIONS).filter(
+    ([k]) => !kid || KID_SECTIONS.includes(k as Section),
+  );
   return (
     <PrefsContext.Provider value={prefs}>
       <div className={`prefs${picked ? " picked" : ""}`}>

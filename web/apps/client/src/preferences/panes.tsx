@@ -114,16 +114,18 @@ export function Browsing() {
   return (
     <>
       <Heading>Browsing</Heading>
-      <Row
-        title="Hide kids’ content"
-        text="Leaves movies, shows and channels for kids out of what you browse."
-      >
-        <Switch
-          label="Hide kids’ content"
-          checked={!!profile.hideKidsContent}
-          onChange={(hideKidsContent) => void save({ hideKidsContent })}
-        />
-      </Row>
+      {profile.kind === "kid" ? null : (
+        <Row
+          title="Hide kids’ content"
+          text="Leaves movies, shows and channels for kids out of what you browse."
+        >
+          <Switch
+            label="Hide kids’ content"
+            checked={!!profile.hideKidsContent}
+            onChange={(hideKidsContent) => void save({ hideKidsContent })}
+          />
+        </Row>
+      )}
       <h3 className="sec">Home</h3>
       <p className="sub">
         {CONTINUE_WATCHING} comes first. Choose which rows follow it, and in what order.

@@ -257,7 +257,7 @@ describe("friends", () => {
       "/preferences/friends",
       shell({ "GET /me": () => ({ ...shellMe(), activeProfileId: uid(2) }) }),
     );
-    await screen.findByRole("heading", { level: 2, name: "Playback" });
+    await screen.findByRole("heading", { level: 2, name: "Browsing" });
     expect(screen.queryByRole("link", { name: "Friends" })).toBeNull();
     expect(calls.map((c) => c.key)).not.toContain("GET /friends");
     expect(calls.map((c) => c.key)).not.toContain("GET /friend-requests");

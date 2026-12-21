@@ -1,4 +1,5 @@
-// Preferences > Troubleshooting: what this browser knows, two reports, and three ways to clear.
+// Preferences > Troubleshooting: what this browser knows, two reports, and, for an adult, two ways
+// to clear.
 import { Fragment, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { ok } from "@rabbit-ears/core";
@@ -196,40 +197,42 @@ export default function Troubleshooting() {
         {status}
       </p>
       <ErrorLine message={err} />
-      <div className="dangers">
-        <h3 className="sec">Danger</h3>
-        <div className="row">
-          <span>
-            <b>Clear cached data</b>
-            <br />
-            <span className="sub">
-              {connected
-                ? "Listings and the section list this browser kept."
-                : "Needs a connection to your server"}
+      {s.profile.kind === "kid" ? null : (
+        <div className="dangers">
+          <h3 className="sec">Danger</h3>
+          <div className="row">
+            <span>
+              <b>Clear cached data</b>
+              <br />
+              <span className="sub">
+                {connected
+                  ? "Listings and the section list this browser kept."
+                  : "Needs a connection to your server"}
+              </span>
             </span>
-          </span>
-          <button
-            className="btn s danger"
-            type="button"
-            disabled={!connected}
-            onClick={() => setAsking("clear")}
-          >
-            Clear cached data…
-          </button>
+            <button
+              className="btn s danger"
+              type="button"
+              disabled={!connected}
+              onClick={() => setAsking("clear")}
+            >
+              Clear cached data…
+            </button>
+          </div>
+          <div className="row">
+            <span>
+              <b>Reset</b>
+              <br />
+              <span className="warn">Nuke everything; the factory reset button.</span>
+              <br />
+              <span className="sub">Removes everything this browser keeps, then signs out.</span>
+            </span>
+            <button className="btn s danger" type="button" onClick={() => setAsking("reset")}>
+              Reset…
+            </button>
+          </div>
         </div>
-        <div className="row">
-          <span>
-            <b>Reset</b>
-            <br />
-            <span className="warn">Nuke everything; the factory reset button.</span>
-            <br />
-            <span className="sub">Removes everything this browser keeps, then signs out.</span>
-          </span>
-          <button className="btn s danger" type="button" onClick={() => setAsking("reset")}>
-            Reset…
-          </button>
-        </div>
-      </div>
+      )}
       {asking === "clear" ? (
         <Confirm
           title="Clear cached data?"

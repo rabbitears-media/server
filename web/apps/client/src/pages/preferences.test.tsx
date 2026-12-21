@@ -106,14 +106,43 @@ describe("preferences sections", () => {
     expect(document.querySelector("a.up")).toBeTruthy();
   });
 
-  it("gives a kid Playback alone, and sends any other address there", async () => {
-    open("/preferences/friends", { active: 2 });
+  it("gives a kid Browsing, Playback, What’s new and Troubleshooting, and no color", async () => {
+    open("/preferences", { active: 2 });
     const n = await nav();
-    expect(n.getAllByRole("link").map((a) => a.textContent)).toEqual(["Playback"]);
+    expect(n.getAllByRole("link").map((a) => a.textContent)).toEqual([
+      "Browsing",
+      "Playback",
+      "What’s new",
+      "Troubleshooting",
+    ]);
     expect(n.queryByRole("radiogroup", { name: "Color" })).toBeNull();
-    expect(await screen.findByRole("heading", { level: 2, name: "Playback" })).toBeTruthy();
-    expect(location.pathname).toBe("/preferences/playback");
+    expect(screen.getByRole("heading", { level: 2, name: "Browsing" })).toBeTruthy();
     expect(calls.map((c) => c.key)).not.toContain("GET /friend-requests");
+  });
+
+  it.each(["whats-new", "troubleshooting"])("opens a kid's %s", async (s) => {
+    open(`/preferences/${s}`, { active: 2 });
+    await nav();
+    expect(location.pathname).toBe(`/preferences/${s}`);
+    expect(document.querySelector(".prefs.picked")).toBeTruthy();
+  });
+
+  it.each(["friends", "household/add-kid", "account/pin", "this-browser", "playback/x"])(
+    "sends a kid's /preferences/%s to the list",
+    async (path) => {
+      open(`/preferences/${path}`, { active: 2 });
+      expect(await screen.findByRole("heading", { level: 2, name: "Browsing" })).toBeTruthy();
+      expect(location.pathname).toBe("/preferences");
+      expect(document.querySelector(".prefs.picked")).toBeNull();
+    },
+  );
+
+  it("is in a kid's profile menu", async () => {
+    open("/preferences/playback", { active: 2 });
+    await nav();
+    await userEvent.click(screen.getByRole("button", { name: /Jason/ }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Preferences" }));
+    expect(location.pathname).toBe("/preferences");
   });
 
   it("offers no color to an adult whose avatar is a Gravatar picture", async () => {
@@ -156,6 +185,13 @@ describe("browsing", () => {
       expect(saved(`PUT /profiles/${uid(1)}/preferences`)).toEqual([{ hideKidsContent: true }]),
     );
     await waitFor(() => expect(calls.filter((c) => c.key === "GET /me").length).toBe(2));
+  });
+
+  it("gives a kid Home's rows without Hide kids’ content", async () => {
+    open("/preferences/browsing", { active: 2 });
+    expect(await screen.findByRole("list", { name: "Home rows" })).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: "Hide kids’ content" })).toBeNull();
+    expect(screen.queryByText("Hide kids’ content")).toBeNull();
   });
 
   it("shows the failure of a save in the pane", async () => {

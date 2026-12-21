@@ -10,6 +10,13 @@ export const SECTIONS = {
   troubleshooting: "Troubleshooting",
 } as const;
 export type Section = keyof typeof SECTIONS;
+/** The sections of a kid's Preferences; each sets only what is the kid's own. */
+export const KID_SECTIONS: readonly Section[] = [
+  "browsing",
+  "playback",
+  "whats-new",
+  "troubleshooting",
+];
 export type HouseholdPage = "add-kid" | "add-adult" | "kid";
 export type Sub = "password" | "pin" | HouseholdPage;
 

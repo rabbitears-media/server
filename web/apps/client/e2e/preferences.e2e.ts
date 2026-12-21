@@ -192,7 +192,10 @@ test("an adult deletes their own account and every device of theirs signs out", 
   }
 });
 
-test("a kid's Preferences hold only their own playback", async ({ page, request }, info) => {
+test("a kid opens their Preferences from the profile menu and sets their own Home rows", async ({
+  page,
+  request,
+}, info) => {
   const headers = await seed(request);
   const kit = `Kit ${info.project.name}`;
   const kid = await request.post(`${api}/profiles`, {
@@ -200,10 +203,32 @@ test("a kid's Preferences hold only their own playback", async ({ page, request 
     data: { name: kit, birthday: "2017-03-03", filterMode: "ratings" },
   });
   expect(kid.ok()).toBeTruthy();
+  const kitId = (await kid.json()).id;
   await signIn(page, { email: "ada@example.com", profile: kit });
-  await page.goto("/preferences/friends");
-  await expect(page).toHaveURL(/\/preferences\/playback$/);
+  await page.getByRole("button", { name: kit }).click();
+  await page.getByRole("menuitem", { name: "Preferences" }).click();
+  await expect(page).toHaveURL(/\/preferences$/);
   const sections = page.getByRole("navigation", { name: "Preferences sections" });
-  await expect(sections.getByRole("link")).toHaveText(["Playback"]);
-  await expect(page.getByRole("heading", { name: "Playback", level: 2 })).toBeVisible();
+  await expect(sections.getByRole("link")).toHaveText([
+    "Browsing",
+    "Playback",
+    "What’s new",
+    "Troubleshooting",
+  ]);
+  await expect(page.getByRole("heading", { name: "Browsing", level: 2 })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Hide kids’ content" })).toHaveCount(0);
+  await page.getByRole("list", { name: "Home rows" }).getByRole("switch").first().uncheck();
+  await expect
+    .poll(async () => {
+      const me = await (await request.get(`${api}/me`, { headers })).json();
+      return me.profiles.find((p: { id: string }) => p.id === kitId).homeRows[0].enabled;
+    })
+    .toBe(false);
+
+  await sections.getByRole("link", { name: "Troubleshooting" }).click();
+  await expect(page.getByRole("heading", { name: "Troubleshooting", level: 2 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reset…" })).toHaveCount(0);
+
+  await page.goto("/preferences/friends");
+  await expect(page).toHaveURL(/\/preferences$/);
 });
