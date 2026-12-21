@@ -3,7 +3,8 @@
     "date": "2026-12-21",
     "changes": [
       "Kids' Preferences add Browsing, What's new and Troubleshooting to Playback, without Hide kids' content or Troubleshooting's Clear cached data and Reset.",
-      "A song played from Search plays alone; the other songs found no longer follow it."
+      "A song played from Search plays alone; the other songs found no longer follow it.",
+      "An artist's Play plays their albums oldest first, and a channel's Play resumes its video in progress before starting the newest."
     ]
   },
   {
