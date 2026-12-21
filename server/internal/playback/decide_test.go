@@ -118,7 +118,7 @@ func TestDecide(t *testing.T) {
 				}
 			}}},
 		{"passthrough copies an undecodable bitstream", mp4(h264(), audio(2, "ac3", 6, true)), func() playback.Snapshot { s := web(); s.Route.Passthrough = []string{"ac3"}; return s },
-			playback.Selection{}, want{[]string{dp, rx, at, vt, vt}, nil}},
+			playback.Selection{}, want{[]string{dp, rx, at, vt, vt, vt, vt}, nil}},
 		{"alternative audio track before transcode", mkv(h264(), audio(2, "truehd", 8, true), audio(3, "aac", 2, false)), web, playback.Selection{},
 			want{[]string{rx, at, vt, vt}, func(t *testing.T, p []*session.PlanEntry) {
 				if *p[0].AudioTrackID != uid.N(3) || p[0].AudioAction != "copy" || *p[1].AudioTrackID != uid.N(2) || p[1].AudioAction != "convert" {
@@ -135,7 +135,7 @@ func TestDecide(t *testing.T) {
 			}}},
 		{"video transcode for an undecodable codec", mp4(&mediafile.Track{ID: uid.N(1), Kind: mediafile.Video, Codec: "vc1", Width: ip(1920), Height: ip(1080)}, audio(2, "aac", 2, true)), web,
 			playback.Selection{}, want{[]string{vt, vt}, func(t *testing.T, p []*session.PlanEntry) {
-				if p[0].VideoCodec != "h264" || p[0].AudioAction != "copy" || p[0].TopHeight != 1080 || p[0].ToneMap {
+				if p[0].VideoCodec != "h264" || p[0].AudioAction != "convert" || p[0].TopHeight != 1080 || p[0].ToneMap {
 					t.Errorf("%+v", p[0])
 				}
 			}}},
@@ -306,6 +306,40 @@ func TestDecideForAppleTVHD(t *testing.T) {
 	p := playback.Decide(playback.Media{Container: "mp4", Bitrate: 10e6, Tracks: []*mediafile.Track{hd, audio(2, "aac", 2, true)}}, s, playback.Selection{})
 	if len(p) == 0 || p[0].Verdict != dp {
 		t.Errorf("1080p H.264 at level 4.2 plays directly: %v", verdicts(p))
+	}
+}
+
+// A video conversion converts the audio too, unless the copy is bitstreamed
+// to a receiver, which decoding would cost its Atmos or lossless audio.
+func TestDecideVideoTranscodeAudio(t *testing.T) {
+	// An Apple TV HD away from home: H.264 only, Opus decoded, a 5.1 route.
+	s := web()
+	s.Video = s.Video[:1]
+	s.Video[0].MaxLevel, s.Video[0].MaxWidth, s.Video[0].MaxHeight = 42, 1920, 1080
+	s.Audio = []string{"mp3", "aac", "ac3", "alac", "eac3", "flac", "opus"}
+	s.Route.Channels = 6
+	s.Network = playback.Network{Auto: true}
+	av1 := &mediafile.Track{ID: uid.N(1), Kind: mediafile.Video, Codec: "av1", Profile: "Main", Width: ip(1920), Height: ip(1080),
+		FrameRate: fps(23.976), BitDepth: ip(10)}
+	p := playback.Decide(playback.Media{Container: "mkv", Bitrate: 2e6, Tracks: []*mediafile.Track{av1, audio(2, "opus", 6, true)}}, s, playback.Selection{})
+	if got := verdicts(p); !reflect.DeepEqual(got, []string{vt, vt}) {
+		t.Fatalf("verdicts = %v", got)
+	}
+	for _, e := range p {
+		if e.AudioAction != session.ActionConvert || e.AudioChannels != 6 {
+			t.Errorf("decoded Opus converts to 5.1 AAC with the video: %+v", e)
+		}
+	}
+
+	s.Route.Passthrough = []string{"eac3"}
+	p = playback.Decide(playback.Media{Container: "mkv", Bitrate: 2e6, Tracks: []*mediafile.Track{av1, audio(2, "eac3", 6, true)}}, s, playback.Selection{})
+	var got []string
+	for _, e := range p {
+		got = append(got, e.Verdict+"/"+e.AudioAction+"/"+e.Encoder)
+	}
+	if want := []string{"video_transcode/copy/hardware", "video_transcode/copy/software", "video_transcode/convert/hardware",
+		"video_transcode/convert/software"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("passthrough E-AC-3 copies, then falls back to converting: %v", got)
 	}
 }
 

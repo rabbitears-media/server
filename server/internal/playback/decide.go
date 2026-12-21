@@ -207,8 +207,17 @@ func Decide(m Media, s Snapshot, sel Selection) []*session.PlanEntry {
 				d.add(v, d.copyVideo(), a, subtitle, subAction)
 			}
 		}
-		for _, v := range d.convertOptions() {
-			d.add(session.VideoTranscode, v, opts[0], subtitle, subAction)
+		// A video conversion converts the audio too, unless the copy is
+		// bitstreamed to a receiver, which decoding would cost its Atmos or
+		// lossless audio; converted audio still follows that copy.
+		transcodeAudio := opts[len(opts)-1:]
+		if a := opts[0]; a.action == session.ActionCopy && a.track != nil && has(s.Route.Passthrough, a.track.Codec) {
+			transcodeAudio = opts
+		}
+		for _, a := range transcodeAudio {
+			for _, v := range d.convertOptions() {
+				d.add(session.VideoTranscode, v, a, subtitle, subAction)
+			}
 		}
 	}
 	// Auto's ladder comes first; copies stay behind it for when the encoder fails.
@@ -494,10 +503,7 @@ func (d *decision) audioOptions(audios []*mediafile.Track, pick *mediafile.Track
 	if pick == nil {
 		return []audioOption{{action: session.ActionCopy}}
 	}
-	playable := func(t *mediafile.Track) bool {
-		return (has(d.s.Route.Passthrough, t.Codec) || has(d.s.Audio, t.Codec) && deref(t.Channels, 2) <= d.s.Route.Channels) &&
-			(segment == nil || has(segment, t.Codec))
-	}
+	playable := func(t *mediafile.Track) bool { return d.audioPlayable(t, segment) }
 	var out []audioOption
 	if playable(pick) {
 		out = append(out, audioOption{action: session.ActionCopy, track: pick})
@@ -511,6 +517,13 @@ func (d *decision) audioOptions(audios []*mediafile.Track, pick *mediafile.Track
 	}
 	ch := min(deref(pick.Channels, 2), max(d.s.Route.Channels, 1), 8)
 	return append(out, audioOption{action: session.ActionConvert, track: pick, channels: ch})
+}
+
+// audioPlayable reports whether the client plays t as stored, within the
+// codecs a non-nil segment list carries.
+func (d *decision) audioPlayable(t *mediafile.Track, segment []string) bool {
+	return (has(d.s.Route.Passthrough, t.Codec) || has(d.s.Audio, t.Codec) && deref(t.Channels, 2) <= d.s.Route.Channels) &&
+		(segment == nil || has(segment, t.Codec))
 }
 
 // Without drops the entries of plan that are the same as one in bad. If that
@@ -622,7 +635,13 @@ func Reason(m Media, s Snapshot, sel Selection, e *session.PlanEntry) string {
 		why = append(why, fmt.Sprintf("video %s %s %dx%d %d-bit %s is not hardware-decodable here", video.Codec, video.Profile,
 			deref(video.Width, 0), deref(video.Height, 0), deref(video.BitDepth, 8), cmp.Or(video.HDRFormat, "SDR")))
 	}
-	if a := pickAudio(audios, sel); e.AudioAction == session.ActionConvert && a != nil {
+	segment := hlsAudio
+	if s.TS() {
+		segment = tsAudio
+	}
+	// Audio a video conversion converts along with it is no fault of the route.
+	if a := pickAudio(audios, sel); e.AudioAction == session.ActionConvert && a != nil &&
+		(e.VideoAction == session.ActionCopy || !(&decision{s: s}).audioPlayable(a, segment)) {
 		why = append(why, fmt.Sprintf("audio %s %dch is not playable on this route", a.Codec, deref(a.Channels, 2)))
 	}
 	if e.SubtitleAction == session.SubtitleBurn {
