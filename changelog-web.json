@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-20",
+    "changes": [
+      "Discover is now Requests, in the profile menu and at /requests; old Discover links still open it."
+    ]
+  },
+  {
     "date": "2026-12-19",
     "changes": [
       "Admin: the Extensions page is now Integrations, and holds API keys and webhooks, moved from Settings."
