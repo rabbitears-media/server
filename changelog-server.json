@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-21",
+    "changes": [
+      "Smart playlists' released field, as in Newly released, counts from a song's full release date in its tags, else its album's MusicBrainz release date, instead of from the end of the song's year; a song gets its date when its file next changes, moves or is read again, an album at its next metadata refresh."
+    ]
+  },
+  {
     "date": "2026-12-20",
     "changes": [
       "A video transcode converts the audio too, so a client that refuses a codec it reported, as an Apple TV HD refuses 5.1 Opus, still plays; audio bitstreamed to a receiver is still copied first, with converted audio after it."
