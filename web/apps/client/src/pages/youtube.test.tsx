@@ -491,8 +491,35 @@ describe("Channel", () => {
     });
   const WATCH = `/profiles/${uid(1)}/youtube/channels/${uid(40)}/watch-state`;
 
+  // Videos the channel's page reads: the one in progress when asked for it, else the newest.
+  const reading = (started?: ReturnType<typeof video>) => ({
+    "GET /youtube/videos": (_: unknown, u: URL) =>
+      page(
+        u.searchParams.get("inProgress") === "true"
+          ? started
+            ? [started]
+            : []
+          : [video(60, "The dishwasher video")],
+      ),
+  });
+
+  it("resumes the video in progress on Play, not the newest", async () => {
+    renderApp(
+      `/channel/${uid(40)}`,
+      routes(reading(video(61, "The kettle video", { positionMs: 600_000 }))),
+    );
+    const resume = await screen.findByRole("link", { name: "Resume" });
+    expect(resume.getAttribute("href")).toBe(`/play/${uid(61)}`);
+    const asked = calls.find(
+      (c) => c.key === "GET /youtube/videos" && c.query.includes("inProgress=true"),
+    )!;
+    // The latest played of several in progress.
+    expect(new URLSearchParams(asked.query).get("sort")).toBe("played");
+    expect(screen.queryByRole("link", { name: "Play" })).toBeNull();
+  });
+
   it("shows counts and videos, and Play starts the newest", async () => {
-    renderApp(`/channel/${uid(40)}`, routes());
+    renderApp(`/channel/${uid(40)}`, routes(reading()));
     expect(await screen.findByRole("heading", { level: 1, name: "Workbench Weekly" })).toBeTruthy();
     await screen.findByRole("link", { name: /The dishwasher video/ });
     expect(document.querySelector(".meta")!.textContent).toBe(
@@ -518,7 +545,7 @@ describe("Channel", () => {
   });
 
   it("holds Shuffle, Mark as watched, Favorite and More in the controls row beside Play", async () => {
-    renderApp(`/channel/${uid(40)}`, routes());
+    renderApp(`/channel/${uid(40)}`, routes(reading()));
     await screen.findByRole("link", { name: /The dishwasher video/ });
     const row = [
       ...document.querySelectorAll(".detail .actions > :not(.icons), .actions > .icons > *"),

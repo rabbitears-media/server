@@ -1,4 +1,4 @@
-// A YouTube channel: its counts, Play on its newest video, and its videos.
+// A YouTube channel: its counts, Play on its video in progress or else its newest, and its videos.
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -39,19 +39,22 @@ export default function ChannelPage() {
     queryFn: async () => {
       const video = (q: object) =>
         ok(api.GET("/youtube/videos", { params: { query: { channelId, limit: 1, ...q } } }));
-      const [c, started, newest, allowed] = await Promise.all([
+      const [c, resume, newest, allowed] = await Promise.all([
         ok(api.GET("/youtube/channels/{channelId}", { params: { path: { channelId } } })),
-        video({ inProgress: true }).then((p) => p.items.length > 0),
+        video({ inProgress: true, sort: "played" }).then((p) => p.items[0]),
         video({ sort: "newest" }).then((p) => p.items[0]),
         allowedFor(session, channelId),
       ]);
-      return { c, started, newest, allowed };
+      return { c, resume, newest, allowed };
     },
     // Whether any video of the channel is started derives from all of them.
     meta: { watch: () => "aggregate" },
   });
-  const { c, started, newest, allowed } = data;
-  const tg = useWatchTogether(newest?.id);
+  const { c, resume, newest, allowed } = data;
+  const started = !!resume;
+  // Play resumes the latest played video in progress, else starts the newest, whatever the sort.
+  const target = resume ?? newest;
+  const tg = useWatchTogether(target?.id);
 
   const shuffle = async () => {
     try {
@@ -87,10 +90,10 @@ export default function ChannelPage() {
           {tg.note}
           <div className="actions crow">
             <div className="lead">
-              {newest ? (
-                <Link className="btn p" to={`/play/${newest.id}`} onClick={tg.play?.onClick}>
+              {target ? (
+                <Link className="btn p" to={`/play/${target.id}`} onClick={tg.play?.onClick}>
                   <Icon name="play" size={16} />
-                  {tg.play?.label ?? "Play"}
+                  {tg.play?.label ?? (resume ? "Resume" : "Play")}
                 </Link>
               ) : null}
             </div>
