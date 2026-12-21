@@ -3,7 +3,8 @@
     "date": "2026-12-21",
     "changes": [
       "Smart playlists' released field, as in Newly released, counts from a song's full release date in its tags, else its album's MusicBrainz release date, instead of from the end of the song's year; a song gets its date when its file next changes, moves or is read again, an album at its next metadata refresh.",
-      "Songs can sort released: by album, oldest album year first and undated albums last, each in disc and track order."
+      "Songs can sort released: by album, oldest album year first and undated albums last, each in disc and track order.",
+      "A show's next episode, and its Up Next tile, is the episode after the one you watched last, even if you've seen that one before, so a show you've finished and started over stays in Up Next; specials count only in a show with nothing else."
     ]
   },
   {

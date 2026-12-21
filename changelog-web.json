@@ -4,7 +4,8 @@
     "changes": [
       "Kids' Preferences add Browsing, What's new and Troubleshooting to Playback, without Hide kids' content or Troubleshooting's Clear cached data and Reset.",
       "A song played from Search plays alone; the other songs found no longer follow it.",
-      "An artist's Play plays their albums oldest first, and a channel's Play resumes its video in progress before starting the newest."
+      "An artist's Play plays their albums oldest first, and a channel's Play resumes its video in progress before starting the newest.",
+      "Play on a show or season starts the episode after the one you watched last, even if you've seen that one before, and leaves out a show's specials unless it has nothing else."
     ]
   },
   {
