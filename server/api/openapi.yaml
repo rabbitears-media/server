@@ -104,14 +104,39 @@ paths:
     get:
       operationId: getAttribution
       tags: [system]
+      deprecated: true
+      x-deprecated-reason: Use getCredits.
       security: []
-      summary: Credit text metadata providers require on an About screen.
+      summary: The notice TMDB's terms require clients to show.
+      description: >-
+        Answers as before: TMDB, the notice and its address. getCredits
+        carries the same notice with every other source's.
       responses:
         "200":
           description: Attribution notice.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Attribution" }
+
+  /credits:
+    get:
+      operationId: getCredits
+      tags: [system]
+      summary: The third-party data sources and tools the server uses, and what its extensions credit.
+      description: >-
+        For a credits screen. `sources` are the services and programs the
+        server itself calls or runs, ordered by name ignoring case, each with
+        the notice to show verbatim; Gravatar is listed only while the
+        gravatar setting is on. `extensions` lists each registered extension
+        that credits anything, ordered by name, with its credits in the order
+        its manifest gives them.
+      responses:
+        "200":
+          description: The credits.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credits" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
 
   /setup:
     post:
@@ -8360,6 +8385,50 @@ components:
         text: { type: string, description: The notice to show verbatim. }
         url: { type: string, description: Where the provider lives. }
 
+    Credits:
+      type: object
+      required: [sources, extensions]
+      properties:
+        sources:
+          type: array
+          items: { $ref: "#/components/schemas/CreditSource" }
+        extensions:
+          type: array
+          items: { $ref: "#/components/schemas/ExtensionCredits" }
+
+    CreditSource:
+      type: object
+      required: [name, url, notice]
+      properties:
+        name: { type: string, example: TMDB }
+        url: { type: string, description: Where the source lives. }
+        notice: { type: string, description: The text to show verbatim. }
+
+    ExtensionCredits:
+      type: object
+      required: [id, name, credits]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+          description: The extension's id, as listExtensions gives it.
+        name: { type: string }
+        credits:
+          type: array
+          items: { $ref: "#/components/schemas/ExtensionCredit" }
+
+    ExtensionCredit:
+      type: object
+      description: A third-party work an extension uses, as its manifest credits it.
+      required: [name, url, license]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        url: { type: string, maxLength: 500, description: An http or https address. }
+        license:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$'
+          description: The work's SPDX license identifier, such as MIT.
+        notice: { type: string, maxLength: 500, description: Text to show with the credit; absent when none. }
+
     Platform:
       type: string
       enum: [web, macos, ios, tvos, roku, android]
@@ -9520,6 +9589,14 @@ components:
           type: array
           items: { $ref: "#/components/schemas/EventKind" }
           description: The kinds of event its webhook receives.
+        credits:
+          type: array
+          maxItems: 50
+          description: >-
+            The third-party works it uses, which getCredits lists under it.
+            An entry that breaks a rule is a bad_manifest naming it, such as
+            `credits[0].license`.
+          items: { $ref: "#/components/schemas/ExtensionCredit" }
         admin:
           type: object
           description: Its page in the admin app.

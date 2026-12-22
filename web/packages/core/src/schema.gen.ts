@@ -27,8 +27,32 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Credit text metadata providers require on an About screen. */
+        /**
+         * The notice TMDB's terms require clients to show.
+         * @deprecated
+         * @description Answers as before: TMDB, the notice and its address. getCredits carries the same notice with every other source's.
+         */
         get: operations["getAttribution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/credits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The third-party data sources and tools the server uses, and what its extensions credit.
+         * @description For a credits screen. `sources` are the services and programs the server itself calls or runs, ordered by name ignoring case, each with the notice to show verbatim; Gravatar is listed only while the gravatar setting is on. `extensions` lists each registered extension that credits anything, ordered by name, with its credits in the order its manifest gives them.
+         */
+        get: operations["getCredits"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5384,6 +5408,34 @@ export interface components {
             /** @description Where the provider lives. */
             url: string;
         };
+        Credits: {
+            sources: components["schemas"]["CreditSource"][];
+            extensions: components["schemas"]["ExtensionCredits"][];
+        };
+        CreditSource: {
+            /** @example TMDB */
+            name: string;
+            /** @description Where the source lives. */
+            url: string;
+            /** @description The text to show verbatim. */
+            notice: string;
+        };
+        ExtensionCredits: {
+            /** @description The extension's id, as listExtensions gives it. */
+            id: components["schemas"]["Id"];
+            name: string;
+            credits: components["schemas"]["ExtensionCredit"][];
+        };
+        /** @description A third-party work an extension uses, as its manifest credits it. */
+        ExtensionCredit: {
+            name: string;
+            /** @description An http or https address. */
+            url: string;
+            /** @description The work's SPDX license identifier, such as MIT. */
+            license: string;
+            /** @description Text to show with the credit; absent when none. */
+            notice?: string;
+        };
         /** @enum {string} */
         Platform: "web" | "macos" | "ios" | "tvos" | "roku" | "android";
         /**
@@ -6171,6 +6223,8 @@ export interface components {
             operations: string[];
             /** @description The kinds of event its webhook receives. */
             events: components["schemas"]["EventKind"][];
+            /** @description The third-party works it uses, which getCredits lists under it. An entry that breaks a rule is a bad_manifest naming it, such as `credits[0].license`. */
+            credits?: components["schemas"]["ExtensionCredit"][];
             /** @description Its page in the admin app. */
             admin?: {
                 /** @description The module under `/ui/` the admin imports. */
@@ -9686,6 +9740,27 @@ export interface operations {
                     "application/json": components["schemas"]["Attribution"];
                 };
             };
+        };
+    };
+    getCredits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The credits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credits"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     setup: {

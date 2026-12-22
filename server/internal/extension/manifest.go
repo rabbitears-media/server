@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,7 +24,11 @@ var (
 	idPattern      = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	navPathPattern = regexp.MustCompile(`^[a-z0-9-]+(/[a-z0-9-]+)*$`)
 	entrySegment   = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	licensePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$`)
 )
+
+// maxCredits is the most credits a manifest may list.
+const maxCredits = 50
 
 // Manifest is version 1 of what an extension serves at /manifest.json.
 // Unknown fields are ignored.
@@ -38,6 +43,16 @@ type Manifest struct {
 	Operations  []string `json:"operations"`
 	Events      []string `json:"events"`
 	Admin       *Admin   `json:"admin"`
+	Credits     []Credit `json:"credits"`
+}
+
+// Credit is a third-party work an extension uses and credits. License is
+// its SPDX license identifier.
+type Credit struct {
+	Name    string `json:"name"`
+	URL     string `json:"url"`
+	License string `json:"license"`
+	Notice  string `json:"notice"`
 }
 
 // Admin is an extension's page in the admin app.
@@ -119,7 +134,31 @@ func (m *Manifest) Validate(kinds []string) error {
 			return &Invalid{"events[" + strconv.Itoa(i) + "]"}
 		}
 	}
+	if err := validateCredits(m.Credits); err != nil {
+		return err
+	}
 	return m.Admin.validate()
+}
+
+func validateCredits(credits []Credit) error {
+	if len(credits) > maxCredits {
+		return &Invalid{"credits"}
+	}
+	for i, c := range credits {
+		at := "credits[" + strconv.Itoa(i) + "]."
+		u, err := url.Parse(c.URL)
+		switch {
+		case !within(c.Name, 1, 100):
+			return &Invalid{at + "name"}
+		case err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" || len(c.URL) > 500:
+			return &Invalid{at + "url"}
+		case !licensePattern.MatchString(c.License):
+			return &Invalid{at + "license"}
+		case !within(c.Notice, 0, 500):
+			return &Invalid{at + "notice"}
+		}
+	}
+	return nil
 }
 
 func (a *Admin) validate() error {

@@ -47,6 +47,7 @@ Each still answers as before, and still replays from an offline queue.
 
 | Operation                  | Since  | Replacement     | Effect now                                                                                                                                                            |
 |----------------------------|--------|-----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `getAttribution`           | 0.58.0 | `getCredits`    | Answers TMDB's notice, as `getCredits` lists it among its sources                                                                                                     |
 | `setKidsContent`           | 0.41.0 | `setAudience`   | `true` marks the movie or show `kids`. `false` marks it `everyone` when its rating alone makes it kids' content (G, TV-Y, TV-Y7, TV-G), and clears the mark otherwise |
 | `clearKidsContent`         | 0.41.0 | `clearAudience` | Clears the mark                                                                                                                                                       |
 | `setYouTubeChannelForKids` | 0.41.0 | `setAudience`   | `true` marks the channel `everyone`, and leaves one marked `kids` as it is. `false` clears the mark                                                                   |

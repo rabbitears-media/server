@@ -19,6 +19,7 @@ type Extension struct {
 	ProxySecret string
 	Entry       string // empty when it has no admin page
 	Nav         []Nav
+	Credits     []Credit
 	APIKeyID    uid.ID
 	WebhookID   uid.ID
 	CreatedAt   time.Time
@@ -46,7 +47,7 @@ func scan(s db.Scanner) (*Extension, error) {
 	return &e, nil
 }
 
-// load fills in each extension's sidebar entries.
+// load fills in each extension's sidebar entries and credits.
 func (r *Repo) load(es []*Extension, err error) ([]*Extension, error) {
 	if err != nil {
 		return nil, err
@@ -56,6 +57,13 @@ func (r *Repo) load(es []*Extension, err error) ([]*Extension, error) {
 		if e.Nav, err = db.Collect(rows, err, func(s db.Scanner) (Nav, error) {
 			var n Nav
 			return n, db.Wrap(s.Scan(&n.Title, &n.Path))
+		}); err != nil {
+			return nil, err
+		}
+		rows, err = r.d.Query(`SELECT name, url, license, notice FROM extension_credit WHERE extension_id = ? ORDER BY position`, e.ID)
+		if e.Credits, err = db.Collect(rows, err, func(s db.Scanner) (Credit, error) {
+			var c Credit
+			return c, db.Wrap(s.Scan(&c.Name, &c.URL, &c.License, &c.Notice))
 		}); err != nil {
 			return nil, err
 		}
@@ -86,6 +94,19 @@ func (r *Repo) setNav(d db.DBTX, id uid.ID, nav []Nav) error {
 	return nil
 }
 
+func (r *Repo) setCredits(d db.DBTX, id uid.ID, credits []Credit) error {
+	if _, err := d.Exec(`DELETE FROM extension_credit WHERE extension_id = ?`, id); err != nil {
+		return db.Wrap(err)
+	}
+	for i, c := range credits {
+		if _, err := d.Exec(`INSERT INTO extension_credit (extension_id, position, name, url, license, notice) VALUES (?, ?, ?, ?, ?, ?)`,
+			id, i, c.Name, c.URL, c.License, c.Notice); err != nil {
+			return db.Wrap(err)
+		}
+	}
+	return nil
+}
+
 // Create inserts e, minting its ID unless set; CreatedBy is taken from e.
 // A slug already in use is db.ErrConflict.
 func (r *Repo) Create(e *Extension) error {
@@ -99,7 +120,10 @@ func (r *Repo) Create(e *Extension) error {
 			e.ServerURL, e.ProxySecret, e.Entry, e.APIKeyID, e.WebhookID, db.Ms(now), db.Ms(now), e.CreatedBy, e.ModifiedBy); err != nil {
 			return db.Wrap(err)
 		}
-		return r.setNav(d, e.ID, e.Nav)
+		if err := r.setNav(d, e.ID, e.Nav); err != nil {
+			return err
+		}
+		return r.setCredits(d, e.ID, e.Credits)
 	})
 }
 
@@ -142,19 +166,22 @@ func (r *Repo) List() ([]*Extension, error) {
 	return r.load(db.Collect(rows, err, scan))
 }
 
-// Update replaces e's name, version, entry and sidebar entries; ModifiedBy
-// is taken from e.
+// Update replaces e's name, version, entry, sidebar entries and credits;
+// ModifiedBy is taken from e.
 func (r *Repo) Update(e *Extension) error {
 	return db.InTx(r.d, func(d db.DBTX) error {
 		if err := db.ExecOne(d, `UPDATE extension SET name = ?, version = ?, entry = ?, modified_at = ?, modified_by = ? WHERE id = ?`, e.Name,
 			e.Version, e.Entry, db.Ms(time.Now()), e.ModifiedBy, e.ID); err != nil {
 			return err
 		}
-		return r.setNav(d, e.ID, e.Nav)
+		if err := r.setNav(d, e.ID, e.Nav); err != nil {
+			return err
+		}
+		return r.setCredits(d, e.ID, e.Credits)
 	})
 }
 
-// Delete removes an extension and its sidebar entries.
+// Delete removes an extension, its sidebar entries and its credits.
 func (r *Repo) Delete(id uid.ID) error {
 	return db.ExecOne(r.d, `DELETE FROM extension WHERE id = ?`, id)
 }

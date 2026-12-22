@@ -203,7 +203,7 @@ func (s *ExtensionService) Create(ctx context.Context, admin uid.ID, baseURL, se
 	// extension holds its secret.
 	w := &webhook.Webhook{Name: m.Name, URL: baseURL + m.Webhook, Secret: hookSecret, Kinds: m.Events, CreatedBy: &admin}
 	e := &extension.Extension{Slug: m.ID, Name: m.Name, Version: m.Version, BaseURL: baseURL, ServerURL: serverURL, ProxySecret: ProxyPrefix + proxy,
-		Entry: entry, Nav: nav, CreatedBy: &admin}
+		Entry: entry, Nav: nav, Credits: m.Credits, CreatedBy: &admin}
 	// The rows are committed before the call, which can take its whole
 	// timeout, so the database is not held for it.
 	err = db.InTx(s.d, func(tx db.DBTX) error {
@@ -277,7 +277,7 @@ func (s *ExtensionService) remove(e *extension.Extension) error {
 
 // Update reads the manifest at the extension's base URL, which must still
 // have digest, and replaces its key's operations, its webhook's kinds and
-// URL, its sidebar entries, entry, name and version. No credential changes.
+// URL, its sidebar entries, credits, entry, name and version. No credential changes.
 func (s *ExtensionService) Update(ctx context.Context, id, by uid.ID, digest string) (*extension.Extension, error) {
 	e, err := s.repo.Get(id)
 	if err != nil {
@@ -292,6 +292,7 @@ func (s *ExtensionService) Update(ctx context.Context, id, by uid.ID, digest str
 	}
 	e.Name, e.Version, e.ModifiedBy = m.Name, m.Version, &by
 	e.Entry, e.Nav = adminPage(m)
+	e.Credits = m.Credits
 	err = db.InTx(s.d, func(tx db.DBTX) error {
 		w, err := webhook.New(tx).Get(e.WebhookID)
 		if err != nil {

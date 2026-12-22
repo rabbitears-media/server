@@ -24,6 +24,12 @@ func valid() *Manifest {
 	}
 }
 
+func fill(cs []Credit) {
+	for i := range cs {
+		cs[i] = Credit{Name: "n", URL: "https://x.test", License: "MIT"}
+	}
+}
+
 func TestValidate(t *testing.T) {
 	long := func(n int) string { return strings.Repeat("é", n) }
 	nav := func(n int) []Nav {
@@ -116,6 +122,31 @@ func TestValidate(t *testing.T) {
 		{"nav path trailing slash", func(m *Manifest) { m.Admin.Nav[0].Path = "servers/" }, "admin.nav[0].path"},
 		{"nav path empty segment", func(m *Manifest) { m.Admin.Nav[0].Path = "a//b" }, "admin.nav[0].path"},
 		{"nav path dotdot", func(m *Manifest) { m.Admin.Nav[0].Path = "a/../b" }, "admin.nav[0].path"},
+		{"credits none", func(m *Manifest) { m.Credits = nil }, ""},
+		{"credits valid", func(m *Manifest) {
+			m.Credits = []Credit{{Name: "Leaflet", URL: "https://leafletjs.com", License: "BSD-2-Clause"}, {Name: "x", URL: "http://x.test/y", License: "LicenseRef-x", Notice: long(500)}}
+		}, ""},
+		{"credits 50", func(m *Manifest) { m.Credits = make([]Credit, 50); fill(m.Credits) }, ""},
+		{"credits 51", func(m *Manifest) { m.Credits = make([]Credit, 51); fill(m.Credits) }, "credits"},
+		{"credit name empty", func(m *Manifest) { m.Credits = []Credit{{URL: "https://x.test", License: "MIT"}} }, "credits[0].name"},
+		{"credit name 101", func(m *Manifest) { m.Credits = []Credit{{Name: long(101), URL: "https://x.test", License: "MIT"}} }, "credits[0].name"},
+		{"credit url empty", func(m *Manifest) { m.Credits = []Credit{{Name: "x", License: "MIT"}} }, "credits[0].url"},
+		{"credit url relative", func(m *Manifest) { m.Credits = []Credit{{Name: "x", URL: "/x", License: "MIT"}} }, "credits[0].url"},
+		{"credit url no host", func(m *Manifest) { m.Credits = []Credit{{Name: "x", URL: "https://", License: "MIT"}} }, "credits[0].url"},
+		{"credit url scheme", func(m *Manifest) { m.Credits = []Credit{{Name: "x", URL: "javascript:alert(1)", License: "MIT"}} }, "credits[0].url"},
+		{"credit url ftp", func(m *Manifest) { m.Credits = []Credit{{Name: "x", URL: "ftp://x.test", License: "MIT"}} }, "credits[0].url"},
+		{"credit url 501", func(m *Manifest) {
+			m.Credits = []Credit{{Name: "x", URL: "https://x.test/" + strings.Repeat("a", 490), License: "MIT"}}
+		}, "credits[0].url"},
+		{"credit license empty", func(m *Manifest) { m.Credits = []Credit{{Name: "x", URL: "https://x.test"}} }, "credits[0].license"},
+		{"credit license space", func(m *Manifest) { m.Credits = []Credit{{Name: "x", URL: "https://x.test", License: "MIT or GPL"}} }, "credits[0].license"},
+		{"credit license newline", func(m *Manifest) { m.Credits = []Credit{{Name: "x", URL: "https://x.test", License: "MIT\n"}} }, "credits[0].license"},
+		{"credit notice 501", func(m *Manifest) {
+			m.Credits = []Credit{{Name: "x", URL: "https://x.test", License: "MIT", Notice: long(501)}}
+		}, "credits[0].notice"},
+		{"credit second entry", func(m *Manifest) {
+			m.Credits = []Credit{{Name: "x", URL: "https://x.test", License: "MIT"}, {Name: "y", URL: "https://y.test", License: ""}}
+		}, "credits[1].license"},
 		{"nav second entry", func(m *Manifest) {
 			m.Admin.Nav = append(m.Admin.Nav, Nav{Title: "x", Path: "bad path"})
 		}, "admin.nav[1].path"},

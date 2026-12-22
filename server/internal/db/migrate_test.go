@@ -126,7 +126,7 @@ var (
 		"occasion_date", "song_release", "favorite", "favorite_collection", "favorite_playlist", "friendship", "friend_request_decline", "profile_offer_decline", "keyframe_probe", "keyframe",
 		"client_log_entry", "log_part", "play", "default_playlist_given", "home_row", "account_visible",
 		"playlist_progress", "collection_progress", "identity_evidence_country", "media_request_season", "media_request_requester",
-		"webhook_kind", "extension_nav"}
+		"webhook_kind", "extension_nav", "extension_credit"}
 	bookTables = []string{"server_info", "sync_clock",
 		"sync_tombstone", "sync_action", "schema_migration", "sync_scope"}
 	syncedTables = []string{"account", "account_allow", "adult_link", "chapter", "collection",
