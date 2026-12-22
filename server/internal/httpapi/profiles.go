@@ -151,14 +151,14 @@ func (s *Server) shown(ctx context.Context, a *account.Account) (api.Account, er
 // SetProfilePreferences sets a profile's color, autoplay, skip amounts,
 // Home rows and languages, an adult's own or a kid's of the household, and
 // whether an adult hides kids' content, their own. An active kid sets their
-// own autoplay, skip amounts, Home rows and languages alone.
+// own color, autoplay, skip amounts, Home rows and languages alone.
 func (s *Server) SetProfilePreferences(ctx context.Context, r api.SetProfilePreferencesRequestObject) (api.SetProfilePreferencesResponseObject, error) {
 	a, err := s.member(ctx, r.ProfileId)
 	if err != nil {
 		return nil, err
 	}
 	self := a.ID == caller(ctx).profile.ID
-	if caller(ctx).asKid() && (r.Body.Color != nil || r.Body.HideKidsContent != nil) || !self && !caller(ctx).manages() ||
+	if caller(ctx).asKid() && r.Body.HideKidsContent != nil || !self && !caller(ctx).manages() ||
 		!self && a.Kind == account.Adult || r.Body.HideKidsContent != nil && a.Kind != account.Adult {
 		return nil, errForbidden
 	}

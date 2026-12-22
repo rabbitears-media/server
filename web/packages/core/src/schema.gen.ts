@@ -946,7 +946,7 @@ export interface paths {
         get?: never;
         /**
          * Sets a profile's color, autoplay, skip amounts, Home rows and languages, and the active adult's own hideKidsContent.
-         * @description The active adult sets their own color, autoplay, skip amounts, Home rows, languages and hideKidsContent, and the color, autoplay, skip amounts, Home rows and languages of any kid of the household. An active kid sets their own autoplay, skip amounts, Home rows and languages only. Another adult's profile, a kid's hideKidsContent, and anything else while a kid is active answer 403.
+         * @description The active adult sets their own color, autoplay, skip amounts, Home rows, languages and hideKidsContent, and the color, autoplay, skip amounts, Home rows and languages of any kid of the household. An active kid sets their own color, autoplay, skip amounts, Home rows and languages only. Another adult's profile, a kid's hideKidsContent, and anything else while a kid is active answer 403.
          */
         put: operations["setProfilePreferences"];
         post?: never;

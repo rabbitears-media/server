@@ -65,8 +65,19 @@ func TestProfileColorsAndPreferences(t *testing.T) {
 	neighbor := e.neighbor(e.plain)
 	e.expect(403, "PUT", "/profiles/"+itoa(e.plain.account.ID)+"/preferences", neighbor, map[string]any{"color": "#2E5B8A"}, nil)
 	e.expect(200, "PUT", "/profiles/"+itoa(k.Id)+"/preferences", neighbor, map[string]any{"color": "#2E5B8A"}, nil)
+	// A kid sets their own color and nothing a kid may not.
 	kidToken := e.kidDevice(e.plain, k.Id)
-	e.expect(403, "PUT", "/profiles/"+itoa(k.Id)+"/preferences", kidToken, map[string]any{"color": "#3C4170"}, nil)
+	e.expect(200, "PUT", "/profiles/"+itoa(k.Id)+"/preferences", kidToken, map[string]any{"color": "#3C4170"}, &got)
+	if color(got) != "#3C4170" || got.Id != k.Id {
+		t.Fatalf("%+v", got)
+	}
+	e.expect(400, "PUT", "/profiles/"+itoa(k.Id)+"/preferences", kidToken, map[string]any{"color": "#123456"}, nil)
+	e.expect(403, "PUT", "/profiles/"+itoa(k.Id)+"/preferences", kidToken, map[string]any{"hideKidsContent": true}, nil)
+	e.expect(403, "PUT", "/profiles/"+itoa(e.plain.account.ID)+"/preferences", kidToken, map[string]any{"color": "#2E5B8A"}, nil)
+	e.expect(200, "GET", "/profiles/"+itoa(k.Id), e.plain.token, nil, &got)
+	if color(got) != "#3C4170" {
+		t.Fatalf("a refused request changes nothing: %+v", got)
+	}
 	e.expect(404, "PUT", "/profiles/"+itoa(e.admin.account.ID)+"/preferences", e.plain.token, map[string]any{"color": "#3C4170"}, nil)
 
 	// A profile with no color stored shows the palette color its id picks.

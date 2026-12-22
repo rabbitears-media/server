@@ -183,6 +183,7 @@ func TestAutoplayPreference(t *testing.T) {
 	if !*acct.Autoplay {
 		t.Fatalf("a kid sets their own: %+v", acct)
 	}
-	e.expect(403, "PUT", kp, kid, map[string]any{"color": "#2E6B5B"}, nil)
+	e.expect(200, "PUT", kp, kid, map[string]any{"color": "#2E6B5B"}, nil)
+	e.expect(403, "PUT", kp, kid, map[string]any{"hideKidsContent": true}, nil)
 	e.expect(403, "PUT", me+"/preferences", kid, map[string]any{"autoplay": true}, nil)
 }
