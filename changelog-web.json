@@ -2,6 +2,9 @@
   {
     "date": "2026-12-22",
     "changes": [
+      "Requests: a show's seasons can be picked all at once with Select All, or cleared with None, and a movie in a collection lists the collection's movies to request any of them together.",
+      "TMDB's notice no longer shows at the foot of Requests or in the admin's Metadata sources.",
+      "Admin: requests for movies of one collection gather under its name, with Approve all and Decline all, and a request's Delete lines up with its other buttons.",
       "Admin: extensions' pages are listed together at the bottom of the sidebar, below a rule."
     ]
   },
