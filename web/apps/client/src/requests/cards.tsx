@@ -1,13 +1,11 @@
-// The pieces the Requests pages share: a title's poster card with its status, the status labels,
-// the view tabs and TMDB's attribution.
+// The pieces the Requests pages share: a title's poster card with its status, the status labels
+// and the view tabs.
 import { Link } from "react-router";
-import { useQuery } from "@tanstack/react-query";
-import { ok, type Schemas } from "@rabbit-ears/core";
+import { type Schemas } from "@rabbit-ears/core";
 import { placeholderKind } from "@rabbit-ears/core/artwork";
 import { join } from "@rabbit-ears/core/format";
 import { Art } from "@rabbit-ears/web-ui";
 import { ViewTabs } from "../components/browse-tiles";
-import { useSession } from "../session";
 import "@rabbit-ears/web-ui/requests.css";
 
 export type DiscoverTitle = Schemas["DiscoverTitle"];
@@ -74,21 +72,3 @@ export const RequestsTabs = ({ current }: { current: "browse" | "requests" }) =>
     ]}
   />
 );
-
-/** TMDB's notice, as its terms require at the foot of every page that shows its data. */
-export function Attribution() {
-  const { api } = useSession();
-  const { data } = useQuery({
-    queryKey: ["attribution"],
-    queryFn: () => ok(api.GET("/attribution")),
-  });
-  if (!data) return null;
-  return (
-    <p className="sub attrib">
-      {data.text}{" "}
-      <a href={data.url} target="_blank" rel="noreferrer">
-        {data.provider}
-      </a>
-    </p>
-  );
-}

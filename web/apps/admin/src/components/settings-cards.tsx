@@ -305,13 +305,7 @@ function TmdbRow({
   );
 }
 
-export function MetadataCard({
-  s,
-  attribution,
-}: {
-  s: Settings;
-  attribution: Schemas["Attribution"];
-}) {
+export function MetadataCard({ s }: { s: Settings }) {
   // Each row's note reads the other's setting, so a save in either clears the other's.
   const [notes, setNotes] = useState<Notes>({ sources: "", key: "" });
   return (
@@ -325,16 +319,6 @@ export function MetadataCard({
         />
         <TmdbRow s={s} note={notes.key} saved={(key) => setNotes({ sources: "", key })} />
       </div>
-      <p className="sub">
-        {attribution.text}{" "}
-        {/^https?:\/\//i.test(attribution.url) ? (
-          <a href={attribution.url} target="_blank" rel="noreferrer">
-            {attribution.provider}
-          </a>
-        ) : (
-          attribution.provider
-        )}
-      </p>
     </Card>
   );
 }

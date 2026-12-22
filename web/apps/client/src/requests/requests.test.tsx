@@ -5,12 +5,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
 import { calls, json, me, none, page, renderApp, shell, ts, until } from "../test-support";
 
-const ATTRIBUTION = {
-  provider: "TMDB",
-  text: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
-  url: "https://www.themoviedb.org",
-};
-
 const title = (n: number, kind = "movie", extra = {}) => ({
   kind,
   tmdbId: n,
@@ -51,7 +45,6 @@ const open = (path: string, extra = {}, asKid = false) =>
     path,
     shell({
       "GET /me": asKid ? me(2) : me(1, { requests: true }),
-      "GET /attribution": ATTRIBUTION,
       [`GET /profiles/${uid(1)}/home`]: { rows: [] },
       ...extra,
     }),
@@ -192,10 +185,11 @@ describe("Requests rows", () => {
     expect(label(6)).toContain("Available");
   });
 
-  it("shows TMDB's attribution, with a link to it, at the foot", async () => {
+  it("shows no TMDB attribution and does not read it", async () => {
     open("/requests", { "GET /discover": rows() });
-    expect(await screen.findByText(new RegExp(ATTRIBUTION.text))).toBeTruthy();
-    expect(screen.getByRole("link", { name: "TMDB" }).getAttribute("href")).toBe(ATTRIBUTION.url);
+    await screen.findByRole("region", { name: "Trending" });
+    expect(document.body.textContent).not.toContain("endorsed");
+    expect(calls.some((c) => c.key === "GET /attribution")).toBe(false);
   });
 });
 
@@ -332,9 +326,10 @@ describe("Requests movie page", () => {
     expect(screen.getByRole("button", { name: "Request" })).toBeTruthy();
   });
 
-  it("shows the attribution at the foot", async () => {
+  it("shows no attribution", async () => {
     open("/requests/movie/1", { [route]: details(1) });
-    expect(await screen.findByText(new RegExp(ATTRIBUTION.text))).toBeTruthy();
+    await screen.findByRole("heading", { name: "Title 1 (2026)" });
+    expect(document.body.textContent).not.toContain("endorsed");
   });
 });
 
@@ -457,7 +452,7 @@ describe("My requests", () => {
       within(tabs).getByRole("link", { name: "My requests" }).getAttribute("aria-current"),
     ).toBe("page");
     expect(screen.getAllByRole("button", { name: "Withdraw" })).toHaveLength(3);
-    expect(screen.getByText(new RegExp(ATTRIBUTION.text))).toBeTruthy();
+    expect(document.body.textContent).not.toContain("endorsed");
   });
 
   it("withdraws a request and removes its row", async () => {

@@ -10,7 +10,7 @@ import { Art, ErrorLine, Icon, messageOf } from "@rabbit-ears/web-ui";
 import { Headline, Meta, Synopsis } from "../components/detail-parts";
 import { BackLink } from "../components/tile";
 import { useSession } from "../session";
-import { Attribution, POLL, Stat, STATUS_LABEL, tintOf } from "./cards";
+import { POLL, Stat, STATUS_LABEL, tintOf } from "./cards";
 
 type Details = Schemas["DiscoverDetails"] & { reason?: string };
 
@@ -182,7 +182,6 @@ export default function RequestTitlePage({ kind }: { kind: "movie" | "show" }) {
           <ErrorLine message={send.error ? requestError(send.error) : undefined} />
         </section>
       ) : null}
-      <Attribution />
     </>
   );
 }

@@ -1,5 +1,5 @@
 // Settings: every change saves as it is made. Ends with the server's own facts, none editable.
-import { useSuspenseQueries } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { ok } from "@rabbit-ears/core";
 import { Header } from "../components/common";
 import { EmailCard } from "../components/email-card";
@@ -19,11 +19,10 @@ import { useAdmin } from "../session";
 export default function SettingsPage() {
   const { api } = useAdmin();
   // Read again on each visit; the cards then keep what they save in the cache.
-  const [{ data: s }, { data: attribution }] = useSuspenseQueries({
-    queries: [
-      { queryKey: SETTINGS, queryFn: () => ok(api.GET("/settings")), staleTime: 0 },
-      { queryKey: ["attribution"], queryFn: () => ok(api.GET("/attribution")), staleTime: 0 },
-    ],
+  const { data: s } = useSuspenseQuery({
+    queryKey: SETTINGS,
+    queryFn: () => ok(api.GET("/settings")),
+    staleTime: 0,
   });
   return (
     <div className="stack">
@@ -32,7 +31,7 @@ export default function SettingsPage() {
       <ProfilesCard s={s} />
       <TranscodingCard s={s} />
       <EmailCard s={s} />
-      <MetadataCard s={s} attribution={attribution} />
+      <MetadataCard s={s} />
       <RequestsCard s={s} />
       <AdminCard />
       <DangerCard />

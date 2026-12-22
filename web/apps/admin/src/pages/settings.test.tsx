@@ -2,16 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bytes } from "@rabbit-ears/core/admin-format";
-import {
-  attribution,
-  calls,
-  json,
-  none,
-  renderAdmin,
-  serverSettings,
-  shell,
-  until,
-} from "../test-support";
+import { calls, json, none, renderAdmin, serverSettings, shell, until } from "../test-support";
 
 const refusal = (message: string, fields?: unknown[]) =>
   json({ code: "bad_request", message, fields }, 400);
@@ -21,7 +12,6 @@ const open = (extra = {}) =>
     "/settings",
     shell({
       "GET /settings": serverSettings,
-      "GET /attribution": attribution,
       "PUT /settings": (b: unknown) => ({ ...serverSettings, ...(b as object) }),
       "PUT /me/password": none,
       "DELETE /transcode-cache": none,
@@ -92,23 +82,12 @@ describe("settings", () => {
     expect(card("About this server").getByText("Software only").classList).toContain("warn");
   });
 
-  it("links the attribution only for an http or https address", async () => {
+  it("shows no TMDB attribution and does not read it", async () => {
     open();
     await ready();
-    expect(card("Metadata sources").getByRole("link", { name: "TMDB" }).getAttribute("href")).toBe(
-      "https://www.themoviedb.org",
-    );
-  });
-
-  it("does not link an attribution address that is not http or https", async () => {
-    open({
-      "GET /attribution": { provider: "TMDB", text: "Uses TMDB.", url: "javascript:alert(1)" },
-    });
-    await ready();
     expect(card("Metadata sources").queryByRole("link")).toBeNull();
-    expect(screen.getByRole("region", { name: "Metadata sources" }).textContent).toContain(
-      "Uses TMDB. TMDB",
-    );
+    expect(document.body.textContent).not.toContain("endorsed");
+    expect(calls.some((c) => c.key === "GET /attribution")).toBe(false);
   });
 
   describe("transcoding", () => {

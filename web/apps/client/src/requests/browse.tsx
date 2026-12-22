@@ -8,7 +8,7 @@ import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
 import { messageOf } from "@rabbit-ears/web-ui";
 import { Section } from "../components/tile";
 import { useSession } from "../session";
-import { Attribution, TitleCard, RequestsTabs, POLL, type DiscoverTitle } from "./cards";
+import { TitleCard, RequestsTabs, POLL, type DiscoverTitle } from "./cards";
 
 const ROW_LABELS: Record<string, string> = {
   trending: "Trending",
@@ -157,7 +157,6 @@ export default function RequestsBrowse() {
         />
       </form>
       {q ? <Results q={q} /> : <Rows />}
-      <Attribution />
     </>
   );
 }

@@ -63,11 +63,6 @@ export const serverSettings = {
   transcodeCacheCapBytes: 20_000_000_000,
   readAheadSeconds: 300,
 };
-export const attribution = {
-  provider: "TMDB",
-  text: "This product uses the TMDB API but is not endorsed or certified by TMDB.",
-  url: "https://www.themoviedb.org",
-};
 
 /** What every admin page reads first. */
 export const shell = (extra: Record<string, Handler | unknown> = {}) => ({
