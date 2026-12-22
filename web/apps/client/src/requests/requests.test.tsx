@@ -331,6 +331,122 @@ describe("Requests movie page", () => {
     await screen.findByRole("heading", { name: "Title 1 (2026)" });
     expect(document.body.textContent).not.toContain("endorsed");
   });
+
+  it("shows no collection for a movie in none", async () => {
+    open("/requests/movie/1", { [route]: details(1) });
+    await screen.findByRole("heading", { name: "Title 1 (2026)" });
+    expect(screen.getAllByRole("button", { name: "Request" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "All" })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+});
+
+describe("Requests movie collection", () => {
+  const route = "GET /discover/movies/1";
+  const part = (n: number, extra = {}) =>
+    title(n, "movie", { releaseDate: `${2000 + n}-05-01`, ...extra });
+  const saga = (parts = [part(1), part(2), part(3, { itemId: uid(10) }), part(4)]) =>
+    details(1, "movie", { collection: { id: 900, name: "Lantern Collection", parts } });
+  const made = (n: number) => request({ id: uid(70 + n), tmdbId: n, title: `Title ${n}` });
+  const region = () => within(screen.getByRole("region", { name: "Lantern Collection" }));
+  const box = (n: number) =>
+    region()
+      .getAllByRole<HTMLInputElement>("checkbox")
+      .find((c) => c.closest("label")!.querySelector("b")!.textContent === `Title ${n}`)!;
+  const go = () => region().getByRole<HTMLButtonElement>("button", { name: "Request" });
+
+  it("lists the collection's movies under its name, this one tagged, nothing picked", async () => {
+    open("/requests/movie/1", { [route]: saga() });
+    expect(await screen.findByRole("heading", { name: "Lantern Collection" })).toBeTruthy();
+    const names = region()
+      .getAllByRole("checkbox")
+      .map((c) => c.closest("label")!.querySelector("b")!.textContent);
+    expect(names).toEqual(["Title 1", "Title 2", "Title 3", "Title 4"]);
+    expect(box(1).closest("label")!.textContent).toContain("This movie");
+    expect(box(2).closest("label")!.textContent).not.toContain("This movie");
+    expect(box(2).closest("label")!.textContent).toContain("2002");
+    expect([box(3).checked, box(3).disabled]).toEqual([true, true]);
+    expect(box(3).closest("label")!.textContent).toContain("Available");
+    for (const n of [1, 2, 4]) expect([box(n).checked, box(n).disabled]).toEqual([false, false]);
+    expect(go().disabled).toBe(true);
+    expect(region().getByText("Nothing selected")).toBeTruthy();
+  });
+
+  it("selects every open movie with All and none with None, leaving held ones alone", async () => {
+    const user = userEvent.setup();
+    open("/requests/movie/1", { [route]: saga() });
+    await screen.findByRole("heading", { name: "Lantern Collection" });
+    const all = region().getByRole<HTMLButtonElement>("button", { name: "All" });
+    const none = region().getByRole<HTMLButtonElement>("button", { name: "None" });
+    expect([all.disabled, none.disabled]).toEqual([false, true]);
+    await user.click(all);
+    for (const n of [1, 2, 4]) expect(box(n).checked).toBe(true);
+    expect([box(3).checked, box(3).disabled]).toEqual([true, true]);
+    expect([all.disabled, none.disabled]).toEqual([true, false]);
+    expect(region().getByText("3 movies selected")).toBeTruthy();
+    await user.click(none);
+    for (const n of [1, 2, 4]) expect(box(n).checked).toBe(false);
+    expect(box(3).checked).toBe(true);
+    expect([all.disabled, none.disabled]).toEqual([false, true]);
+  });
+
+  it("requests each picked movie on its own and locks its row", async () => {
+    const user = userEvent.setup();
+    open("/requests/movie/1", {
+      [route]: saga(),
+      "POST /requests": (b: unknown) => made((b as { tmdbId: number }).tmdbId),
+    });
+    await screen.findByRole("heading", { name: "Lantern Collection" });
+    await user.click(box(2));
+    await user.click(box(4));
+    expect(region().getByText("2 movies selected")).toBeTruthy();
+    await user.click(go());
+    await waitFor(() => expect(box(4).disabled).toBe(true));
+    expect(calls.filter((c) => c.key === "POST /requests").map((c) => c.body)).toEqual([
+      { kind: "movie", tmdbId: 2 },
+      { kind: "movie", tmdbId: 4 },
+    ]);
+    expect([box(2).checked, box(2).disabled]).toEqual([true, true]);
+    expect(box(2).closest("label")!.textContent).toContain("Requested");
+    expect(box(1).disabled).toBe(false);
+    expect(region().getByText("Nothing selected")).toBeTruthy();
+    // This movie's own Request still stands.
+    expect(screen.getAllByRole("button", { name: "Request" })).toHaveLength(2);
+  });
+
+  it("keeps the lead Request for this movie alone, and locks its row once asked", async () => {
+    const user = userEvent.setup();
+    open("/requests/movie/1", { [route]: saga(), "POST /requests": made(1) });
+    await screen.findByRole("heading", { name: "Lantern Collection" });
+    const lead = screen.getAllByRole("button", { name: "Request" }).find((b) => b !== go())!;
+    await user.click(lead);
+    await waitFor(() => expect(box(1).disabled).toBe(true));
+    expect(calls.filter((c) => c.key === "POST /requests").map((c) => c.body)).toEqual([
+      { kind: "movie", tmdbId: 1 },
+    ]);
+    expect(box(1).checked).toBe(true);
+    expect(box(2).checked).toBe(false);
+    expect(screen.getAllByRole("button", { name: "Request" })).toEqual([go()]);
+  });
+
+  it("says the first refusal after trying the rest", async () => {
+    const user = userEvent.setup();
+    open("/requests/movie/1", {
+      [route]: saga(),
+      "POST /requests": (b: unknown) => {
+        const id = (b as { tmdbId: number }).tmdbId;
+        return id === 2 ? json({ code: "request_declined", message: "no" }, 409) : made(id);
+      },
+    });
+    await screen.findByRole("heading", { name: "Lantern Collection" });
+    await user.click(box(2));
+    await user.click(box(4));
+    await user.click(go());
+    expect((await region().findByRole("alert")).textContent).toBe(
+      "This title’s request was declined.",
+    );
+    expect(calls.filter((c) => c.key === "POST /requests")).toHaveLength(2);
+  });
 });
 
 describe("Requests show page", () => {
@@ -392,6 +508,39 @@ describe("Requests show page", () => {
     expect((screen.getByRole("button", { name: "Request" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
+  });
+
+  it("selects every open season with All and none with None, leaving held ones alone", async () => {
+    const user = userEvent.setup();
+    open("/requests/show/5", {
+      [route]: show({ request: { id: uid(70), status: "pending", mine: true } }),
+    });
+    const box = (n: number) =>
+      screen.getByRole<HTMLInputElement>("checkbox", { name: new RegExp(`Season ${n}`) });
+    const seasons = within(await screen.findByRole("region", { name: "Seasons" }));
+    const all = seasons.getByRole<HTMLButtonElement>("button", { name: "All" });
+    const none = seasons.getByRole<HTMLButtonElement>("button", { name: "None" });
+    expect([all.disabled, none.disabled]).toEqual([false, true]);
+    await user.click(box(3));
+    expect([all.disabled, none.disabled]).toEqual([false, false]);
+    await user.click(all);
+    expect([1, 2, 3, 4].map((n) => box(n).checked)).toEqual([true, true, true, true]);
+    expect([box(1).disabled, box(2).disabled]).toEqual([true, true]);
+    expect([all.disabled, none.disabled]).toEqual([true, false]);
+    expect(seasons.getByText("2 seasons selected")).toBeTruthy();
+    await user.click(none);
+    expect([1, 2, 3, 4].map((n) => box(n).checked)).toEqual([true, true, false, false]);
+    expect([all.disabled, none.disabled]).toEqual([false, true]);
+  });
+
+  it("hides Select when the request was declined", async () => {
+    open("/requests/show/5", {
+      [route]: show({ request: { id: uid(70), status: "declined", mine: true } }),
+      [`GET /requests/${uid(70)}`]: request({ status: "declined" }),
+    });
+    await screen.findByRole("region", { name: "Seasons" });
+    expect(screen.queryByRole("button", { name: "All" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "None" })).toBeNull();
   });
 
   it("says what a 409 request_declined means", async () => {
