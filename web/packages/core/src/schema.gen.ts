@@ -945,8 +945,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Sets a profile's color, autoplay, skip amounts, Home rows and languages, and the active adult's own hideKidsContent.
-         * @description The active adult sets their own color, autoplay, skip amounts, Home rows, languages and hideKidsContent, and the color, autoplay, skip amounts, Home rows and languages of any kid of the household. An active kid sets their own color, autoplay, skip amounts, Home rows and languages only. Another adult's profile, a kid's hideKidsContent, and anything else while a kid is active answer 403.
+         * Sets a profile's color, autoplay, skip amounts, Home rows and languages, and the active adult's own hideKidsContent and useGravatar.
+         * @description The active adult sets their own color, autoplay, skip amounts, Home rows, languages, hideKidsContent and useGravatar, and the color, autoplay, skip amounts, Home rows and languages of any kid of the household. An active kid sets their own color, autoplay, skip amounts, Home rows and languages only. Another adult's profile, a kid's hideKidsContent or useGravatar, and anything else while a kid is active answer 403.
          */
         put: operations["setProfilePreferences"];
         post?: never;
@@ -5498,6 +5498,8 @@ export interface components {
             serverKey?: components["schemas"]["ServerKey"];
             /** @description Requests are on and the active profile is an adult. Clients show Discover only while it is true. */
             requests: boolean;
+            /** @description The server's gravatar setting is on. Clients show the "use Gravatar" switch (Account.useGravatar) only while it is true. */
+            gravatar: boolean;
         };
         /** @description The server's identity and TLS key, the same for the server's lifetime. The server's one port takes TLS with this certificate as well as plain HTTP. A client keeps this at sign in, trusts only this key over TLS, and finds the server again on the local network by serverId: Bonjour's TXT record id, then Health.serverId over a connection with this key. */
         ServerKey: {
@@ -5572,8 +5574,10 @@ export interface components {
             tvCeiling?: components["schemas"]["TvRating"];
             /** @description Always present. The profile's own color, else the one the server gives it. */
             color?: components["schemas"]["ProfileColor"];
-            /** @description Server-relative URL of the adult's Gravatar picture, served by getProfileAvatar with the device token like artwork; on listAccounts, by getAccountAvatar. Present on getMe, listProfiles, getProfile, listFriends and listAccounts only, for an adult whose email has a Gravatar while the gravatar setting is on; absent for kids. Clients never contact gravatar.com. */
+            /** @description Server-relative URL of the adult's Gravatar picture, served by getProfileAvatar with the device token like artwork; on listAccounts, by getAccountAvatar. Present on getMe, listProfiles, getProfile, listFriends and listAccounts only, for an adult whose email has a Gravatar while the gravatar setting is on and useGravatar is true; absent for kids, and when it is absent a client shows the profile's monogram. Clients never contact gravatar.com. */
             avatarUrl?: string;
+            /** @description Adults only, always present on them: whether this adult shows their Gravatar picture while the gravatar setting (Me.gravatar) is on; true for every existing and new adult. Set with setProfilePreferences, or by an admin with replaceAccount. */
+            useGravatar?: boolean;
             /** @description Adults only: whether this adult's browsing leaves out kids' content (Item.kidsContent movies and shows with their seasons and episodes, and channels whose YouTubeChannel.audience is kids with their videos), in every list that browses titles: items, search, collections, genres, people, playlists, stations and YouTube. Opening one item, playing it and listItems with kidsContent=true are not affected. Set with setProfilePreferences. */
             hideKidsContent?: boolean;
             /** @description Always present. Whether Up next plays the next item when a movie, episode or video ends, after a 10-second countdown; on for a new profile. Set with setProfilePreferences. */
@@ -5606,6 +5610,8 @@ export interface components {
             color?: components["schemas"]["ProfileColor"];
             /** @description The active adult's own only; on any other profile it answers 403. */
             hideKidsContent?: boolean;
+            /** @description Sets Account.useGravatar. The active adult's own only; on any other profile it answers 403. */
+            useGravatar?: boolean;
             /** @description The active profile's own, or an adult's for a kid of the household. */
             autoplay?: boolean;
             /** @description The active profile's own, or an adult's for a kid of the household. */
@@ -5653,6 +5659,8 @@ export interface components {
             name: string;
             /** @default false */
             isAdmin: boolean;
+            /** @description Adults only; a kid's answers 400. Absent keeps the stored value, and a new adult has it true. */
+            useGravatar?: boolean;
             /**
              * Format: date
              * @description Absent keeps the stored birthday.

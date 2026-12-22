@@ -18,20 +18,22 @@ import (
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
 
-// withAvatars fills avatarUrl on each adult whose email has a Gravatar.
+// withAvatars fills avatarUrl on each adult whose email has a Gravatar and
+// who has not turned it off.
 func (s *Server) withAvatars(ctx context.Context, as ...*api.Account) {
 	for _, a := range as {
 		if a.Email != nil {
-			a.AvatarUrl = s.avatarURL(ctx, a.Id, string(a.Kind), *a.Email)
+			a.AvatarUrl = s.avatarURL(ctx, a.Id, string(a.Kind), *a.Email, or(a.UseGravatar, false))
 		}
 	}
 }
 
 // avatarURL is the avatarUrl of an adult whose email has a Gravatar, while
-// the gravatar setting is on, else nil. A picture that cannot be had is
-// left out, so Gravatar never fails a request.
-func (s *Server) avatarURL(ctx context.Context, id uid.ID, kind, email string) *string {
-	if kind != account.Adult || email == "" || !s.gravatarOn() {
+// the gravatar setting is on and the adult has not turned it off (use), else
+// nil. A picture that cannot be had is left out, so Gravatar never fails a
+// request.
+func (s *Server) avatarURL(ctx context.Context, id uid.ID, kind, email string, use bool) *string {
+	if kind != account.Adult || email == "" || !use || !s.gravatarOn() {
 		return nil
 	}
 	path, err := s.svc.Avatars.Picture(ctx, email)
@@ -84,9 +86,10 @@ func (s *Server) gravatarOn() bool {
 }
 
 // avatarBytes is the server's copy of a's Gravatar picture: not found for a
-// kid, an adult without one, and while the gravatar setting is off.
+// kid, an adult without one or who turned it off, and while the gravatar
+// setting is off.
 func (s *Server) avatarBytes(ctx context.Context, a *account.Account) ([]byte, error) {
-	if a.Kind != account.Adult || a.Email == "" || !s.gravatarOn() {
+	if a.Kind != account.Adult || a.Email == "" || a.NoGravatar || !s.gravatarOn() {
 		return nil, errNotFound
 	}
 	path, err := s.svc.Avatars.Picture(ctx, a.Email)
@@ -99,7 +102,7 @@ func (s *Server) avatarBytes(ctx context.Context, a *account.Account) ([]byte, e
 // shownAvatarURL is a's avatarUrl while the caller may fetch it with
 // getProfileAvatar, else nil.
 func (s *Server) shownAvatarURL(ctx context.Context, a *account.Account) (*string, error) {
-	url := s.avatarURL(ctx, a.ID, a.Kind, a.Email)
+	url := s.avatarURL(ctx, a.ID, a.Kind, a.Email, !a.NoGravatar)
 	if url == nil {
 		return nil, nil
 	}

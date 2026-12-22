@@ -236,6 +236,8 @@ func (s *Server) toAccount(p principal, a *account.Account) (api.Account, error)
 	out.AudioLanguage, out.SubtitleLanguage = optStr(a.AudioLanguage), optStr(a.SubtitleLanguage)
 	if a.Kind == account.Adult {
 		out.HideKidsContent = &a.HideKidsContent
+		use := !a.NoGravatar
+		out.UseGravatar = &use
 	}
 	return out, s.mask(p, &out.CreatedBy, &out.ModifiedBy)
 }

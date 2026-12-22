@@ -43,7 +43,7 @@ func (s *Server) toIncomingOffer(ctx context.Context, o *offer.Offer) (api.Incom
 	}
 	return api.IncomingProfileOffer{Id: o.ID, ProfileId: p.ID, ProfileName: p.Name, ProfileKind: api.AccountKind(p.Kind),
 		HouseholdId: h.ID, HouseholdName: h.Name, FromProfileId: from.ID, FromName: from.Name, FromColor: from.ShownColor(),
-		FromAvatarUrl: s.avatarURL(ctx, from.ID, from.Kind, from.Email),
+		FromAvatarUrl: s.avatarURL(ctx, from.ID, from.Kind, from.Email, !from.NoGravatar),
 		CreatedAt:     o.CreatedAt, ExpiresAt: o.ExpiresAt}, nil
 }
 

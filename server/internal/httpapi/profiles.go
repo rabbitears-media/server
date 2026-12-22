@@ -150,8 +150,9 @@ func (s *Server) shown(ctx context.Context, a *account.Account) (api.Account, er
 
 // SetProfilePreferences sets a profile's color, autoplay, skip amounts,
 // Home rows and languages, an adult's own or a kid's of the household, and
-// whether an adult hides kids' content, their own. An active kid sets their
-// own color, autoplay, skip amounts, Home rows and languages alone.
+// whether an adult hides kids' content and shows their Gravatar, their own.
+// An active kid sets their own color, autoplay, skip amounts, Home rows and
+// languages alone.
 func (s *Server) SetProfilePreferences(ctx context.Context, r api.SetProfilePreferencesRequestObject) (api.SetProfilePreferencesResponseObject, error) {
 	a, err := s.member(ctx, r.ProfileId)
 	if err != nil {
@@ -159,7 +160,7 @@ func (s *Server) SetProfilePreferences(ctx context.Context, r api.SetProfilePref
 	}
 	self := a.ID == caller(ctx).profile.ID
 	if caller(ctx).asKid() && r.Body.HideKidsContent != nil || !self && !caller(ctx).manages() ||
-		!self && a.Kind == account.Adult || r.Body.HideKidsContent != nil && a.Kind != account.Adult {
+		!self && a.Kind == account.Adult || (r.Body.HideKidsContent != nil || r.Body.UseGravatar != nil) && a.Kind != account.Adult {
 		return nil, errForbidden
 	}
 	if c := r.Body.Color; c != nil {
@@ -169,6 +170,7 @@ func (s *Server) SetProfilePreferences(ctx context.Context, r api.SetProfilePref
 		a.Color = *c
 	}
 	a.HideKidsContent = or(r.Body.HideKidsContent, a.HideKidsContent)
+	a.NoGravatar = !or(r.Body.UseGravatar, !a.NoGravatar)
 	a.NoAutoplay = !or(r.Body.Autoplay, !a.NoAutoplay)
 	a.SkipForwardSeconds = int(or(r.Body.SkipForwardSeconds, api.SkipSeconds(a.SkipForwardSeconds)))
 	a.SkipBackSeconds = int(or(r.Body.SkipBackSeconds, api.SkipSeconds(a.SkipBackSeconds)))
@@ -206,7 +208,7 @@ func (s *Server) profileChanged(a *account.Account) error {
 
 func (s *Server) me(p principal) (api.Me, error) {
 	locked := p.device.LockedAt != nil
-	out := api.Me{Device: toDevice(p.device), ActiveProfileId: p.profile.ID, Locked: &locked, Requests: !p.asKid() && s.svc.TMDB.RequestsOn()}
+	out := api.Me{Device: toDevice(p.device), ActiveProfileId: p.profile.ID, Locked: &locked, Requests: !p.asKid() && s.svc.TMDB.RequestsOn(), Gravatar: s.gravatarOn()}
 	var err error
 	if out.Account, err = s.toAccount(p, p.account); err != nil {
 		return out, err

@@ -1292,15 +1292,15 @@ paths:
     put:
       operationId: setProfilePreferences
       tags: [profiles]
-      summary: Sets a profile's color, autoplay, skip amounts, Home rows and languages, and the active adult's own hideKidsContent.
+      summary: Sets a profile's color, autoplay, skip amounts, Home rows and languages, and the active adult's own hideKidsContent and useGravatar.
       description: >-
         The active adult sets their own color, autoplay, skip amounts, Home
-        rows, languages and hideKidsContent, and the color, autoplay, skip
-        amounts, Home rows and languages of any kid of the household. An
-        active kid sets their own color, autoplay, skip amounts, Home rows
-        and languages only. Another adult's profile, a kid's
-        hideKidsContent, and anything else while a kid is active answer
-        403.
+        rows, languages, hideKidsContent and useGravatar, and the color,
+        autoplay, skip amounts, Home rows and languages of any kid of the
+        household. An active kid sets their own color, autoplay, skip
+        amounts, Home rows and languages only. Another adult's profile, a
+        kid's hideKidsContent or useGravatar, and anything else while a kid
+        is active answer 403.
       x-replayable: true
       requestBody:
         required: true
@@ -8505,7 +8505,7 @@ components:
 
     Me:
       type: object
-      required: [device, account, activeProfileId, profiles, requests]
+      required: [device, account, activeProfileId, profiles, requests, gravatar]
       properties:
         device: { $ref: "#/components/schemas/Device" }
         account: { $ref: "#/components/schemas/Account" }
@@ -8530,6 +8530,11 @@ components:
           description: >-
             Requests are on and the active profile is an adult. Clients show
             Discover only while it is true.
+        gravatar:
+          type: boolean
+          description: >-
+            The server's gravatar setting is on. Clients show the "use
+            Gravatar" switch (Account.useGravatar) only while it is true.
 
     ServerKey:
       type: object
@@ -8656,7 +8661,16 @@ components:
             listAccounts, by getAccountAvatar. Present on getMe,
             listProfiles, getProfile, listFriends and listAccounts only, for
             an adult whose email has a Gravatar while the gravatar setting is
-            on; absent for kids. Clients never contact gravatar.com.
+            on and useGravatar is true; absent for kids, and when it is
+            absent a client shows the profile's monogram. Clients never
+            contact gravatar.com.
+        useGravatar:
+          type: boolean
+          description: >-
+            Adults only, always present on them: whether this adult shows
+            their Gravatar picture while the gravatar setting (Me.gravatar)
+            is on; true for every existing and new adult. Set with
+            setProfilePreferences, or by an admin with replaceAccount.
         hideKidsContent:
           type: boolean
           description: >-
@@ -8743,6 +8757,9 @@ components:
         hideKidsContent:
           type: boolean
           description: The active adult's own only; on any other profile it answers 403.
+        useGravatar:
+          type: boolean
+          description: Sets Account.useGravatar. The active adult's own only; on any other profile it answers 403.
         autoplay:
           type: boolean
           description: The active profile's own, or an adult's for a kid of the household.
@@ -8835,6 +8852,9 @@ components:
         email: { type: string, format: email, description: Required for adults. }
         name: { type: string, minLength: 1, maxLength: 100, x-trim: true }
         isAdmin: { type: boolean, default: false }
+        useGravatar:
+          type: boolean
+          description: Adults only; a kid's answers 400. Absent keeps the stored value, and a new adult has it true.
         birthday: { type: string, format: date, description: Absent keeps the stored birthday. }
         filterMode: { $ref: "#/components/schemas/FilterMode", description: Absent keeps the stored mode; ratings for a new account. }
         movieCeiling:

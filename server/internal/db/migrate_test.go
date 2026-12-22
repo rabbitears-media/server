@@ -935,6 +935,34 @@ func TestMigrationLeavesEveryProfileLanguageBlank(t *testing.T) {
 	}
 }
 
+func TestMigrationShowsEveryAdultsGravatar(t *testing.T) {
+	d := open(t)
+	if err := db.MigrateTo(d, 43); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`INSERT INTO account (id, kind, email, name, created_at, modified_at) VALUES (?, 'adult', 'a@x', 'A', 1, 1)`,
+		uid.N(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MigrateTo(d, 44); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`INSERT INTO account (id, kind, email, name, created_at, modified_at) VALUES (?, 'adult', 'b@x', 'B', 1, 1)`,
+		uid.N(2)); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := d.QueryRow(`SELECT count(*) FROM account WHERE no_gravatar = 0`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("%d %v, want both accounts showing it", n, err)
+	}
+	if _, err := d.Exec(`UPDATE account SET no_gravatar = 2`); err == nil {
+		t.Error("no_gravatar = 2 is allowed")
+	}
+	if _, err := d.Exec(`UPDATE account SET no_gravatar = 1 WHERE id = ?`, uid.N(2)); err != nil {
+		t.Error(err)
+	}
+}
+
 // The log's level CHECK admits troubleshooting; rows, the entries that
 // refer to them, and the indexes survive the rebuild.
 func TestMigrateLogLevelKeepsTheLog(t *testing.T) {

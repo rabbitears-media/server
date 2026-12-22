@@ -260,7 +260,7 @@ var V1 = Schema{
 			Scope: `id IN (` + households + `)`},
 		{Name: "account", Source: "account", Key: []string{"id"}, Cols: slices.Concat(plain("id", "kind", "email", "name", "is_admin",
 			"household_id", "birthday", "filter_mode", "movie_ceiling", "tv_ceiling", "revoked_at", "created_at", "modified_at"),
-			editors, plain("hide_kids_content", "color", "no_autoplay", "skip_forward_seconds", "skip_back_seconds",
+			editors, plain("hide_kids_content", "color", "no_autoplay", "no_gravatar", "skip_forward_seconds", "skip_back_seconds",
 				"audio_language", "subtitle_language"),
 			[]Col{{Name: "has_pin", Expr: `COALESCE(pin_hash, '') <> ''`, Watch: []string{"pin_hash"}}, pending}),
 			Scope: `id IN (` + members + `)`},

@@ -73,6 +73,7 @@ func TestProfileColorsAndPreferences(t *testing.T) {
 	}
 	e.expect(400, "PUT", "/profiles/"+itoa(k.Id)+"/preferences", kidToken, map[string]any{"color": "#123456"}, nil)
 	e.expect(403, "PUT", "/profiles/"+itoa(k.Id)+"/preferences", kidToken, map[string]any{"hideKidsContent": true}, nil)
+	e.expect(403, "PUT", "/profiles/"+itoa(k.Id)+"/preferences", kidToken, map[string]any{"useGravatar": false, "color": "#2E5B8A"}, nil)
 	e.expect(403, "PUT", "/profiles/"+itoa(e.plain.account.ID)+"/preferences", kidToken, map[string]any{"color": "#2E5B8A"}, nil)
 	e.expect(200, "GET", "/profiles/"+itoa(k.Id), e.plain.token, nil, &got)
 	if color(got) != "#3C4170" {
@@ -290,4 +291,69 @@ func TestAvatarsOfSharesAndAccounts(t *testing.T) {
 	e.expect(404, "GET", "/accounts/"+itoa(k.Id)+"/avatar", e.admin.token, nil, nil)
 	e.expect(403, "GET", "/accounts/"+itoa(carol.account.ID)+"/avatar", alice.token, nil, nil)
 	e.expect(404, "GET", avatar(carol), e.admin.token, nil, nil)
+}
+
+// An adult's avatarUrl needs the server's setting and their own switch,
+// which is on for every adult, and kids have neither.
+func TestUseGravatarDecidesTheAvatar(t *testing.T) {
+	e := newEnv(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nany"))
+	}))
+	t.Cleanup(srv.Close)
+	c := gravatar.New(t.TempDir())
+	c.Base, c.Client = srv.URL, srv.Client()
+	e.svc.Avatars = c
+	must(t, e.svc.Server.Save("Den"))
+	k := e.kid(e.plain, "Kid")
+	kidToken := e.kidDevice(e.plain, k.Id)
+	avatar := "/profiles/" + itoa(e.plain.account.ID) + "/avatar"
+	prefs := "/profiles/" + itoa(e.plain.account.ID) + "/preferences"
+
+	var me api.Me
+	e.expect(200, "GET", "/me", e.plain.token, nil, &me)
+	if me.Gravatar || me.Account.UseGravatar == nil || !*me.Account.UseGravatar || me.Profiles[1].UseGravatar != nil {
+		t.Fatalf("the switch is on for an adult from the start, and a kid has none: %+v", me)
+	}
+	for _, c := range []struct{ server, adult bool }{{false, true}, {true, true}, {true, false}, {false, false}} {
+		e.expect(200, "PUT", "/settings", e.admin.token, map[string]any{"serverName": "Den", "gravatar": c.server}, nil)
+		var got api.Account
+		e.expect(200, "PUT", prefs, e.plain.token, map[string]any{"useGravatar": c.adult}, &got)
+		if got.UseGravatar == nil || *got.UseGravatar != c.adult {
+			t.Fatalf("%+v: %+v", c, got)
+		}
+		e.expect(200, "GET", "/me", e.plain.token, nil, &me)
+		shown := c.server && c.adult
+		if me.Gravatar != c.server || (me.Account.AvatarUrl != nil) != shown || *me.Account.UseGravatar != c.adult {
+			t.Errorf("%+v: %+v", c, me)
+		}
+		e.expect(map[bool]int{true: 200, false: 404}[shown], "GET", avatar, e.plain.token, nil, nil)
+		e.expect(200, "GET", "/me", kidToken, nil, &me)
+		if kp := me.Profiles[1]; kp.Id != k.Id || kp.AvatarUrl != nil || kp.UseGravatar != nil || me.Gravatar != c.server {
+			t.Errorf("%+v: a kid has no avatar and no switch: %+v", c, me)
+		}
+	}
+
+	// Setting it alone keeps the rest, and another adult cannot set it.
+	var got api.Account
+	e.expect(200, "PUT", prefs, e.plain.token, map[string]any{"color": "#4A6B2E"}, &got)
+	if *got.UseGravatar || color(got) != "#4A6B2E" {
+		t.Fatalf("%+v", got)
+	}
+	e.expect(403, "PUT", prefs, e.neighbor(e.plain), map[string]any{"useGravatar": true}, nil)
+	e.expect(403, "PUT", "/profiles/"+itoa(k.Id)+"/preferences", e.plain.token, map[string]any{"useGravatar": false}, nil)
+	e.expect(403, "PUT", "/profiles/"+itoa(k.Id)+"/preferences", kidToken, map[string]any{"useGravatar": false}, nil)
+
+	// An admin sets an adult's with replaceAccount; absent keeps it, and a
+	// kid has none to set.
+	self := "/accounts/" + itoa(e.plain.account.ID)
+	e.expect(200, "PUT", self, e.admin.token, map[string]any{"kind": "adult", "name": e.plain.account.Name, "email": e.plain.account.Email, "useGravatar": true}, &got)
+	if got.UseGravatar == nil || !*got.UseGravatar {
+		t.Fatalf("%+v", got)
+	}
+	e.expect(200, "PUT", self, e.admin.token, map[string]any{"kind": "adult", "name": e.plain.account.Name, "email": e.plain.account.Email}, &got)
+	if !*got.UseGravatar {
+		t.Fatalf("absent keeps it: %+v", got)
+	}
+	e.expect(400, "PUT", "/accounts/"+itoa(k.Id), e.admin.token, map[string]any{"kind": "kid", "name": "Kid", "useGravatar": false}, nil)
 }

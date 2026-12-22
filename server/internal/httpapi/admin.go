@@ -52,6 +52,10 @@ func accountFrom(in *api.AccountInput, a *account.Account) error {
 	}
 	a.Kind, a.Name, a.IsAdmin, a.Birthday = string(in.Kind), in.Name, or(in.IsAdmin, false), cmp.Or(fromDate(in.Birthday), a.Birthday)
 	a.Email = string(or(in.Email, ""))
+	if !adult && in.UseGravatar != nil {
+		return invalid("useGravatar", "only adults have a Gravatar")
+	}
+	a.NoGravatar = !or(in.UseGravatar, !a.NoGravatar)
 	a.FilterMode = filterModeFrom(in.FilterMode, a)
 	a.MovieCeiling, a.TVCeiling = enumStr(in.MovieCeiling), enumStr(in.TvCeiling)
 	if !adult {
@@ -88,7 +92,7 @@ func (s *Server) ListAccounts(ctx context.Context, r api.ListAccountsRequestObje
 		if err != nil {
 			return nil, err
 		}
-		if s.avatarURL(ctx, a.ID, a.Kind, a.Email) != nil {
+		if s.avatarURL(ctx, a.ID, a.Kind, a.Email, !a.NoGravatar) != nil {
 			v.AvatarUrl = optStr(fmt.Sprintf("%s/accounts/%s/avatar", BasePath, a.ID))
 		}
 		out.Items = append(out.Items, v)
