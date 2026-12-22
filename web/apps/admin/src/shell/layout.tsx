@@ -1,6 +1,6 @@
-// The admin frame: the sidebar of pages, with Needs attention listed only while something does,
-// and the page beside it.
-import { Fragment, useEffect } from "react";
+// The admin frame: the sidebar of pages, with Needs attention listed only while something does
+// and the extensions' pages below a rule, and the page beside it.
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { ApiError, ok } from "@rabbit-ears/core";
@@ -44,6 +44,13 @@ export function Layout() {
   const attention = useAttentionCount();
   // A failed read leaves the sidebar without extensions rather than the admin without a sidebar.
   const extensions = useQuery(extensionsQuery(api)).data ?? [];
+  const extensionLinks = extensions.flatMap((e) =>
+    e.nav.map((n) => (
+      <NavLink key={`${e.slug}/${n.path}`} to={`/x/${e.slug}/${n.path}`}>
+        {n.title}
+      </NavLink>
+    )),
+  );
   const { pathname } = useLocation();
   const name = health.serverName ?? "Rabbit Ears";
   const heading = routeOf(pathname)?.title ?? "";
@@ -56,22 +63,13 @@ export function Layout() {
         </Brand>
         <nav aria-label="Admin">
           {ROUTES.filter((r) => r.nav && (r.path !== "attention" || attention > 0)).map((r) => (
-            <Fragment key={r.path}>
-              <NavLink to={`/${r.path}`}>
-                {r.title}
-                {r.path === "attention" ? <span className="tag warn">{attention}</span> : null}
-              </NavLink>
-              {r.path === "integrations"
-                ? extensions.flatMap((e) =>
-                    e.nav.map((n) => (
-                      <NavLink key={`${e.slug}/${n.path}`} to={`/x/${e.slug}/${n.path}`}>
-                        {n.title}
-                      </NavLink>
-                    )),
-                  )
-                : null}
-            </Fragment>
+            <NavLink key={r.path} to={`/${r.path}`}>
+              {r.title}
+              {r.path === "attention" ? <span className="tag warn">{attention}</span> : null}
+            </NavLink>
           ))}
+          {extensionLinks.length > 0 ? <hr /> : null}
+          {extensionLinks}
         </nav>
         <div className="foot">
           <div>

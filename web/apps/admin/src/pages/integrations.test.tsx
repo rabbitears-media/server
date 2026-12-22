@@ -116,18 +116,22 @@ describe("integrations", () => {
     expect(location.pathname).toBe("/admin/integrations");
   });
 
-  it("lists the extensions and shows each one's entries in the sidebar before Settings", async () => {
+  it("lists the extensions and shows each one's entries in the sidebar below a rule", async () => {
     open();
     await screen.findByRole("heading", { name: "Integrations", level: 1 });
     const row = screen.getByRole("row", { name: /Fake Bridge/ });
     expect(within(row).getByText("1.0.0")).toBeTruthy();
     const side = within(screen.getByRole("navigation", { name: "Admin" }));
     const links = side.getAllByRole("link").map((l) => l.textContent);
-    expect(links.slice(links.indexOf("Integrations"), links.indexOf("Settings") + 1)).toEqual([
+    expect(links.slice(links.indexOf("Integrations"))).toEqual([
       "Integrations",
-      "Fake things",
       "Settings",
+      "What’s new",
+      "Fake things",
     ]);
+    const rule = side.getByRole("separator");
+    expect(rule.previousElementSibling?.textContent).toBe("What’s new");
+    expect(rule.nextElementSibling?.textContent).toBe("Fake things");
     expect(side.getByRole("link", { name: "Fake things" }).getAttribute("href")).toBe(
       "/admin/x/fake/things",
     );

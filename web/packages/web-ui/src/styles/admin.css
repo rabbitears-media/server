@@ -97,6 +97,11 @@
     color: var(--nav);
     font-weight: 500;
   }
+  .side nav hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 8px 10px;
+  }
   .side nav a:hover {
     background: rgba(255, 255, 255, 0.08);
   }

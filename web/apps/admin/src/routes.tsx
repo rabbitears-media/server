@@ -43,7 +43,7 @@ export const ROUTES: AdminRoute[] = [
   { path: "integrations", title: "Integrations", element: <Integrations />, nav: true },
   // The Extensions page's old address.
   { path: "extensions", title: "Integrations", element: <Navigate replace to="/integrations" /> },
-  // An extension's own page; its sidebar entries come from the extension, not from here.
+  // An extension's own page; its sidebar entries come from the extension and follow these.
   { path: "x/:slug/*", title: "Integrations", element: <ExtensionPage /> },
   { path: "settings", title: "Settings", element: <Settings />, nav: true },
   { path: "whats-new", title: "What’s new", element: <WhatsNew />, nav: true },
