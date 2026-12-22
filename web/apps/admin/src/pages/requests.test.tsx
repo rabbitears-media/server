@@ -256,4 +256,155 @@ describe("requests", () => {
     await userEvent.click((await row("Lantern")).getByRole("button", { name: "Approve" }));
     expect(await screen.findByText("Not allowed.")).toBeTruthy();
   });
+
+  describe("collections", () => {
+    const saga = { id: 900, name: "Lantern Collection" };
+    const inSaga = (id: number, title: string, status: string) =>
+      request(id, title, status, { collection: saga });
+    const head = () =>
+      within(
+        screen.getByRole("button", { name: /Lantern Collection/ }).closest("tr") as HTMLElement,
+      );
+    const titles = () =>
+      [...document.querySelectorAll("tbody tr")].map((tr) =>
+        tr.classList.contains("grouphead")
+          ? `[${tr.querySelector("b")!.textContent}]`
+          : tr.querySelector("b")!.textContent,
+      );
+    let patched: Record<string, unknown>;
+    const patching = () => {
+      patched = {};
+      return Object.fromEntries(
+        list.map((r, i) => [
+          `PATCH /requests/${r.id as string}`,
+          (b: unknown) => ((patched[r.title as string] = b), list[i]),
+        ]),
+      );
+    };
+
+    it("gathers a collection's requests under one open header, with counts and actions", async () => {
+      list = [
+        request(1, "Alone", "pending"),
+        inSaga(2, "Lantern", "pending"),
+        inSaga(3, "Lantern Returns", "approved"),
+        inSaga(4, "Lantern Rises", "pending"),
+        request(5, "Single in its saga", "pending", { collection: { id: 901, name: "Other" } }),
+      ];
+      open();
+      await row("Lantern");
+      expect(titles()).toEqual([
+        "Alone",
+        "[Lantern Collection]",
+        "Lantern",
+        "Lantern Returns",
+        "Lantern Rises",
+        "Single in its saga",
+      ]);
+      const h = head();
+      expect(h.getByText("3 requests")).toBeTruthy();
+      expect(h.getByText("2 pending · 1 approved")).toBeTruthy();
+      expect(h.getAllByRole("button").map((b) => b.textContent)).toEqual([
+        "",
+        "Approve all",
+        "Decline all",
+      ]);
+      expect(
+        (await row("Lantern Returns")).getAllByRole("button").map((b) => b.textContent),
+      ).toEqual(["Decline", "Delete"]);
+      const toggle = screen.getByRole("button", { name: "Collapse Lantern Collection" });
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      await userEvent.click(toggle);
+      expect(titles()).toEqual(["Alone", "[Lantern Collection]", "Single in its saga"]);
+      await userEvent.click(screen.getByRole("button", { name: "Expand Lantern Collection" }));
+      expect(titles()).toHaveLength(6);
+    });
+
+    it("Approve all approves only the pending ones", async () => {
+      list = [
+        inSaga(2, "Lantern", "pending"),
+        inSaga(3, "Lantern Returns", "approved"),
+        inSaga(4, "Lantern Rises", "pending"),
+        inSaga(5, "Lantern Fails", "failed"),
+        request(1, "Alone", "pending"),
+      ];
+      open(patching());
+      await row("Lantern");
+      await userEvent.click(head().getByRole("button", { name: "Approve all" }));
+      await until(() => Object.keys(patched).length === 2);
+      expect(patched).toEqual({
+        Lantern: { status: "approved" },
+        "Lantern Rises": { status: "approved" },
+      });
+    });
+
+    it("Decline all declines every declinable one with one reason", async () => {
+      list = [
+        inSaga(2, "Lantern", "pending"),
+        inSaga(3, "Lantern Returns", "processing"),
+        inSaga(4, "Lantern Rises", "declined"),
+        inSaga(5, "Lantern Home", "available"),
+        inSaga(6, "Lantern Fails", "failed"),
+      ];
+      open(patching());
+      await row("Lantern");
+      await userEvent.click(head().getByRole("button", { name: "Decline all" }));
+      const dialog = within(await screen.findByRole("dialog", { name: "Decline request" }));
+      expect(dialog.getByText(/3 requests in Lantern Collection/)).toBeTruthy();
+      await userEvent.type(dialog.getByLabelText("Reason"), "Not this year.");
+      await userEvent.click(dialog.getByRole("button", { name: "Decline" }));
+      await until(() => !screen.queryByRole("dialog"));
+      const declined = { status: "declined", reason: "Not this year." };
+      expect(patched).toEqual({
+        Lantern: declined,
+        "Lantern Returns": declined,
+        "Lantern Fails": declined,
+      });
+    });
+
+    it.each([
+      ["declined", "available", [""]],
+      ["approved", "processing", ["", "Decline all"]],
+      ["pending", "declined", ["", "Approve all", "Decline all"]],
+    ])(
+      "with %s and %s, hides each header action that would act on nothing",
+      async (one, two, buttons) => {
+        list = [inSaga(2, "Lantern", one), inSaga(3, "Lantern Returns", two)];
+        open();
+        await row("Lantern");
+        expect(
+          head()
+            .getAllByRole("button")
+            .map((b) => b.textContent),
+        ).toEqual(buttons);
+      },
+    );
+
+    it("groups only what the status filter shows", async () => {
+      list = [
+        inSaga(2, "Lantern", "pending"),
+        inSaga(3, "Lantern Returns", "approved"),
+        inSaga(4, "Lantern Rises", "pending"),
+      ];
+      open();
+      await row("Lantern");
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Status" }), "approved");
+      await until(() => !screen.queryByText("Lantern", { selector: "b" }));
+      expect(titles()).toEqual(["Lantern Returns"]);
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Status" }), "pending");
+      await until(() => !!screen.queryByText("2 pending"));
+      expect(titles()).toEqual(["[Lantern Collection]", "Lantern", "Lantern Rises"]);
+    });
+
+    it("puts every action of a row in one aligned row", async () => {
+      list = [request(1, "Lantern", "pending")];
+      open();
+      const acts = (await row("Lantern")).getByRole("button", { name: "Delete" }).closest(".acts");
+      expect(acts).toBeTruthy();
+      expect(
+        within(acts as HTMLElement)
+          .getAllByRole("button")
+          .map((b) => b.textContent),
+      ).toEqual(["Approve", "Decline", "Delete"]);
+    });
+  });
 });

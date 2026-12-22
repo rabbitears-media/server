@@ -1,0 +1,43 @@
+/* The admin Requests page: a row's actions in one aligned row, and collection headers. */
+:where(:root[data-surface="admin"]) {
+  .acts {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  tr td.act .acts .ib {
+    margin: 0;
+  }
+  /* Delete's confirm wrapper lays its button out as one of the row's. */
+  .acts .confirm {
+    display: contents;
+  }
+  .acts .confirm > .sub:empty {
+    display: none;
+  }
+  tr.grouphead > td {
+    background: rgba(255, 255, 255, 0.03);
+  }
+  tr.grouped > td:first-child {
+    padding-left: 28px;
+  }
+  .collhead {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .collhead .grow {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .collhead .chev {
+    display: inline-flex;
+    padding: 2px;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+}

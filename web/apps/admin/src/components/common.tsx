@@ -163,6 +163,15 @@ const textOf = (n: ReactNode): string =>
  * names each row; rowClass classes a row. The sort chosen stays while the grid's data is read
  * again.
  */
+/**
+ * Rows a Grid gathers under a header row: those of one key, when two or more are shown. The group
+ * stands where its first row sorts, its rows together in the same order, open until toggled.
+ */
+export type GridGroup<T> = {
+  key: (r: T) => string | undefined;
+  head: (rows: T[], open: boolean, toggle: () => void) => ReactNode;
+};
+
 export function Grid<T>({
   cols,
   items,
@@ -170,6 +179,7 @@ export function Grid<T>({
   rowKey,
   rowClass,
   only,
+  group,
 }: {
   cols: Col<T>[];
   items: T[];
@@ -177,12 +187,54 @@ export function Grid<T>({
   rowKey: (r: T) => string;
   rowClass?: (r: T) => string | undefined;
   only?: (r: T) => boolean;
+  group?: GridGroup<T>;
 }) {
   const [order, setOrder] = useState({ by: -1, dir: 1 });
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   if (!items.length) return <p className="sub">{empty}</p>;
   const key = (r: T, i: number) => cols[i].sort?.(r) ?? textOf(cols[i].cell(r));
   const shown = items.filter((r) => !only || only(r));
   if (order.by >= 0) shown.sort((a, b) => order.dir * compare(key(a, order.by), key(b, order.by)));
+  const members = new Map<string, T[]>();
+  for (const r of shown) {
+    const k = group?.key(r);
+    if (k !== undefined) members.set(k, [...(members.get(k) ?? []), r]);
+  }
+  const grouped = (r: T) => {
+    const k = group?.key(r);
+    return k !== undefined && members.get(k)!.length > 1 ? k : undefined;
+  };
+  const toggle = (k: string) =>
+    setClosed((c) => {
+      const next = new Set(c);
+      if (!next.delete(k)) next.add(k);
+      return next;
+    });
+  const row = (r: T, inGroup: boolean) => (
+    <tr
+      key={rowKey(r)}
+      className={[inGroup && "grouped", rowClass?.(r)].filter(Boolean).join(" ") || undefined}
+    >
+      {cols.map((c, i) => (
+        <td key={i} className={c.name ? undefined : "act"}>
+          {c.cell(r)}
+        </td>
+      ))}
+    </tr>
+  );
+  const body = shown.flatMap((r) => {
+    const k = grouped(r);
+    if (k === undefined) return [row(r, false)];
+    const rows = members.get(k)!;
+    if (rows[0] !== r) return [];
+    const open = !closed.has(k);
+    return [
+      <tr key={`group:${k}`} className="grouphead">
+        <td colSpan={cols.length}>{group!.head(rows, open, () => toggle(k))}</td>
+      </tr>,
+      ...(open ? rows.map((m) => row(m, true)) : []),
+    ];
+  });
   return (
     <div className="scroll">
       <table className="grid counted">
@@ -215,15 +267,7 @@ export function Grid<T>({
           </tr>
         </thead>
         <tbody>
-          {shown.map((r) => (
-            <tr key={rowKey(r)} className={rowClass?.(r)}>
-              {cols.map((c, i) => (
-                <td key={i} className={c.name ? undefined : "act"}>
-                  {c.cell(r)}
-                </td>
-              ))}
-            </tr>
-          ))}
+          {body}
           {shown.length ? null : (
             <tr className="none">
               <td className="sub" colSpan={cols.length}>

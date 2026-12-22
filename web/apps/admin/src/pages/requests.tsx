@@ -1,10 +1,12 @@
 // The request queue: every request for a title outside the library, with the actions that move
-// one along, read again every 30 s while in view.
+// one along, read again every 30 s while in view. Requests for movies of one collection gather
+// under its header, whose actions move every request shown in it.
 import { useDeferredValue, useState, type FormEvent } from "react";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ok, type Schemas } from "@rabbit-ears/core";
-import { Art, Dialog, ErrorLine, Field, messageOf, toast } from "@rabbit-ears/web-ui";
+import { plural } from "@rabbit-ears/core/format";
+import { Art, Dialog, ErrorLine, Field, Icon, messageOf, toast } from "@rabbit-ears/web-ui";
 import {
   Card,
   Confirming,
@@ -15,8 +17,10 @@ import {
   Tag,
   When,
   type Col,
+  type GridGroup,
 } from "../components/common";
 import { useAdmin } from "../session";
+import "@rabbit-ears/web-ui/admin-requests.css";
 
 type Request = Schemas["MediaRequest"];
 type Status = Schemas["MediaRequestStatus"];
@@ -49,15 +53,35 @@ const DECLINABLE: Status[] = ["pending", "approved", "processing", "failed"];
 const who = (r: Request) => (r.requesters ?? []).map((q) => q.name).join(", ");
 const year = (r: Request) => r.releaseDate?.slice(0, 4);
 
+/** What is declined: one request, or those of a collection with its name. */
+type Declining = { rs: Request[]; collection?: string };
+
+/** The requests of rs, one after another; the first refusal is thrown after the rest are tried. */
+async function each(rs: Request[], run: (r: Request) => Promise<void>) {
+  let failed: unknown;
+  for (const r of rs) {
+    try {
+      await run(r);
+    } catch (x) {
+      failed ??= x;
+    }
+  }
+  if (failed) throw failed;
+}
+
 function DeclineDialog({
-  r,
+  d: { rs, collection },
   decline,
   close,
 }: {
-  r: Request;
+  d: Declining;
   decline: (reason: string) => Promise<void>;
   close: () => void;
 }) {
+  const r = rs[0];
+  const askers = [...new Set(rs.flatMap((x) => (x.requesters ?? []).map((q) => q.name)))].join(
+    ", ",
+  );
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string>();
   const submit = async (e: FormEvent) => {
@@ -72,7 +96,9 @@ function DeclineDialog({
   return (
     <Dialog title="Decline request" onClose={close}>
       <p className="sub">
-        {`${r.title}${year(r) ? ` (${year(r)})` : ""}, asked for by ${who(r) || "no one"}.`}
+        {collection
+          ? `${plural(rs.length, "request")} in ${collection}, asked for by ${askers || "no one"}.`
+          : `${r.title}${year(r) ? ` (${year(r)})` : ""}, asked for by ${who(r) || "no one"}.`}
       </p>
       <form onSubmit={(e) => void submit(e)}>
         <Field
@@ -101,7 +127,7 @@ export default function RequestsPage() {
   const [status, setStatus] = useState<Status | "">("");
   // The old rows stay while a new filter's answer comes.
   const shown = useDeferredValue(status);
-  const [declining, setDeclining] = useState<Request>();
+  const [declining, setDeclining] = useState<Declining>();
   const { data } = useSuspenseQuery({
     queryKey: [...PAGE, shown],
     staleTime: 0,
@@ -120,16 +146,63 @@ export default function RequestsPage() {
   });
   const { settings, all, items } = data;
   const again = () => qc.invalidateQueries({ queryKey: PAGE });
-  const change = async (r: Request, body: Schemas["MediaRequestUpdate"]) => {
-    await ok(api.PATCH("/requests/{requestId}", { params: { path: { requestId: r.id } }, body }));
-    await again();
-  };
-  const approve = (r: Request) => async () => {
+  const patch = (r: Request, body: Schemas["MediaRequestUpdate"]) =>
+    ok(api.PATCH("/requests/{requestId}", { params: { path: { requestId: r.id } }, body })).then(
+      () => undefined,
+    );
+  const approve = (rs: Request[]) => async () => {
     try {
-      await change(r, { status: "approved" });
+      await each(rs, (r) => patch(r, { status: "approved" }));
     } catch (x) {
       toast(messageOf(x));
     }
+    await again();
+  };
+  const group: GridGroup<Request> = {
+    key: (r) => (r.collection ? String(r.collection.id) : undefined),
+    head: (rs, open, toggle) => {
+      const name = rs[0].collection!.name;
+      const pending = rs.filter((r) => r.status === "pending");
+      const declinable = rs.filter((r) => DECLINABLE.includes(r.status));
+      const tally = ORDER.map((s) => [rs.filter((r) => r.status === s).length, s] as const)
+        .filter(([n]) => n)
+        .map(([n, s]) => `${n} ${LABELS[s].toLowerCase()}`)
+        .join(" · ");
+      return (
+        <div className="collhead">
+          <button
+            type="button"
+            className="chev"
+            aria-expanded={open}
+            aria-label={`${open ? "Collapse" : "Expand"} ${name}`}
+            onClick={toggle}
+          >
+            <Icon name={open ? "down" : "ahead"} size={16} />
+          </button>
+          <span className="grow">
+            <b>{name}</b>
+            <span className="sub">{plural(rs.length, "request")}</span>
+          </span>
+          <span className="sub">{tally}</span>
+          <div className="acts">
+            {pending.length ? (
+              <button type="button" className="ib p" onClick={() => void approve(pending)()}>
+                Approve all
+              </button>
+            ) : null}
+            {declinable.length ? (
+              <button
+                type="button"
+                className="ib"
+                onClick={() => setDeclining({ rs: declinable, collection: name })}
+              >
+                Decline all
+              </button>
+            ) : null}
+          </div>
+        </div>
+      );
+    },
   };
   const cols: Col<Request>[] = [
     {
@@ -169,14 +242,14 @@ export default function RequestsPage() {
     {
       name: "",
       cell: (r) => (
-        <>
+        <div className="acts">
           {r.status === "pending" || r.status === "failed" ? (
-            <button type="button" className="ib p" onClick={() => void approve(r)()}>
+            <button type="button" className="ib p" onClick={() => void approve([r])()}>
               {r.status === "failed" ? "Retry" : "Approve"}
             </button>
           ) : null}
           {DECLINABLE.includes(r.status) ? (
-            <button type="button" className="ib" onClick={() => setDeclining(r)}>
+            <button type="button" className="ib" onClick={() => setDeclining({ rs: [r] })}>
               Decline
             </button>
           ) : null}
@@ -190,7 +263,7 @@ export default function RequestsPage() {
               await again();
             }}
           />
-        </>
+        </div>
       ),
     },
   ];
@@ -237,13 +310,18 @@ export default function RequestsPage() {
           items={items}
           empty={shown ? "None with this status." : "No requests yet."}
           rowKey={(r) => r.id}
+          group={group}
         />
       </Card>
       {declining ? (
         <DeclineDialog
-          r={declining}
+          d={declining}
           close={() => setDeclining(undefined)}
-          decline={(reason) => change(declining, { status: "declined", ...(reason && { reason }) })}
+          decline={(reason) =>
+            each(declining.rs, (r) =>
+              patch(r, { status: "declined", ...(reason && { reason }) }),
+            ).finally(again)
+          }
         />
       ) : null}
     </div>
