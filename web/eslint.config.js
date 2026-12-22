@@ -33,6 +33,7 @@ export default tseslint.config(
       "test-results",
       "playwright-report",
       "packages/core/src/schema.gen.ts",
+      "packages/web-ui/src/lucide-icons.gen.ts",
     ],
   },
   js.configs.recommended,

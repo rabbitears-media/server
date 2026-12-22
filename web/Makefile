@@ -1,6 +1,6 @@
 # Node comes from the PATH (nvm users: select an LTS first).
 .DEFAULT_GOAL := help
-.PHONY: help deps generate build run test test-unit test-e2e test-e2e-chrome test-e2e-firefox test-e2e-webkit style lint format clean core-pack screenshots screenshots-web screenshots-server
+.PHONY: help deps generate icons build run test test-unit test-e2e test-e2e-chrome test-e2e-firefox test-e2e-webkit style lint format clean core-pack screenshots screenshots-web screenshots-server
 
 help: ## Print this target list
 	@grep -hE '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -9,8 +9,12 @@ deps: ## Install npm packages from the lockfile, generate the API client
 	npm ci
 	$(MAKE) --no-print-directory generate
 
-generate: ## Regenerate packages/core/src/schema.gen.ts from the server's OpenAPI spec
+generate: ## Regenerate packages/core/src/schema.gen.ts from the server's OpenAPI spec, then icons
 	npm run generate
+	$(MAKE) --no-print-directory icons
+
+icons: ## Regenerate packages/web-ui/src/lucide-icons.gen.ts from packages/web-ui/lucide-icons.json
+	npm run -s icons
 
 # The server's build runs this one where only the server's deps ran.
 node_modules: package-lock.json
@@ -70,8 +74,9 @@ style: ## Prettier in checking mode
 format: ## Prettier in place
 	npm run format
 
-lint: ## API client drift and core version against the spec, ESLint, then type checking; cheapest first
+lint: ## API client drift and core version against the spec, stale icons, ESLint, then type checking; cheapest first
 	npm run -s drift
+	npm run -s icons -- --check
 	npm run lint
 	npm run typecheck
 

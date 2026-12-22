@@ -1,3 +1,5 @@
+import { LUCIDE_ICONS, type LucideIconName } from "./lucide-icons.gen";
+
 // The app's icons: one 24-unit stroke path each, drawn in the current color.
 const PATHS: Record<string, string> = {
   play: "M7 4v16l13-8z",
@@ -61,20 +63,32 @@ const PATHS: Record<string, string> = {
 /** Drawn filled rather than outlined. */
 const FILLED = new Set(["play", "pause", "stop"]);
 
-export function Icon({ name, size = 20, fill }: { name: string; size?: number; fill?: string }) {
+/** `lucide` draws an icon from lucide-icons.json instead of `name`'s path. */
+export function Icon({
+  name,
+  lucide,
+  size = 20,
+  fill,
+}: { size?: number; fill?: string } & (
+  { name: string; lucide?: never } | { lucide: LucideIconName; name?: never }
+)) {
   return (
     <svg
       viewBox="0 0 24 24"
       width={size}
       height={size}
       aria-hidden="true"
-      fill={fill ?? (FILLED.has(name) ? "currentColor" : "none")}
+      fill={fill ?? (name && FILLED.has(name) ? "currentColor" : "none")}
       stroke="currentColor"
       strokeWidth={2}
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d={PATHS[name] ?? ""} />
+      {lucide ? (
+        LUCIDE_ICONS[lucide].map(([Tag, attrs], i) => <Tag key={i} {...attrs} />)
+      ) : (
+        <path d={PATHS[name] ?? ""} />
+      )}
     </svg>
   );
 }

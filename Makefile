@@ -3,7 +3,7 @@
 STACKS := server web
 
 .DEFAULT_GOAL := help
-.PHONY: help deps generate build run test test-unit test-integration test-e2e style lint format clean release fixtures screenshots screenshots-web screenshots-server
+.PHONY: help deps generate icons build run test test-unit test-integration test-e2e style lint format clean release fixtures screenshots screenshots-web screenshots-server
 
 help: ## Print this target list
 	@grep -hE '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) \
@@ -16,6 +16,9 @@ deps: ## Install every stack's tooling, fetch fixtures
 
 generate: ## Regenerate API code in every stack
 	@for s in $(STACKS); do $(MAKE) --no-print-directory -C $$s generate || exit $$?; done
+
+icons: ## Regenerate the web's Lucide icons from web/packages/web-ui/lucide-icons.json
+	$(MAKE) --no-print-directory -C web icons
 
 fixtures: ## Fetch or synthesize fixtures/ (FIXTURES_SOURCE=dir copies instead)
 	scripts/fetch-fixtures.sh

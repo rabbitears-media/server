@@ -3,5 +3,6 @@ build
 node_modules
 package-lock.json
 packages/core/src/schema.gen.ts
+packages/web-ui/src/lucide-icons.gen.ts
 test-results/
 playwright-report/
