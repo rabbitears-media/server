@@ -2,6 +2,9 @@
   {
     "date": "2026-12-22",
     "changes": [
+      "Each adult can turn their Gravatar picture off for themselves, as it is on for everyone to start with, and getMe says whether the server's gravatar setting is on.",
+      "A kid can pick their own profile color.",
+      "getCredits lists the data sources and tools the server uses, each with the notice to show, and what each extension credits in its manifest; getAttribution is deprecated for it.",
       "A movie's Requests page lists its TMDB collection's movies, oldest first, each with its library item and request, and a movie's request keeps its collection, which the requests list shows."
     ]
   },
