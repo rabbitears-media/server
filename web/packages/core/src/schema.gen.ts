@@ -8940,6 +8940,15 @@ export interface components {
             /** Format: date-time */
             requestedAt: string;
         };
+        /** @description A TMDB franchise collection of movies. */
+        TitleCollection: {
+            /**
+             * Format: int64
+             * @description TMDB's.
+             */
+            id: number;
+            name: string;
+        };
         MediaRequest: {
             id: components["schemas"]["Id"];
             kind: components["schemas"]["TitleKind"];
@@ -8963,6 +8972,8 @@ export interface components {
             externalRef?: string;
             /** Format: date-time */
             importedAt?: string;
+            /** @description The movie's franchise collection, TMDB's when the request was made; absent for a show, a movie in none, and a request made before requests kept it until someone asks for its movie again. */
+            collection?: components["schemas"]["TitleCollection"];
             /** @description A show's requested seasons, by number; empty for a movie. */
             seasons: components["schemas"]["MediaRequestSeason"][];
             /** @description The active profile is a requester. */
@@ -9022,12 +9033,18 @@ export interface components {
             /** @description The title's request holds the season. */
             requested: boolean;
         };
+        DiscoverCollection: components["schemas"]["TitleCollection"] & {
+            /** @description The collection's movies, the movie itself among them, by release date, undated ones last. Each has its library item and request as a title anywhere else does; TMDB gives no runtime here. */
+            parts: components["schemas"]["DiscoverTitle"][];
+        };
         DiscoverDetails: components["schemas"]["DiscoverTitle"] & {
             /** @description A movie's, or a show's usual episode's. */
             runtimeMinutes?: number;
             genres: string[];
             /** @description A show's, by number, specials left out; empty for a movie. */
             seasons: components["schemas"]["DiscoverSeason"][];
+            /** @description A movie's franchise collection; absent for a show, a movie in none, or when TMDB cannot list the collection's movies. */
+            collection?: components["schemas"]["DiscoverCollection"];
         };
         MediaRequestList: {
             items: components["schemas"]["MediaRequest"][];

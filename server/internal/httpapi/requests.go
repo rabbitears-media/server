@@ -65,6 +65,9 @@ func (s *Server) toMediaRequests(who service.Caller, qs []*mediarequest.Request)
 			}),
 			Mine:      slices.ContainsFunc(q.Requesters, func(r mediarequest.Requester) bool { return r.AccountID == who.Profile.ID }),
 			CreatedAt: q.CreatedAt, ModifiedAt: q.ModifiedAt}
+		if c := q.Collection; c != nil {
+			out.Collection = &api.TitleCollection{Id: c.TMDBID, Name: c.Name}
+		}
 		if who.Admin {
 			rs, err := mapErr(q.Requesters, func(r mediarequest.Requester) (api.MediaRequestRequester, error) {
 				n, err := name(r.AccountID)

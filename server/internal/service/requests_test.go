@@ -661,3 +661,32 @@ func TestServicesWireRequests(t *testing.T) {
 		t.Error("discovery art is on with requests off")
 	}
 }
+
+func TestCreateKeepsMovieCollection(t *testing.T) {
+	e := newReqEnv(t)
+	saga := &tmdb.CollectionRef{ID: 900, Name: "Saga Collection"}
+	want := mediarequest.Collection{TMDBID: 900, Name: "Saga Collection"}
+	e.titles.movies[101] = &tmdb.TitleDetails{Title: tmdb.Title{Kind: "movie", ID: 101, Name: "Part One"}, Collection: saga}
+	if q := e.create(e.ann, "movie", 101); q.Collection == nil || *q.Collection != want {
+		t.Fatalf("%+v", q.Collection)
+	}
+	if q := e.create(e.ann, "movie", dune); q.Collection != nil {
+		t.Errorf("a movie in no collection: %+v", q.Collection)
+	}
+	if q := e.create(e.ann, "show", lost, 1); q.Collection != nil {
+		t.Errorf("a show: %+v", q.Collection)
+	}
+
+	// A request kept without its collection gains it when someone joins.
+	e.titles.movies[102] = &tmdb.TitleDetails{Title: tmdb.Title{Kind: "movie", ID: 102, Name: "Part Two"}}
+	old := e.create(e.ann, "movie", 102)
+	e.titles.movies[102].Collection = saga
+	at := e.hub.Cursor()
+	q := e.create(e.bo, "movie", 102)
+	if q.ID != old.ID || q.Collection == nil || *q.Collection != want || q.Status != mediarequest.Pending {
+		t.Errorf("%+v", q)
+	}
+	if evs := e.events(at); len(evs) != 0 {
+		t.Errorf("gaining a collection announces nothing: %+v", evs)
+	}
+}

@@ -17,7 +17,18 @@ type discoverSource struct {
 	titleSource
 	feeds    map[string][]tmdb.Title
 	searches []tmdb.Title
+	parts    map[int64][]tmdb.Title
 	down     bool
+}
+
+func (f *discoverSource) CollectionParts(_ context.Context, id int64) ([]tmdb.Title, error) {
+	if f.down {
+		return nil, tmdb.ErrUnavailable
+	}
+	if p, ok := f.parts[id]; ok {
+		return p, nil
+	}
+	return nil, tmdb.ErrNotFound
 }
 
 func (f *discoverSource) Feed(_ context.Context, feed string, _ time.Time, _ bool) ([]tmdb.Title, error) {
@@ -44,7 +55,8 @@ func (f *discoverSource) MovieTitle(ctx context.Context, id int64) (*tmdb.TitleD
 func (e *env) withDiscover() *discoverSource {
 	e.t.Helper()
 	e.withRequests()
-	src := &discoverSource{titleSource: e.svc.Requests.Titles.(titleSource), feeds: map[string][]tmdb.Title{}}
+	src := &discoverSource{titleSource: e.svc.Requests.Titles.(titleSource), feeds: map[string][]tmdb.Title{},
+		parts: map[int64][]tmdb.Title{}}
 	src.shows[lostID].Seasons = append(src.shows[lostID].Seasons, tmdb.SeasonRef{Number: 3, Name: "Three", Episodes: 7, AirDate: "2026-01-02"})
 	e.svc.Discover.Source = src
 	return src
@@ -146,4 +158,47 @@ func TestGetDiscoverShape(t *testing.T) {
 	}
 	e.expect(404, "GET", "/discover/movies/999", e.plain.token, nil, nil)
 	e.expect(404, "GET", "/discover/shows/100", e.plain.token, nil, nil)
+}
+
+func TestDiscoverMovieCollection(t *testing.T) {
+	e := newEnv(t)
+	src := e.withDiscover()
+	saga := &tmdb.CollectionRef{ID: 900, Name: "Saga Collection"}
+	src.movies[duneID].Collection, src.movies[heistID].Collection = saga, saga
+	src.parts[900] = []tmdb.Title{{Kind: "movie", ID: heistID, Name: "Heist", ReleaseDate: "2023-01-01"},
+		{Kind: "movie", ID: duneID, Name: "Dune", ReleaseDate: "2021-10-22", PosterPath: "/dune.jpg"}}
+	e.available(heistID)
+
+	var made api.MediaRequest
+	e.expect(201, "POST", "/requests", e.plain.token, map[string]any{"kind": "movie", "tmdbId": duneID}, &made)
+	if made.Collection == nil || *made.Collection != (api.TitleCollection{Id: 900, Name: "Saga Collection"}) {
+		t.Fatalf("the request keeps its movie's collection: %+v", made.Collection)
+	}
+	var list api.MediaRequestList
+	e.expect(200, "GET", "/requests", e.admin.token, nil, &list)
+	if len(list.Items) != 1 || list.Items[0].Collection == nil || list.Items[0].Collection.Id != 900 {
+		t.Fatalf("%+v", list.Items)
+	}
+
+	var film api.DiscoverDetails
+	e.expect(200, "GET", "/discover/movies/100", e.plain.token, nil, &film)
+	c := film.Collection
+	if c == nil || c.Id != 900 || c.Name != "Saga Collection" || len(c.Parts) != 2 {
+		t.Fatalf("%+v", c)
+	}
+	dune, heist := c.Parts[0], c.Parts[1]
+	if dune.TmdbId != duneID || dune.Request == nil || dune.Request.Id != made.Id || !dune.Request.Mine ||
+		dune.PosterUrl == nil || *dune.PosterUrl != item.ArtURL+"w500/dune.jpg" {
+		t.Errorf("by release date, with its request: %+v", dune)
+	}
+	if heist.TmdbId != heistID || heist.ItemId == nil || heist.Request != nil || heist.ReleaseDate == nil || *heist.ReleaseDate != "2023-01-01" {
+		t.Errorf("with its library item: %+v", heist)
+	}
+
+	src.movies[duneID].Collection = nil
+	var lone api.DiscoverDetails
+	e.expect(200, "GET", "/discover/movies/100", e.plain.token, nil, &lone)
+	if lone.Collection != nil {
+		t.Errorf("a movie in no collection: %+v", lone.Collection)
+	}
 }

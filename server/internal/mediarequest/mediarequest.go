@@ -32,8 +32,15 @@ type Requester struct {
 	CreatedAt time.Time
 }
 
+// Collection is the TMDB franchise collection a movie belongs to.
+type Collection struct {
+	TMDBID int64
+	Name   string
+}
+
 // Request is the one request for a title, Kind "movie" or "show". Title,
-// ReleaseDate and PosterPath are TMDB's at creation. Seasons and
+// ReleaseDate, PosterPath and Collection are TMDB's at creation; Collection
+// is nil for a show or a movie in none. Seasons and
 // Requesters are read with the request but written through their own
 // methods.
 type Request struct {
@@ -43,6 +50,7 @@ type Request struct {
 	TVDBID                                                      *int64
 	Title, ReleaseDate, PosterPath, Status, Reason, ExternalRef string
 	ImportedAt                                                  *time.Time
+	Collection                                                  *Collection
 	Seasons                                                     []Season
 	Requesters                                                  []Requester
 	CreatedAt, ModifiedAt                                       time.Time
@@ -63,15 +71,19 @@ type Repo struct{ d db.DBTX }
 func New(d db.DBTX) *Repo { return &Repo{d} }
 
 const cols = `id, kind, tmdb_id, tvdb_id, title, COALESCE(release_date, ''), COALESCE(poster_path, ''), status, COALESCE(reason, ''),
-	COALESCE(external_ref, ''), imported_at, created_at, modified_at`
+	COALESCE(external_ref, ''), imported_at, collection_tmdb_id, COALESCE(collection_name, ''), created_at, modified_at`
 
 func scan(s db.Scanner) (*Request, error) {
 	var q Request
-	var imported sql.NullInt64
+	var imported, collection sql.NullInt64
+	var collectionName string
 	var created, modified int64
 	if err := s.Scan(&q.ID, &q.Kind, &q.TMDBID, &q.TVDBID, &q.Title, &q.ReleaseDate, &q.PosterPath, &q.Status, &q.Reason,
-		&q.ExternalRef, &imported, &created, &modified); err != nil {
+		&q.ExternalRef, &imported, &collection, &collectionName, &created, &modified); err != nil {
 		return nil, db.Wrap(err)
+	}
+	if collection.Valid {
+		q.Collection = &Collection{TMDBID: collection.Int64, Name: collectionName}
 	}
 	q.ImportedAt = db.FromNullMs(imported)
 	q.CreatedAt, q.ModifiedAt = db.FromMs(created), db.FromMs(modified)
@@ -135,10 +147,12 @@ func (r *Repo) Create(q *Request, by uid.ID) error {
 	}
 	now := db.Now()
 	return db.InTx(r.d, func(d db.DBTX) error {
+		collection, collectionName := q.collection()
 		if _, err := d.Exec(`INSERT INTO media_request (id, kind, tmdb_id, tvdb_id, title, release_date, poster_path, status, reason,
-			external_ref, imported_at, created_at, modified_at, created_by, modified_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			external_ref, imported_at, collection_tmdb_id, collection_name, created_at, modified_at, created_by, modified_by)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			q.ID, q.Kind, q.TMDBID, q.TVDBID, q.Title, db.NullStr(q.ReleaseDate), db.NullStr(q.PosterPath), q.Status, db.NullStr(q.Reason),
-			db.NullStr(q.ExternalRef), db.NullMs(q.ImportedAt), db.Ms(now), db.Ms(now), by, by); err != nil {
+			db.NullStr(q.ExternalRef), db.NullMs(q.ImportedAt), collection, collectionName, db.Ms(now), db.Ms(now), by, by); err != nil {
 			return db.Wrap(err)
 		}
 		for _, s := range q.Seasons {
@@ -155,6 +169,14 @@ func (r *Repo) Create(q *Request, by uid.ID) error {
 		q.Requesters = []Requester{{AccountID: by, CreatedAt: now}}
 		return nil
 	})
+}
+
+// collection is q's collection as its two nullable columns.
+func (q *Request) collection() (id, name any) {
+	if q.Collection == nil {
+		return nil, nil
+	}
+	return q.Collection.TMDBID, q.Collection.Name
 }
 
 // Get returns one request or db.ErrNotFound.
@@ -208,10 +230,11 @@ func (r *Repo) List(f Filter) ([]*Request, error) {
 // is gone. Kind, TMDBID, Seasons and Requesters stay as they are.
 func (r *Repo) Update(q *Request, by *uid.ID) error {
 	now := db.Now()
+	collection, collectionName := q.collection()
 	if err := db.ExecOne(r.d, `UPDATE media_request SET tvdb_id = ?, title = ?, release_date = ?, poster_path = ?, status = ?, reason = ?,
-		external_ref = ?, imported_at = ?, modified_at = ?, modified_by = ? WHERE id = ?`,
+		external_ref = ?, imported_at = ?, collection_tmdb_id = ?, collection_name = ?, modified_at = ?, modified_by = ? WHERE id = ?`,
 		q.TVDBID, q.Title, db.NullStr(q.ReleaseDate), db.NullStr(q.PosterPath), q.Status, db.NullStr(q.Reason), db.NullStr(q.ExternalRef),
-		db.NullMs(q.ImportedAt), db.Ms(now), by, q.ID); err != nil {
+		db.NullMs(q.ImportedAt), collection, collectionName, db.Ms(now), by, q.ID); err != nil {
 		return err
 	}
 	q.ModifiedAt = now

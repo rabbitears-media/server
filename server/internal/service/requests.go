@@ -176,6 +176,7 @@ func (s *RequestService) Create(ctx context.Context, who Caller, kind string, tm
 		if det.TVDBID != 0 {
 			n.TVDBID = new(det.TVDBID)
 		}
+		n.Collection = requestCollection(det)
 		for _, number := range seasons {
 			n.Seasons = append(n.Seasons, mediarequest.Season{Number: number})
 		}
@@ -202,10 +203,18 @@ func (s *RequestService) Create(ctx context.Context, who Caller, kind string, tm
 	if err != nil {
 		return nil, false, err
 	}
-	if (kind == "movie" && existing.Status == mediarequest.Available) || (kind == "show" && added > 0) {
-		changed := existing.Status != status
-		existing.Status = status
-		existing.Reason, existing.ImportedAt = "", nil
+	reopen := (kind == "movie" && existing.Status == mediarequest.Available) || (kind == "show" && added > 0)
+	// A request made before requests kept collections gains its movie's.
+	collect := existing.Collection == nil && requestCollection(det) != nil
+	if reopen || collect {
+		changed := reopen && existing.Status != status
+		if reopen {
+			existing.Status = status
+			existing.Reason, existing.ImportedAt = "", nil
+		}
+		if collect {
+			existing.Collection = requestCollection(det)
+		}
 		if err := s.repo.Update(existing, &who.Profile.ID); err != nil {
 			return nil, false, err
 		}
@@ -215,6 +224,14 @@ func (s *RequestService) Create(ctx context.Context, who Caller, kind string, tm
 	}
 	q, err = s.repo.Get(existing.ID)
 	return q, false, err
+}
+
+// requestCollection is the collection a request for det keeps.
+func requestCollection(det *tmdb.TitleDetails) *mediarequest.Collection {
+	if det.Collection == nil {
+		return nil
+	}
+	return &mediarequest.Collection{TMDBID: det.Collection.ID, Name: det.Collection.Name}
 }
 
 // checkSeasons returns the requested seasons sorted and without repeats, or

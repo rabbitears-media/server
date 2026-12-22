@@ -148,7 +148,7 @@ var (
 		"sso_provider.client_id": "TEXT", "item_metadata.external_id": "TEXT",
 		"identity_evidence.external_id": "TEXT", "song_release.release_id": "TEXT",
 		"song_release.release_group_id": "TEXT", "server_info.id": "INTEGER",
-		"sync_clock.id": "INTEGER", "media_request.tmdb_id": "INTEGER", "media_request.tvdb_id": "INTEGER",
+		"sync_clock.id": "INTEGER", "media_request.tmdb_id": "INTEGER", "media_request.tvdb_id": "INTEGER", "media_request.collection_tmdb_id": "INTEGER",
 		"api_key_operation.operation_id": "TEXT"}
 )
 

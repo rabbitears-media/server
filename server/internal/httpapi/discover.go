@@ -77,6 +77,9 @@ func (s *Server) details(ctx context.Context, kind string, tmdbID int64) (api.Di
 	if d.Runtime > 0 {
 		out.RuntimeMinutes = &d.Runtime
 	}
+	if c := d.Collection; c != nil {
+		out.Collection = &api.DiscoverCollection{Id: c.ID, Name: c.Name, Parts: mapAll(c.Parts, toDiscoverTitle)}
+	}
 	t := toDiscoverTitle(service.DiscoverTitle{Title: d.Title, Status: d.Status})
 	out.Kind, out.TmdbId, out.Title, out.Overview, out.ReleaseDate = t.Kind, t.TmdbId, t.Title, t.Overview, t.ReleaseDate
 	out.PosterUrl, out.BackdropUrl, out.ItemId, out.Request = t.PosterUrl, t.BackdropUrl, t.ItemId, t.Request

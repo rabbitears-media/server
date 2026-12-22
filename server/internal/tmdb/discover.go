@@ -83,6 +83,9 @@ type TitleDetails struct {
 	Genres  []string
 	TVDBID  int64       // 0 when TMDB has none; always 0 for a movie
 	Seasons []SeasonRef // a show's, season 0 left out
+	// Collection is the franchise collection a movie belongs to, with only
+	// its id, name and artwork; nil when none.
+	Collection *CollectionRef
 }
 
 // Feeds are the fixed discovery feed ids.
@@ -197,6 +200,7 @@ type rawDetails struct {
 	ExternalIDs struct {
 		TVDB int64 `json:"tvdb_id"`
 	} `json:"external_ids"`
+	Collection *CollectionRef `json:"belongs_to_collection"`
 }
 
 func (c *Client) titleDetails(ctx context.Context, kind, path string, q url.Values) (*TitleDetails, error) {
@@ -206,7 +210,7 @@ func (c *Client) titleDetails(ctx context.Context, kind, path string, q url.Valu
 	}
 	res := r.result()
 	d := &TitleDetails{Title: Title{Kind: kind, ID: r.ID, Name: res.Title, Overview: r.Overview, ReleaseDate: res.ReleaseDate,
-		PosterPath: r.PosterPath, BackdropPath: r.BackdropPath}, Runtime: r.Runtime, TVDBID: r.ExternalIDs.TVDB}
+		PosterPath: r.PosterPath, BackdropPath: r.BackdropPath}, Runtime: r.Runtime, TVDBID: r.ExternalIDs.TVDB, Collection: r.Collection}
 	if len(r.RunTimes) > 0 {
 		d.Runtime = r.RunTimes[0]
 	}
@@ -229,4 +233,15 @@ func (c *Client) MovieTitle(ctx context.Context, id int64) (*TitleDetails, error
 // ShowTitle returns what a show's title page shows, with its TVDB id.
 func (c *Client) ShowTitle(ctx context.Context, id int64) (*TitleDetails, error) {
 	return c.titleDetails(ctx, "show", "/tv/"+strconv.FormatInt(id, 10), url.Values{"append_to_response": {"external_ids"}})
+}
+
+// CollectionParts lists a franchise collection's movies in TMDB's order.
+func (c *Client) CollectionParts(ctx context.Context, id int64) ([]Title, error) {
+	var r struct {
+		Parts []rawTitle `json:"parts"`
+	}
+	if err := c.getWith(ctx, "/collection/"+strconv.FormatInt(id, 10), nil, policy{ttl: detailsTTL, stale: true}, &r); err != nil {
+		return nil, err
+	}
+	return titlePage{Results: r.Parts}.titles("movie"), nil
 }

@@ -265,6 +265,31 @@ func TestMovieTitle(t *testing.T) {
 	}
 }
 
+func TestMovieTitleCollection(t *testing.T) {
+	c, _ := newStub(t, map[string]string{
+		"/movie/5": `{"id": 5, "title": "Film", "belongs_to_collection": {"id": 77, "name": "Film Collection", "poster_path": "/c.jpg"}}`,
+		"/movie/6": `{"id": 6, "title": "Lone", "belongs_to_collection": null}`,
+		"/collection/77": `{"id": 77, "name": "Film Collection", "parts": [
+			{"id": 8, "title": "Film Again", "release_date": "2030-01-01", "poster_path": "/8.jpg", "media_type": "movie"},
+			{"id": 5, "title": "Film", "release_date": "2026-05-06"}]}`})
+	d, err := c.MovieTitle(context.Background(), 5)
+	if err != nil || d.Collection == nil || *d.Collection != (CollectionRef{ID: 77, Name: "Film Collection", PosterPath: "/c.jpg"}) {
+		t.Fatalf("%+v %v", d, err)
+	}
+	if d, err := c.MovieTitle(context.Background(), 6); err != nil || d.Collection != nil {
+		t.Fatalf("a movie in no collection: %+v %v", d, err)
+	}
+	parts, err := c.CollectionParts(context.Background(), 77)
+	want := []Title{{Kind: "movie", ID: 8, Name: "Film Again", ReleaseDate: "2030-01-01", PosterPath: "/8.jpg"},
+		{Kind: "movie", ID: 5, Name: "Film", ReleaseDate: "2026-05-06"}}
+	if err != nil || !slices.Equal(parts, want) {
+		t.Fatalf("%+v %v", parts, err)
+	}
+	if _, err := c.CollectionParts(context.Background(), 78); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown collection: %v", err)
+	}
+}
+
 func TestGetStillFailsWhenUnavailable(t *testing.T) {
 	c, s := newStub(t, map[string]string{"/movie/5": `{"id": 5, "title": "Film"}`})
 	if _, err := c.Movie(context.Background(), 5); err != nil {

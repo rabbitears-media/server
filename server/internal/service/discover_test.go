@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +23,7 @@ type fakeFeeds struct {
 	feeds     map[string][]tmdb.Title
 	failing   map[string]bool
 	searches  []tmdb.Title
+	parts     map[int64][]tmdb.Title
 	down      bool
 	calls     int
 	refreshes int
@@ -50,6 +52,20 @@ func (f *fakeFeeds) SearchTitles(context.Context, string, int) ([]tmdb.Title, in
 	return f.searches, 3, nil
 }
 
+func (f *fakeFeeds) CollectionParts(_ context.Context, id int64) ([]tmdb.Title, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if f.down {
+		return nil, tmdb.ErrUnavailable
+	}
+	parts, ok := f.parts[id]
+	if !ok {
+		return nil, tmdb.ErrNotFound
+	}
+	return parts, nil
+}
+
 // storedImages writes the file it is asked for, as the image cache does.
 type storedImages struct{}
 
@@ -76,7 +92,8 @@ func newDiscEnv(t *testing.T) *discEnv {
 	e.titles.movies[102] = &tmdb.TitleDetails{Title: tmdb.Title{Kind: "movie", ID: 102, Name: "Idle"}}
 	e.titles.shows[lost] = &tmdb.TitleDetails{Title: tmdb.Title{Kind: "show", ID: lost, Name: "Lost"}, TVDBID: 81189,
 		Seasons: []tmdb.SeasonRef{{Number: 1, Name: "One", Episodes: 8}, {Number: 2, Name: "Two", Episodes: 9}, {Number: 3, Name: "Three", Episodes: 10}}}
-	e.src = &fakeFeeds{fakeTitles: e.titles, feeds: map[string][]tmdb.Title{}, failing: map[string]bool{}}
+	e.src = &fakeFeeds{fakeTitles: e.titles, feeds: map[string][]tmdb.Title{}, failing: map[string]bool{},
+		parts: map[int64][]tmdb.Title{}}
 	e.d = service.NewDiscoverService(e.s, e.set)
 	e.d.Source, e.d.Images, e.d.ImageDir, e.d.ResponseDir = e.src, storedImages{}, e.images, e.respDir
 	return e
@@ -151,6 +168,54 @@ func TestDetailsMarksSeasons(t *testing.T) {
 	}
 	if _, err := e.d.Details(t.Context(), e.ann.Profile.ID, "movie", 999); !errors.Is(err, tmdb.ErrNotFound) {
 		t.Errorf("%v", err)
+	}
+}
+
+func TestDetailsListsCollectionWithStatus(t *testing.T) {
+	e := newDiscEnv(t)
+	saga := &tmdb.CollectionRef{ID: 900, Name: "Saga Collection"}
+	e.titles.movies[101].Collection, e.titles.movies[102].Collection = saga, saga
+	e.titles.movies[101].ReleaseDate, e.titles.movies[102].ReleaseDate = "2015-01-01", "2010-01-01"
+	// TMDB lists the parts in no particular order and may leave one out.
+	e.src.parts[900] = []tmdb.Title{{Kind: "movie", ID: 103, Name: "Unannounced"}, {Kind: "movie", ID: 102, Name: "Idle", ReleaseDate: "2010-01-01"},
+		{Kind: "movie", ID: dune, Name: "Dune", ReleaseDate: "2012-01-01"}}
+	e.libraryMovie(dune)
+	e.create(e.ann, "movie", 102)
+	got, err := e.d.Details(t.Context(), e.ann.Profile.ID, "movie", 101)
+	if err != nil || got.Collection == nil {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got.Collection.ID != 900 || got.Collection.Name != "Saga Collection" {
+		t.Errorf("%+v", got.Collection)
+	}
+	var ids []int64
+	for _, p := range got.Collection.Parts {
+		ids = append(ids, p.ID)
+	}
+	if !slices.Equal(ids, []int64{102, dune, 101, 103}) {
+		t.Fatalf("oldest first, the movie itself added, undated last: %v", ids)
+	}
+	idle, d, heist, unannounced := got.Collection.Parts[0], got.Collection.Parts[1], got.Collection.Parts[2], got.Collection.Parts[3]
+	if idle.Status.Request == nil || !idle.Status.Mine || idle.Status.ItemID != nil {
+		t.Errorf("requested part: %+v", idle.Status)
+	}
+	if d.Status.ItemID == nil || d.Status.Request != nil {
+		t.Errorf("library part: %+v", d.Status)
+	}
+	if heist.Status.ItemID != nil || heist.Status.Request != nil || unannounced.Status.Request != nil {
+		t.Errorf("open parts: %+v %+v", heist.Status, unannounced.Status)
+	}
+
+	e.src.down = true
+	if got, err := e.d.Details(t.Context(), e.ann.Profile.ID, "movie", 102); err != nil || got.Collection != nil {
+		t.Errorf("a collection TMDB cannot list is left out: %+v %v", got.Collection, err)
+	}
+	e.src.down = false
+	if got, err := e.d.Details(t.Context(), e.ann.Profile.ID, "movie", dune); err != nil || got.Collection != nil {
+		t.Errorf("a movie in no collection has none: %+v %v", got.Collection, err)
+	}
+	if got, err := e.d.Details(t.Context(), e.ann.Profile.ID, "show", lost); err != nil || got.Collection != nil {
+		t.Errorf("a show has none: %+v %v", got.Collection, err)
 	}
 }
 

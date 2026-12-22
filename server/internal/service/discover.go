@@ -1,9 +1,11 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/item"
@@ -26,6 +28,7 @@ type DiscoverSource interface {
 	TitleSource
 	Feed(ctx context.Context, feed string, today time.Time, refresh bool) ([]tmdb.Title, error)
 	SearchTitles(ctx context.Context, query string, page int) (titles []tmdb.Title, pages int, err error)
+	CollectionParts(ctx context.Context, id int64) ([]tmdb.Title, error)
 }
 
 // DiscoverTitle is a TMDB title with what the library and the requests say of it.
@@ -47,11 +50,20 @@ type DiscoverSeason struct {
 	Available, Requested bool
 }
 
+// DiscoverCollection is the franchise collection of a movie with its
+// movies, the movie itself among them, oldest first.
+type DiscoverCollection struct {
+	ID    int64
+	Name  string
+	Parts []DiscoverTitle
+}
+
 // DiscoverDetails is a title page.
 type DiscoverDetails struct {
 	tmdb.TitleDetails
-	Status  TitleStatus
-	Seasons []DiscoverSeason
+	Status     TitleStatus
+	Seasons    []DiscoverSeason
+	Collection *DiscoverCollection
 }
 
 // DiscoverService reads TMDB's feeds, search and title details for the
@@ -178,7 +190,10 @@ func (s *DiscoverService) Details(ctx context.Context, who uid.ID, kind string, 
 	}
 	out := &DiscoverDetails{TitleDetails: *det, Status: statuses[ref]}
 	if kind != "show" {
-		return out, nil
+		if det.Collection != nil {
+			out.Collection, err = s.collection(ctx, who, det)
+		}
+		return out, err
 	}
 	have, err := s.requests.SeasonsAvailable(tmdbID)
 	if err != nil {
@@ -195,6 +210,37 @@ func (s *DiscoverService) Details(ctx context.Context, who uid.ID, kind string, 
 		out.Seasons = append(out.Seasons, DiscoverSeason{SeasonRef: v, Available: have[v.Number], Requested: asked[v.Number]})
 	}
 	return out, nil
+}
+
+// collection is det's collection. A TMDB that cannot list its movies leaves
+// it out rather than failing the page.
+func (s *DiscoverService) collection(ctx context.Context, who uid.ID, det *tmdb.TitleDetails) (*DiscoverCollection, error) {
+	parts, err := s.Source.CollectionParts(ctx, det.Collection.ID)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		logstore.Log("tmdb").Warn("Could not list a collection's movies", "collection", det.Collection.ID, "err", err)
+		return nil, nil
+	}
+	if !slices.ContainsFunc(parts, func(t tmdb.Title) bool { return t.ID == det.ID }) {
+		parts = append(parts, det.Title)
+	}
+	// Undated movies, often unannounced ones, go last.
+	slices.SortStableFunc(parts, func(a, b tmdb.Title) int {
+		undated := func(t tmdb.Title) int {
+			if t.ReleaseDate == "" {
+				return 1
+			}
+			return 0
+		}
+		return cmp.Or(cmp.Compare(undated(a), undated(b)), cmp.Compare(a.ReleaseDate, b.ReleaseDate))
+	})
+	joined, err := s.join(who, parts)
+	if err != nil {
+		return nil, err
+	}
+	return &DiscoverCollection{ID: det.Collection.ID, Name: det.Collection.Name, Parts: joined[0]}, nil
 }
 
 // Refresh is the daily discovery task: while requests are on it asks TMDB

@@ -289,3 +289,29 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+func TestCollectionRoundTrips(t *testing.T) {
+	f := open(t)
+	ann := f.adult(t, "ann")
+	q := &mediarequest.Request{Kind: "movie", TMDBID: 671, Title: "Stone", Status: mediarequest.Pending,
+		Collection: &mediarequest.Collection{TMDBID: 1241, Name: "Wizard Collection"}}
+	if err := f.r.Create(q, ann); err != nil {
+		t.Fatal(err)
+	}
+	g, err := f.r.Get(q.ID)
+	if err != nil || g.Collection == nil || *g.Collection != (mediarequest.Collection{TMDBID: 1241, Name: "Wizard Collection"}) {
+		t.Fatalf("%+v %v", g, err)
+	}
+	if lone := f.movie(t, 5, ann); lone.Collection != nil {
+		t.Fatal(lone.Collection)
+	} else if g, err := f.r.Get(lone.ID); err != nil || g.Collection != nil {
+		t.Fatalf("a movie in no collection has none: %+v %v", g, err)
+	}
+	g.Collection = nil
+	if err := f.r.Update(g, &ann); err != nil {
+		t.Fatal(err)
+	}
+	if g, err := f.r.Get(q.ID); err != nil || g.Collection != nil {
+		t.Fatalf("Update writes the collection: %+v %v", g, err)
+	}
+}
