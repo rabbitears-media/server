@@ -1,5 +1,5 @@
 // Small pieces the Music pages share: buttons that report a failure as a toast.
-import { Icon, messageOf, toast } from "@rabbit-ears/web-ui";
+import { Icon, messageOf, toast, type LucideIconName } from "@rabbit-ears/web-ui";
 
 /** Runs a click's action, showing its failure as a toast rather than leaving it unsaid. */
 export const guard = (run: () => unknown) => async () => {
@@ -18,7 +18,7 @@ export function Btn({
   onClick,
 }: {
   label: string;
-  icon: string;
+  icon: LucideIconName;
   cls: string;
   onClick: () => unknown;
 }) {
@@ -38,7 +38,7 @@ export function IconBtn({
   onClick,
 }: {
   label: string;
-  icon: string;
+  icon: LucideIconName;
   pressed?: boolean;
   onClick: () => unknown;
 }) {

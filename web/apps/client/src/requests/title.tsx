@@ -162,7 +162,7 @@ export default function RequestTitlePage({ kind }: { kind: "movie" | "show" }) {
         <Icon name="check" size={16} />
       </span>
       Available
-      <Icon name="ahead" size={16} />
+      <Icon name="chevron-right" size={16} />
     </Link>
   ) : null;
   // A movie shows any request that still holds it; a show, whose seasons say the rest, only a dead end.

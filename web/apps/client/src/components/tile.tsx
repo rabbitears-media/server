@@ -82,7 +82,7 @@ export function Tile({
 export function BackLink({ to, children }: { to: string; children: ReactNode }) {
   return (
     <Link className="back" to={to}>
-      <Icon name="back" size={16} />
+      <Icon name="chevron-left" size={16} />
       {children}
     </Link>
   );

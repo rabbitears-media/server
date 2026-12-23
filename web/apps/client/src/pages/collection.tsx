@@ -150,7 +150,7 @@ export default function CollectionPage() {
                   onClick={() => void navigate(`/movie/${m.id}`)}
                 >
                   <span className="n">
-                    {i === here ? <Icon name="play" size={12} /> : String(i + 1)}
+                    {i === here ? <Icon name="play-filled" size={12} /> : String(i + 1)}
                   </span>
                   <Art id={m.id} src={artOf(m.posterUrl)} kind="movie" cls="sq36">
                     <WatchDot status={watchStatus(ws.get(m.id))} />

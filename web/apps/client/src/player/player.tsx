@@ -30,7 +30,7 @@ import {
   type Station,
 } from "@rabbit-ears/core/stations";
 import { join, listed, others, Sync, type Together } from "@rabbit-ears/core/together";
-import { Dialog, Icon, report, toast } from "@rabbit-ears/web-ui";
+import { Dialog, Icon, report, toast, type LucideIconName } from "@rabbit-ears/web-ui";
 import { useHoldCard } from "../components/together-hold";
 import { useLiveEvents } from "../live";
 import { useSession } from "../session";
@@ -164,6 +164,7 @@ function Ib({
   label,
   icon,
   size = 24,
+  text,
   onClick,
   disabled,
   menu,
@@ -171,8 +172,10 @@ function Ib({
   btn,
 }: {
   label: string;
-  icon: string;
+  icon: LucideIconName;
   size?: number;
+  /** Drawn centered on the icon. */
+  text?: string;
   onClick: () => void;
   disabled?: boolean;
   menu?: boolean;
@@ -191,7 +194,7 @@ function Ib({
       ref={btn}
       onClick={onClick}
     >
-      <Icon name={icon} size={size} />
+      <Icon name={icon} size={size} text={text} />
     </button>
   );
 }
@@ -712,7 +715,7 @@ export function Player({
         setPnote(
           !w.playing && by ? (
             <>
-              <Icon name="pause" size={14} />
+              <Icon name="pause-filled" size={14} />
               {`${by} paused`}
             </>
           ) : undefined,
@@ -1344,7 +1347,7 @@ export function Player({
       <video ref={videoRef} playsInline preload="auto" />
       <div className="overlay">
         <div className="ph">
-          <Ib label="Back" icon="back" onClick={() => ctl.current?.close()} />
+          <Ib label="Back" icon="chevron-left" onClick={() => ctl.current?.close()} />
           <span>
             <b className="t">{titleText}</b>
             <span className="sub">{sublineText(onAir)}</span>
@@ -1361,7 +1364,12 @@ export function Player({
               </>
             ) : null}
           </span>
-          <Ib label="Picture in picture" icon="pip" size={20} onClick={() => ctl.current?.pip()} />
+          <Ib
+            label="Picture in picture"
+            icon="picture-in-picture-2"
+            size={20}
+            onClick={() => ctl.current?.pip()}
+          />
         </div>
         {live ? (
           <div className="center" />
@@ -1369,7 +1377,8 @@ export function Player({
           <div className="center">
             <Ib
               label={`Back ${behind} seconds`}
-              icon="back10"
+              icon="rotate-ccw"
+              text={String(behind)}
               size={40}
               onClick={() => ctl.current?.skip(-behind)}
             />
@@ -1379,11 +1388,12 @@ export function Player({
               aria-label={playing ? "Pause" : "Play"}
               onClick={() => ctl.current?.toggleplay()}
             >
-              <Icon name={playing ? "pause" : "play"} size={32} />
+              <Icon name={playing ? "pause-filled" : "play-filled"} size={32} />
             </button>
             <Ib
               label={`Forward ${ahead} seconds`}
-              icon="fwd10"
+              icon="rotate-cw"
+              text={String(ahead)}
               size={40}
               onClick={() => ctl.current?.skip(ahead)}
             />
@@ -1397,7 +1407,7 @@ export function Player({
             <div className="chs">
               <Ib
                 label="Previous chapter"
-                icon="back"
+                icon="chevron-left"
                 size={16}
                 disabled={previousChapter(chs, pos.ms) === undefined}
                 onClick={() => ctl.current?.chapterBack()}
@@ -1419,11 +1429,11 @@ export function Player({
                     {chapterName(chs, ci)}
                   </>
                 )}
-                <Icon name="chev" size={14} />
+                <Icon name="chevron-up" size={14} />
               </button>
               <Ib
                 label="Next chapter"
-                icon="ahead"
+                icon="chevron-right"
                 size={16}
                 disabled={nextChapter(chs, pos.ms) === undefined}
                 onClick={() => ctl.current?.chapterAhead()}
@@ -1446,7 +1456,7 @@ export function Player({
           <div className="r2">
             <Ib
               label={vol.muted ? "Unmute" : "Mute"}
-              icon="vol"
+              icon="volume-2"
               size={20}
               onClick={() => ctl.current?.mute()}
             />
@@ -1473,7 +1483,7 @@ export function Player({
               {pill.hdr ? <span className="tag">{pill.hdr}</span> : null}
               <b className={pill.ok ? "ok" : "warn"}>{pill.label}</b>
               <span className="sub">{pill.bitrate}</span>
-              <Icon name="chev" size={14} />
+              <Icon name="chevron-up" size={14} />
             </button>
             <span className="grow" />
             <span className="adjusting" role="status" hidden={!adjusting}>
@@ -1493,7 +1503,7 @@ export function Player({
             {live ? null : (
               <Ib
                 label="Subtitles"
-                icon="cc"
+                icon="captions"
                 size={20}
                 menu
                 expanded={open === "subs"}
@@ -1502,11 +1512,16 @@ export function Player({
               />
             )}
             {next ? (
-              <Ib label="Next" icon="next" size={20} onClick={() => void navigate(next.href)} />
+              <Ib
+                label="Next"
+                icon="skip-forward-filled"
+                size={20}
+                onClick={() => void navigate(next.href)}
+              />
             ) : null}
             <Ib
               label="Full screen"
-              icon="full"
+              icon="maximize"
               size={20}
               onClick={() => ctl.current?.fullscreen()}
             />

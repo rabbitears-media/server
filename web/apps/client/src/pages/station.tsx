@@ -142,7 +142,7 @@ export default function StationPage() {
           </div>
           <div className="actions">
             <Link className="btn p" to={`/tune/${s.id}`}>
-              <Icon name="play" size={16} />
+              <Icon name="play-filled" size={16} />
               Tune in
             </Link>
             {s.mine ? (
@@ -152,7 +152,7 @@ export default function StationPage() {
                 aria-label="Edit station"
                 title="Edit station"
               >
-                <Icon name="edit" size={16} />
+                <Icon name="pencil" size={16} />
               </Link>
             ) : null}
             {pl?.access === "owner" ? (

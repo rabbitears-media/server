@@ -84,7 +84,7 @@ export function SelectButton({ sel }: { sel: Selection }) {
         hidden={sel.on}
         onClick={() => sel.enter()}
       >
-        <Icon name="select" size={22} />
+        <Icon name="circle-check" size={22} />
       </button>
     </InBar>
   );

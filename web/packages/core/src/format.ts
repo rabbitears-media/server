@@ -214,26 +214,30 @@ const HDR = { dolby_vision: "Dolby Vision", hdr10: "HDR10", hdr10plus: "HDR10+",
 
 type Probed = Pick<Schemas["Track"], "kind"> & Partial<Schemas["Track"]>;
 
+/** The Lucide icons of the format line's parts. */
+export type FormatIcon = "monitor" | "sun" | "volume-2" | "captions";
+
 /**
  * The format line's parts for the file Play will use, each an icon name and its text; a part
  * the file lacks is left out. Audio is the default track, else the first.
  */
-export function formatParts(tracks: Probed[]): { icon: string; text: string }[] {
+export function formatParts(tracks: Probed[]): { icon: FormatIcon; text: string }[] {
   const video = tracks.find((t) => t.kind === "video");
   const audios = tracks.filter((t) => t.kind === "audio");
   const audio = audios.find((t) => t.isDefault) ?? audios[0];
   const subs = [
     ...new Set(tracks.filter((t) => t.kind === "subtitle").map((t) => language(t.language))),
   ];
-  return [
+  const parts: { icon: FormatIcon; text: string }[] = [
     {
-      icon: "tv",
+      icon: "monitor",
       text: video?.width || video?.height ? resolution(video.width ?? 0, video.height ?? 0) : "",
     },
     { icon: "sun", text: video?.hdrFormat ? HDR[video.hdrFormat] : "" },
-    { icon: "vol", text: audio ? join(spokenLanguage(audio.language), soundType(audio)) : "" },
-    { icon: "cc", text: subs.join(", ") },
-  ].filter((p) => p.text);
+    { icon: "volume-2", text: audio ? join(spokenLanguage(audio.language), soundType(audio)) : "" },
+    { icon: "captions", text: subs.join(", ") },
+  ];
+  return parts.filter((p) => p.text);
 }
 
 /** One entry per person, their jobs joined, at the place of their first credit. */

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { clock } from "@rabbit-ears/core/format";
 import { caption } from "@rabbit-ears/core/stations";
-import { Icon, Logo } from "@rabbit-ears/web-ui";
+import { Icon, Logo, type LucideIconName } from "@rabbit-ears/web-ui";
 import { AlbumArt } from "../music/tiles";
 import { music, resetMusic, useMusic, type Music } from "../music/engine";
 import { useSession } from "../session";
@@ -38,7 +38,7 @@ function useSound(a: HTMLAudioElement) {
   return v;
 }
 
-const Ib = ({ label, icon, on }: { label: string; icon: string; on: () => void }) => (
+const Ib = ({ label, icon, on }: { label: string; icon: LucideIconName; on: () => void }) => (
   <button type="button" className="pb" aria-label={label} title={label} onClick={on}>
     <Icon name={icon} size={18} />
   </button>
@@ -78,17 +78,17 @@ function Mini({ m }: { m: Music }) {
       </Link>
       <div className="mctl">
         {st ? (
-          <Ib label="Stop" icon="stop" on={() => m.end()} />
+          <Ib label="Stop" icon="square-filled" on={() => m.end()} />
         ) : (
           <>
-            <Ib label="Previous" icon="prev" on={() => void m.prev()} />
+            <Ib label="Previous" icon="skip-back-filled" on={() => void m.prev()} />
             <Ib
               label={m.playing ? "Pause" : "Play"}
-              icon={m.playing ? "pause" : "play"}
+              icon={m.playing ? "pause-filled" : "play-filled"}
               on={() => m.toggle()}
             />
-            <Ib label="Next" icon="next" on={() => void m.next()} />
-            <Ib label="Stop" icon="stop" on={() => m.end()} />
+            <Ib label="Next" icon="skip-forward-filled" on={() => void m.next()} />
+            <Ib label="Stop" icon="square-filled" on={() => m.end()} />
           </>
         )}
       </div>
@@ -121,7 +121,7 @@ function Mini({ m }: { m: Music }) {
         title={a.muted ? "Unmute" : "Mute"}
         onClick={() => m.toggleMute()}
       >
-        <Icon name="vol" size={18} />
+        <Icon name="volume-2" size={18} />
       </button>
       <input
         className="volume"

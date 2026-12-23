@@ -141,12 +141,12 @@ export default function PlaylistPage() {
   const playLabel = progress ? "Resume" : "Play";
   const play = music ? (
     <button className="btn p" type="button" onClick={() => order.length && start(0)}>
-      <Icon name="play" size={16} />
+      <Icon name="play-filled" size={16} />
       Play
     </button>
   ) : to ? (
     <Link className="btn p" to={startHref(container, to.itemId, target)} onClick={tg.play?.onClick}>
-      <Icon name="play" size={16} />
+      <Icon name="play-filled" size={16} />
       {tg.play?.label ?? playLabel}
     </Link>
   ) : null;
@@ -285,7 +285,7 @@ export default function PlaylistPage() {
       label="More"
       trigger={(t) => (
         <button className="btn s ico" type="button" aria-label="More" title="More" {...t}>
-          <Icon name="more" size={16} />
+          <Icon name="ellipsis" size={16} />
         </button>
       )}
     >

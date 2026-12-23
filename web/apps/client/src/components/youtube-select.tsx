@@ -173,7 +173,7 @@ export function SelectionScope({
           hidden={on}
           onClick={() => enter()}
         >
-          <Icon name="select" size={22} />
+          <Icon name="circle-check" size={22} />
         </button>
       </InBar>
       <SelectBar

@@ -177,7 +177,7 @@ export default function RequestsPage() {
             aria-label={`${open ? "Collapse" : "Expand"} ${name}`}
             onClick={toggle}
           >
-            <Icon name={open ? "down" : "ahead"} size={16} />
+            <Icon name={open ? "chevron-down" : "chevron-right"} size={16} />
           </button>
           <span className="grow">
             <b>{name}</b>

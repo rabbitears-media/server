@@ -74,7 +74,7 @@ export function CollectionTile({ c }: { c: Schemas["Collection"] }) {
 /** A play arrow in a translucent circle, centered over a tile's art; the tile plays when activated. */
 export const PlayMark = () => (
   <span className="playmark">
-    <Icon name="play" size={20} />
+    <Icon name="play-filled" size={20} />
   </span>
 );
 

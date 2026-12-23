@@ -79,7 +79,7 @@ function HomeRows() {
               void save(next, `Move ${name} ${atEnd ? (dir === "up" ? "down" : "up") : dir}`);
             }}
           >
-            <Icon name={dir === "up" ? "chev" : "down"} />
+            <Icon name={dir === "up" ? "chevron-up" : "chevron-down"} />
           </button>
         );
         return (

@@ -6,7 +6,7 @@ import { statusBadges } from "@rabbit-ears/core/playlists";
 type Status = { shared?: boolean; smart?: boolean };
 
 const NAMES = { Shared: "Shared", Smart: "Smart Playlist" } as const;
-const ICONS = { Shared: "users", Smart: "sparkle" } as const;
+const ICONS = { Shared: "users", Smart: "sparkles" } as const;
 
 const Badge = ({ label, size }: { label: keyof typeof NAMES; size: number }) => (
   <span role="img" aria-label={NAMES[label]} title={NAMES[label]}>
@@ -40,7 +40,7 @@ export function NameBadges({ e }: { e: Status }) {
 /** The mark beside a smart list's name. */
 export const SmartBadge = () => (
   <span className="smart" role="img" aria-label={NAMES.Smart} title={NAMES.Smart}>
-    <Icon name="sparkle" size={18} />
+    <Icon name="sparkles" size={18} />
   </span>
 );
 

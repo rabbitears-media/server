@@ -208,7 +208,7 @@ function StationNow({ m }: { m: Music }) {
             </p>
           ) : null}
           <div className="actions">
-            <IconBtn label="Stop" icon="stop" onClick={() => m.end()} />
+            <IconBtn label="Stop" icon="square-filled" onClick={() => m.end()} />
           </div>
         </section>
         <section aria-label={NEXT_UP}>

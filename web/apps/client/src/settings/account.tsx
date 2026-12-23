@@ -28,7 +28,7 @@ const Lnk = ({
         <b>{title}</b>
         {text ? <span className="sub">{text}</span> : null}
       </span>
-      <Icon name="ahead" size={16} />
+      <Icon name="chevron-right" size={16} />
     </>
   );
   return reload ? (

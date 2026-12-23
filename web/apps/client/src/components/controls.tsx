@@ -229,7 +229,7 @@ export function Controls({
                       ? p.def.label
                       : `${p.def.label}: ${nameOf(p.def, valueOf(p.field))}`}
                   </span>
-                  <Icon name="down" size={14} />
+                  <Icon name="chevron-down" size={14} />
                 </button>
               )}
             >
@@ -253,7 +253,7 @@ export function Controls({
                 hand(t.ref, el);
               }}
             >
-              <Icon name="filter" size={16} />
+              <Icon name="list-filter" size={16} />
               Filter
               <span className="n">{n ? String(n) : ""}</span>
             </button>
@@ -269,7 +269,7 @@ export function Controls({
                   focusRow(".fbw", `pick:${sub.def.key}`);
                 }}
               >
-                <Icon name="back" size={14} />
+                <Icon name="chevron-left" size={14} />
                 {sub.def.label}
               </MenuRow>
               {choices(sub, true)}
@@ -293,7 +293,7 @@ export function Controls({
                   after={
                     <>
                       <span className="sub">{nameOf(p.def, valueOf(p.field)) ?? "Any"}</span>
-                      <Icon name="ahead" size={14} />
+                      <Icon name="chevron-right" size={14} />
                     </>
                   }
                   onSelect={() => {
@@ -378,11 +378,11 @@ function SortMenu({
             hand(t.ref, el);
           }}
         >
-          <Icon name="order" size={16} />
+          <Icon name="arrow-up-down" size={16} />
           <span className="sl">Sort:</span>
           <span className="sv">{label}</span>
           <span className="cv">
-            <Icon name="down" size={14} />
+            <Icon name="chevron-down" size={14} />
           </span>
         </button>
       )}

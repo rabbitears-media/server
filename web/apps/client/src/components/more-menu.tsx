@@ -117,7 +117,7 @@ export function MoreMenu({
       label="More"
       trigger={(t) => (
         <button className="btn s ico" type="button" aria-label="More" title="More" {...t}>
-          <Icon name="more" size={16} />
+          <Icon name="ellipsis" size={16} />
         </button>
       )}
     >

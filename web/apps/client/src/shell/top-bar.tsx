@@ -37,7 +37,7 @@ export function TopBar({ slot }: { slot: (el: HTMLElement | null) => void }) {
         trigger={(p) => (
           <button className="nav" type="button" {...p}>
             {sections.find(([s]) => here(s))?.[1] ?? "Sections"}
-            <Icon name="down" size={16} />
+            <Icon name="chevron-down" size={16} />
           </button>
         )}
       >

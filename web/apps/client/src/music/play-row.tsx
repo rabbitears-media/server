@@ -22,7 +22,7 @@ export function PlayRow({
       play={
         <Btn
           label="Play"
-          icon="play"
+          icon="play-filled"
           cls="p"
           onClick={async () => play(await songs(), 0, from, href)}
         />

@@ -6,9 +6,25 @@ import { serverUrl, type Schemas } from "@rabbit-ears/core";
 import { color } from "@rabbit-ears/core/data";
 import type { PlaceholderKind } from "@rabbit-ears/core/artwork";
 import { Icon } from "./icon";
+import type { LucideIconName } from "./lucide-icons.gen";
 
 /** Addresses loaded since the page loaded, which the browser holds: a tile showing one again needs no placeholder. */
 const shown = new Set<string>();
+
+/** The Lucide icon each kind's placeholder draws. */
+const PLACEHOLDERS: Record<PlaceholderKind, LucideIconName> = {
+  movie: "film",
+  show: "tv",
+  album: "disc",
+  artist: "mic-vocal",
+  song: "eighth-note",
+  channel: "tv-minimal-play",
+  video: "square-play",
+  playlist: "list-music",
+  station: "radio",
+  collection: "layers",
+  person: "user",
+};
 
 const reducedMotion = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -80,7 +96,7 @@ export function Art({
       {img}
       {kind && ph !== "gone" ? (
         <span className={`artph${ph === "out" ? " out" : ""}`}>
-          <Icon name={kind} size={40} />
+          <Icon name={PLACEHOLDERS[kind]} size={40} />
         </span>
       ) : null}
       {children}

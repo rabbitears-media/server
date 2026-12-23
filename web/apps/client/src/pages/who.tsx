@@ -95,7 +95,7 @@ export default function WhoPage() {
                 <Avatar p={p} size={120} />
                 {p.hasPin ? (
                   <span className="pin" role="img" aria-label="PIN required">
-                    <Icon name="lock" size={16} />
+                    <Icon name="lock-filled" size={16} />
                   </span>
                 ) : null}
               </span>

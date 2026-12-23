@@ -26,7 +26,7 @@ function ExtensionCredits({ of }: { of: Schemas["ExtensionCredits"][] }) {
                     {c.notice ? <span className="meta">{c.notice}</span> : null}
                   </span>
                   <span className="meta">{c.license}</span>
-                  <Icon lucide="external-link" size={16} />
+                  <Icon name="external-link" size={16} />
                 </a>
               </li>
             ))}

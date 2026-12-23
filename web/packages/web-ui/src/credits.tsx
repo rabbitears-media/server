@@ -40,7 +40,7 @@ export function Credits({
     return (
       <div className="credits">
         <button className="back" type="button" onClick={() => setOpen(undefined)}>
-          <Icon name="back" size={16} />
+          <Icon name="chevron-left" size={16} />
           Credits
         </button>
         <Heading>{open.name}</Heading>
@@ -64,7 +64,7 @@ export function Credits({
                     <b>{s.name}</b>
                     <span className="meta">{s.notice}</span>
                   </span>
-                  <Icon lucide="external-link" size={16} />
+                  <Icon name="external-link" size={16} />
                 </a>
               </li>
             ))}
@@ -81,7 +81,7 @@ export function Credits({
                 <button type="button" onClick={() => setOpen(p)}>
                   <span className="name">{p.name}</span>
                   <span className="meta">{p.license}</span>
-                  <Icon lucide="chevron-right" size={16} />
+                  <Icon name="chevron-right" size={16} />
                 </button>
               </li>
             ))}

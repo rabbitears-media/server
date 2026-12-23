@@ -92,7 +92,7 @@ export default function ChannelPage() {
             <div className="lead">
               {target ? (
                 <Link className="btn p" to={`/play/${target.id}`} onClick={tg.play?.onClick}>
-                  <Icon name="play" size={16} />
+                  <Icon name="play-filled" size={16} />
                   {tg.play?.label ?? (resume ? "Resume" : "Play")}
                 </Link>
               ) : null}

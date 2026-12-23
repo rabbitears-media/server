@@ -335,10 +335,22 @@ describe("language", () => {
   });
 });
 
+describe("the format line's icons", () => {
+  it("names a Lucide icon for each part", () => {
+    expect(
+      formatParts([
+        { kind: "video", width: 1920, height: 1080, hdrFormat: "hdr10" },
+        { kind: "audio", codec: "aac", language: "eng", channelLayout: "5.1" },
+        { kind: "subtitle", language: "eng" },
+      ]).map((p) => p.icon),
+    ).toEqual(["monitor", "sun", "volume-2", "captions"]);
+  });
+});
+
 describe("the audio label", () => {
   const audio = (language?: string) =>
     formatParts([{ kind: "audio", codec: "aac", language, channelLayout: "5.1" }]).find(
-      (p) => p.icon === "vol",
+      (p) => p.icon === "volume-2",
     )?.text;
 
   it("names the language and the sound type, or only the sound type without a language", () => {

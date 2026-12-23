@@ -3,6 +3,7 @@
 // once it connects. A remote output plugs in through attach: the player shows its button while
 // it is available, hands over what plays, and takes playback back when the remote session ends.
 import type { Api, Schemas } from "@rabbit-ears/core";
+import type { LucideIconName } from "@rabbit-ears/web-ui";
 import { airPlay } from "./cast/airplay";
 import { castPossible, chromecast } from "./cast/chromecast";
 import { airPlayAvailable } from "./cast/sender";
@@ -98,7 +99,7 @@ export interface RemoteOutput {
   /** Its button's name: "Cast", "AirPlay". */
   label: string;
   /** Its button's icon. */
-  icon: string;
+  icon: LucideIconName;
   /** The display group every session of this player starts with, given the browser's. */
   display?(d: Display, video: HTMLVideoElement): Display;
   /** Attached for the player's life; pick is its button's press. */

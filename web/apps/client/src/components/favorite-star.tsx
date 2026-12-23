@@ -59,7 +59,7 @@ export function FavoriteStar({
       disabled={!ids && !(open && failed)}
       onClick={() => flip.mutate()}
     >
-      <Icon name="star" size={16} fill={on ? "currentColor" : "none"} />
+      <Icon name={on ? "star-filled" : "star"} size={16} />
     </button>
   );
 }

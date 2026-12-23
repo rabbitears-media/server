@@ -37,7 +37,7 @@ function OffAir({ s, onAir }: { s: Station; onAir: OnAir }) {
           title="Back"
           onClick={() => void (history.length > 1 ? navigate(-1) : navigate("/"))}
         >
-          <Icon name="back" size={24} />
+          <Icon name="chevron-left" size={24} />
         </button>
         <b className="t">{s.name}</b>
       </div>

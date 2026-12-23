@@ -154,7 +154,7 @@ export function SelectToggle({ sel }: { sel: Selection }) {
         title="Select"
         onClick={() => sel.enter()}
       >
-        <Icon name="select" size={22} />
+        <Icon name="circle-check" size={22} />
       </button>
     </InBar>
   );
@@ -229,7 +229,7 @@ export function SelectBar({
             disabled={none}
             onClick={() => void watched(true)}
           >
-            <Icon name="ring" size={16} />
+            <Icon name="circle" size={16} />
             {MARK_WATCHED}
           </button>
           <button
@@ -238,7 +238,7 @@ export function SelectBar({
             disabled={none}
             onClick={() => void watched(false)}
           >
-            <Icon name="ring" size={16} fill="currentColor" />
+            <Icon name="circle-filled" size={16} />
             {MARK_UNWATCHED}
           </button>
         </>
@@ -257,7 +257,7 @@ export function SelectBar({
               ref={t.ref}
             >
               For
-              <Icon name="down" size={14} />
+              <Icon name="chevron-down" size={14} />
             </button>
           )}
         >

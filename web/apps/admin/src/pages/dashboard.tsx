@@ -191,7 +191,7 @@ export default function DashboardPage() {
       >
         <a className="ib p" href="/" target="_blank" rel="noopener">
           Open web client
-          <Icon name="out" size={12} />
+          <Icon name="external-link" size={12} />
         </a>
       </Header>
       <Card title="Now playing">
@@ -219,7 +219,7 @@ export default function DashboardPage() {
                 title="Stop"
                 onClick={() => void stop(s.id)}
               >
-                <Icon name="stop" size={14} />
+                <Icon name="square-filled" size={14} />
               </button>,
             ];
           })}

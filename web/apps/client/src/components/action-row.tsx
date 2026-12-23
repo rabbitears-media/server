@@ -63,7 +63,7 @@ export function PlayLink({
 }) {
   return (
     <Link className="btn p" to={to} onClick={together?.play?.onClick}>
-      <Icon name="play" size={16} />
+      <Icon name="play-filled" size={16} />
       {together?.play?.label ?? label}
     </Link>
   );

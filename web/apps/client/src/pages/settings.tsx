@@ -90,7 +90,7 @@ function Settings({ args }: { args: string[] }) {
       <div className={`prefs${picked ? " picked" : ""}`}>
         {picked && !sub ? (
           <Link className="up back" to="/settings">
-            <Icon name="back" size={16} />
+            <Icon name="chevron-left" size={16} />
             Settings
           </Link>
         ) : null}
@@ -112,7 +112,7 @@ function Settings({ args }: { args: string[] }) {
                         : undefined
                     }
                   >
-                    <Icon lucide={SECTIONS[key].icon} size={18} />
+                    <Icon name={SECTIONS[key].icon} size={18} />
                     <span className="lbl">{SECTIONS[key].label}</span>
                     {key === "friends" ? (
                       <span className="n" aria-hidden="true" hidden={!incoming}>
