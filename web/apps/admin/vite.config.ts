@@ -1,6 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig, mergeConfig } from "vitest/config";
-import { apiProxy, sourceConditions } from "../../vite.shared.ts";
+import { apiProxy, openSourceLicenses, sourceConditions } from "../../vite.shared.ts";
 
 // Served under /admin/, beside the client: the client's dev server forwards /admin to this one,
 // and the build lands in the client's dist/admin/, which the Go server embeds.
@@ -8,7 +8,7 @@ export default mergeConfig(
   sourceConditions,
   defineConfig({
     base: "/admin/",
-    plugins: [react()],
+    plugins: [react(), openSourceLicenses()],
     // The icons are the client's, at the site root.
     publicDir: false,
     server: {
