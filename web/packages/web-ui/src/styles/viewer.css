@@ -1289,15 +1289,6 @@
   .prefs > nav h1 {
     margin-bottom: 12px;
   }
-  .prefs .ident {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0 10px 14px;
-  }
-  .prefs > nav .swatches {
-    padding: 0 10px 16px;
-  }
   .prefs .grp {
     display: flex;
     flex-direction: column;
@@ -1358,6 +1349,23 @@
     display: flex;
     flex-direction: column;
     gap: 18px;
+  }
+  .pane .ident {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 17px;
+  }
+  .pane .colors {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .pane hr {
+    width: 100%;
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 0;
   }
   .pane h2 {
     font-size: 22px;

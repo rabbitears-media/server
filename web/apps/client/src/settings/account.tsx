@@ -1,13 +1,14 @@
-// Settings' Account: Password, PIN, Admin, Leave this household and Delete account, and the
-// pages for the password and the PIN.
+// Settings' Account: the avatar and its color, then Password, PIN, Admin, Leave this household
+// and Delete account, and the pages for the password and the PIN. A kid has the first part only.
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, MIN_PASSWORD, ok } from "@rabbit-ears/core";
-import { ErrorLine, Field, Icon, Input, messageOf } from "@rabbit-ears/web-ui";
+import { Avatar, ErrorLine, Field, Icon, Input, messageOf } from "@rabbit-ears/web-ui";
 import { BackLink } from "../components/tile";
 import { useSession } from "../session";
 import { DeleteAccountButton } from "./delete-account";
-import { AskDialog, Heading, Row } from "./ui";
+import { usePrefs } from "./context";
+import { AskDialog, Heading, Row, Swatches, Switch } from "./ui";
 
 /** A row that opens another page, its chevron decor. */
 const Lnk = ({
@@ -65,13 +66,60 @@ function Leave({ close }: { close: () => void }) {
   );
 }
 
+/**
+ * The avatar beside the name; a switch for the adult's Gravatar picture while the server offers
+ * one; and the monogram's color, whenever no Gravatar picture stands in for it.
+ */
+function Avatars() {
+  const { me, profile } = useSession();
+  const { save } = usePrefs();
+  const offered = me.gravatar && profile.kind === "adult";
+  const picture = offered && profile.useGravatar !== false;
+  return (
+    <>
+      <div className="ident">
+        <Avatar p={profile} size={64} />
+        <b>{profile.name}</b>
+      </div>
+      {offered ? (
+        <Row title="Use Gravatar">
+          <Switch
+            label="Use Gravatar"
+            checked={picture}
+            onChange={(useGravatar) => void save({ useGravatar })}
+          />
+        </Row>
+      ) : null}
+      {picture ? null : (
+        <div className="colors">
+          <b>Monogram color</b>
+          <Swatches
+            label="Monogram color"
+            value={profile.color}
+            onPick={(color) => void save({ color })}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
 /** A visiting adult leaves in place of setting a PIN; Admin is the admin's only. */
 export function Account() {
   const { me, profile } = useSession();
   const [leaving, setLeaving] = useState(false);
+  if (profile.kind === "kid")
+    return (
+      <>
+        <Heading>Account</Heading>
+        <Avatars />
+      </>
+    );
   return (
     <>
       <Heading>Account</Heading>
+      <Avatars />
+      <hr />
       <Lnk title="Password" to="/settings/account/password" />
       {profile.present ? (
         <Row

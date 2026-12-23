@@ -13,8 +13,8 @@ const rows = [
 ];
 
 /** Helga's /me, or as another of its profiles, with her own preferences. */
-const mine = (extra = {}, active = 1) => {
-  const base = me(active);
+const mine = (extra = {}, active = 1, top = {}) => {
+  const base = me(active, top);
   const helga = { ...base.account, ...extra };
   return {
     ...base,
@@ -28,10 +28,11 @@ const open = (
   {
     account = {},
     active = 1,
+    gravatar = false,
     ...routes
-  }: { account?: object; active?: number } & Record<string, unknown> = {},
+  }: { account?: object; active?: number; gravatar?: boolean } & Record<string, unknown> = {},
 ) => {
-  const m = mine(account, active);
+  const m = mine(account, active, { gravatar });
   return renderApp(
     path,
     shell({
@@ -58,12 +59,12 @@ beforeEach(() => {
 });
 
 describe("settings sections", () => {
-  it("lists the sections beside the header, avatar, name and color, Browsing unpicked", async () => {
+  it("lists the sections in rule-separated groups beside the header, Browsing unpicked", async () => {
     open();
     const n = await nav();
     expect(n.getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
-    expect(n.getByText("Helga")).toBeTruthy();
-    expect(n.getByRole("radiogroup", { name: "Color" })).toBeTruthy();
+    expect(n.queryByText("Helga")).toBeNull();
+    expect(n.queryByRole("radiogroup")).toBeNull();
     expect(groups()).toEqual([
       ["Browsing", "Playback"],
       ["Account", "Friends", "Household", "This device"],
@@ -107,20 +108,30 @@ describe("settings sections", () => {
     expect(document.querySelector("a.up")).toBeTruthy();
   });
 
-  it("gives a kid Browsing, Playback, Troubleshooting and What’s new, and no color", async () => {
+  it("colors each group's icons alike, a kid's Account keeping its group's", async () => {
     open("/settings", { active: 2 });
-    const n = await nav();
+    await nav();
+    expect([...document.querySelectorAll(".prefs > nav .grp")].map((g) => g.className)).toEqual([
+      "grp g1",
+      "grp g2",
+      "grp g3",
+    ]);
+  });
+
+  it("gives a kid Browsing, Playback, Account, Troubleshooting and What’s new", async () => {
+    open("/settings", { active: 2 });
+    await nav();
     expect(groups()).toEqual([
       ["Browsing", "Playback"],
+      ["Account"],
       ["Troubleshooting", "What’s new"],
     ]);
-    expect(document.querySelectorAll(".prefs > nav hr")).toHaveLength(1);
-    expect(n.queryByRole("radiogroup", { name: "Color" })).toBeNull();
+    expect(document.querySelectorAll(".prefs > nav hr")).toHaveLength(2);
     expect(screen.getByRole("heading", { level: 2, name: "Browsing" })).toBeTruthy();
     expect(calls.map((c) => c.key)).not.toContain("GET /friend-requests");
   });
 
-  it.each(["whats-new", "troubleshooting"])("opens a kid's %s", async (s) => {
+  it.each(["account", "whats-new", "troubleshooting"])("opens a kid's %s", async (s) => {
     open(`/settings/${s}`, { active: 2 });
     await nav();
     expect(location.pathname).toBe(`/settings/${s}`);
@@ -155,19 +166,6 @@ describe("settings sections", () => {
     await userEvent.click(screen.getByRole("button", { name: /Jason/ }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
     expect(location.pathname).toBe("/settings");
-  });
-
-  it("offers no color to an adult whose avatar is a Gravatar picture", async () => {
-    open("/settings", { account: { avatarUrl: "/avatar.png" } });
-    expect((await nav()).queryByRole("radiogroup", { name: "Color" })).toBeNull();
-  });
-
-  it("saves the color from the list at once", async () => {
-    open("/settings", { [`PUT /profiles/${uid(1)}/preferences`]: {} });
-    await userEvent.click((await nav()).getByRole("radio", { name: "Teal" }));
-    await waitFor(() =>
-      expect(saved(`PUT /profiles/${uid(1)}/preferences`)).toEqual([{ color: "#2E6B5B" }]),
-    );
   });
 
   it("badges Friends with the requests received", async () => {
@@ -415,6 +413,59 @@ describe("what's new", () => {
 });
 
 describe("account", () => {
+  const prefs = `PUT /profiles/${uid(1)}/preferences`;
+  const switchOf = () => screen.queryByRole("switch", { name: "Use Gravatar" });
+  const picker = () => screen.queryByRole("radiogroup", { name: "Monogram color" });
+
+  it.each([
+    { server: true, use: undefined, kid: false, switchOn: true, colors: false },
+    { server: true, use: true, kid: false, switchOn: true, colors: false },
+    { server: true, use: false, kid: false, switchOn: false, colors: true },
+    { server: false, use: undefined, kid: false, switchOn: undefined, colors: true },
+    { server: false, use: true, kid: false, switchOn: undefined, colors: true },
+    { server: true, use: undefined, kid: true, switchOn: undefined, colors: true },
+    { server: false, use: undefined, kid: true, switchOn: undefined, colors: true },
+  ])(
+    "shows the Use Gravatar switch and Monogram color picker: $server $use kid $kid",
+    async ({ server, use, kid, switchOn, colors }) => {
+      open("/settings/account", {
+        active: kid ? 2 : 1,
+        gravatar: server,
+        account: { useGravatar: use },
+      });
+      expect(await screen.findByRole("heading", { level: 2, name: "Account" })).toBeTruthy();
+      expect(document.querySelector(".pane .ident b")!.textContent).toBe(kid ? "Jason" : "Helga");
+      const sw = switchOf();
+      expect(sw === null).toBe(switchOn === undefined);
+      if (sw) expect((sw as HTMLInputElement).checked).toBe(switchOn);
+      expect(picker() !== null).toBe(colors);
+      expect(screen.queryByText("Shows the picture linked", { exact: false })).toBeNull();
+    },
+  );
+
+  it("saves Use Gravatar at once", async () => {
+    open("/settings/account", { gravatar: true, [prefs]: {} });
+    await userEvent.click(await screen.findByRole("switch", { name: "Use Gravatar" }));
+    await waitFor(() => expect(saved(prefs)).toEqual([{ useGravatar: false }]));
+  });
+
+  it("saves the color at once", async () => {
+    open("/settings/account", { [prefs]: {} });
+    await userEvent.click(await screen.findByRole("radio", { name: "Teal" }));
+    await waitFor(() => expect(saved(prefs)).toEqual([{ color: "#2E6B5B" }]));
+  });
+
+  it("saves a kid's own color, and gives a kid nothing else", async () => {
+    const kidPrefs = `PUT /profiles/${uid(2)}/preferences`;
+    open("/settings/account", { active: 2, [kidPrefs]: {} });
+    await userEvent.click(await screen.findByRole("radio", { name: "Plum" }));
+    await waitFor(() => expect(saved(kidPrefs)).toEqual([{ color: "#6B2E5A" }]));
+    for (const name of ["Password", "PIN", "Admin"]) {
+      expect(screen.queryByRole("link", { name: new RegExp(`^${name}`) })).toBeNull();
+    }
+    expect(screen.queryByRole("button", { name: "Delete account…" })).toBeNull();
+  });
+
   it("offers Password, PIN and Delete account, and Admin only to an admin", async () => {
     open("/settings/account");
     expect(await screen.findByRole("link", { name: "Password" })).toBeTruthy();

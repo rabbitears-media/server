@@ -13,7 +13,7 @@ export function Row({
   children,
 }: {
   title: string;
-  text: ReactNode;
+  text?: ReactNode;
   hidden?: boolean;
   children?: ReactNode;
 }) {
@@ -21,8 +21,12 @@ export function Row({
     <div className="row" hidden={hidden}>
       <span>
         <b>{title}</b>
-        <br />
-        <span className="sub">{text}</span>
+        {text ? (
+          <>
+            <br />
+            <span className="sub">{text}</span>
+          </>
+        ) : null}
       </span>
       {children}
     </div>
@@ -51,10 +55,18 @@ export function Switch({
 }
 
 /** The server's eight profile colors, one picked at a time. */
-export function Swatches({ value, onPick }: { value?: string; onPick: (hex: string) => void }) {
+export function Swatches({
+  value,
+  onPick,
+  label = "Color",
+}: {
+  value?: string;
+  onPick: (hex: string) => void;
+  label?: string;
+}) {
   const name = useId();
   return (
-    <div className="swatches" role="radiogroup" aria-label="Color">
+    <div className="swatches" role="radiogroup" aria-label={label}>
       {PALETTE.map(([hex, label]) => (
         <input
           key={hex}

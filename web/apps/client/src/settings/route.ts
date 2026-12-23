@@ -22,6 +22,7 @@ export const GROUPS: readonly (readonly Section[])[] = [
 export const KID_SECTIONS: readonly Section[] = [
   "browsing",
   "playback",
+  "account",
   "troubleshooting",
   "whats-new",
 ];

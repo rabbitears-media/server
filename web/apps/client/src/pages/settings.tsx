@@ -1,10 +1,9 @@
-// The active profile's Settings: who they are and their Color beside the sections, and the
-// chosen section's pane. Below the phone breakpoint the stylesheet shows the list alone until a
+// The active profile's Settings: the sections and the chosen section's pane. Below the phone breakpoint the stylesheet shows the list alone until a
 // section is picked, then that section alone. A kid has only the sections of their own settings.
 import { Fragment, Suspense, useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { ok, type Schemas } from "@rabbit-ears/core";
-import { Avatar, ErrorLine, Icon, messageOf } from "@rabbit-ears/web-ui";
+import { ErrorLine, Icon, messageOf } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
 import { Account, Password, Pin } from "../settings/account";
 import { PrefsContext, type Prefs } from "../settings/context";
@@ -20,7 +19,6 @@ import {
   type Section,
 } from "../settings/route";
 import Troubleshooting from "../settings/troubleshooting";
-import { Swatches } from "../settings/ui";
 
 export default function SettingsPage() {
   const { profile } = useSession();
@@ -96,14 +94,6 @@ function Settings({ args }: { args: string[] }) {
         ) : null}
         <nav aria-label="Settings sections">
           <h1>Settings</h1>
-          <div className="ident">
-            <Avatar p={profile} size={40} />
-            <b>{profile.name}</b>
-          </div>
-          {/* A Gravatar picture stands in for the color, which stays stored. */}
-          {profile.avatarUrl || kid ? null : (
-            <Swatches value={profile.color} onPick={(color) => void prefs.save({ color })} />
-          )}
           {groups.map(({ n, keys }, i) => (
             <Fragment key={n}>
               {i ? <hr /> : null}
