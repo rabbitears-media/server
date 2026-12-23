@@ -212,8 +212,10 @@ test("a kid opens their Settings from the profile menu and sets their own Home r
   await expect(sections.getByRole("link")).toHaveText([
     "Browsing",
     "Playback",
-    "What’s new",
+    "Account",
+    "Credits",
     "Troubleshooting",
+    "What’s new",
   ]);
   await expect(page.getByRole("heading", { name: "Browsing", level: 2 })).toBeVisible();
   await expect(page.getByRole("switch", { name: "Hide kids’ content" })).toHaveCount(0);
