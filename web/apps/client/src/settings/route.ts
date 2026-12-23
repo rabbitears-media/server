@@ -1,21 +1,29 @@
 // Which section of Settings, which page of it and which id an address names.
+import type { LucideIconName } from "@rabbit-ears/web-ui";
+
 export const SECTIONS = {
-  browsing: "Browsing",
-  playback: "Playback",
-  "this-browser": "This device",
-  friends: "Friends",
-  household: "Household",
-  account: "Account",
-  "whats-new": "What’s new",
-  troubleshooting: "Troubleshooting",
-} as const;
+  browsing: { label: "Browsing", icon: "layout-grid" },
+  playback: { label: "Playback", icon: "circle-play" },
+  account: { label: "Account", icon: "circle-user-round" },
+  friends: { label: "Friends", icon: "users-round" },
+  household: { label: "Household", icon: "house" },
+  "this-browser": { label: "This device", icon: "monitor-smartphone" },
+  troubleshooting: { label: "Troubleshooting", icon: "wrench" },
+  "whats-new": { label: "What’s new", icon: "sparkles" },
+} as const satisfies Record<string, { label: string; icon: LucideIconName }>;
 export type Section = keyof typeof SECTIONS;
+/** The sections of the list, in the groups it rules apart, each group alphabetical. */
+export const GROUPS: readonly (readonly Section[])[] = [
+  ["browsing", "playback"],
+  ["account", "friends", "household", "this-browser"],
+  ["troubleshooting", "whats-new"],
+];
 /** The sections of a kid's Settings; each sets only what is the kid's own. */
 export const KID_SECTIONS: readonly Section[] = [
   "browsing",
   "playback",
-  "whats-new",
   "troubleshooting",
+  "whats-new",
 ];
 export type HouseholdPage = "add-kid" | "add-adult" | "kid";
 export type Sub = "password" | "pin" | HouseholdPage;

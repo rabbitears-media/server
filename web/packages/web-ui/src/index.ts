@@ -3,6 +3,7 @@ export { Brand } from "./brand";
 export { Dialog, toast, useDismiss } from "./dialog";
 export { ErrorLine, Field, Input, messageOf } from "./form";
 export { Icon, Logo } from "./icon";
+export type { LucideIconName } from "./lucide-icons.gen";
 export { Menu, MenuItem, MenuRule, type TriggerProps } from "./menu";
 export {
   browserApi,

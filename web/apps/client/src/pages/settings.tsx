@@ -1,7 +1,7 @@
 // The active profile's Settings: who they are and their Color beside the sections, and the
 // chosen section's pane. Below the phone breakpoint the stylesheet shows the list alone until a
 // section is picked, then that section alone. A kid has only the sections of their own settings.
-import { Suspense, useMemo, useState, type ReactNode } from "react";
+import { Fragment, Suspense, useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { ok, type Schemas } from "@rabbit-ears/core";
 import { Avatar, ErrorLine, Icon, messageOf } from "@rabbit-ears/web-ui";
@@ -12,6 +12,7 @@ import Friends, { useFriendRequests } from "../settings/friends";
 import HouseholdPane from "../settings/household";
 import { Browsing, Playback, ThisBrowser, WhatsNew } from "../settings/panes";
 import {
+  GROUPS,
   KID_SECTIONS,
   prefsRoute,
   SECTIONS,
@@ -79,9 +80,11 @@ function Settings({ args }: { args: string[] }) {
   else if (sub === "pin") body = <Pin />;
   else body = <Account />;
 
-  const cats = Object.entries(SECTIONS).filter(
-    ([k]) => !kid || KID_SECTIONS.includes(k as Section),
-  );
+  // A group keeps its color when a kid's list leaves some of it out.
+  const groups = GROUPS.map((g, n) => ({
+    n,
+    keys: g.filter((k) => !kid || KID_SECTIONS.includes(k)),
+  })).filter((g) => g.keys.length);
   return (
     <PrefsContext.Provider value={prefs}>
       <div className={`prefs${picked ? " picked" : ""}`}>
@@ -101,25 +104,33 @@ function Settings({ args }: { args: string[] }) {
           {profile.avatarUrl || kid ? null : (
             <Swatches value={profile.color} onPick={(color) => void prefs.save({ color })} />
           )}
-          {cats.map(([key, label]) => (
-            <Link
-              key={key}
-              className="cat"
-              to={`/settings/${key}`}
-              aria-current={key === section ? "page" : undefined}
-              aria-label={
-                key === "friends" && incoming
-                  ? `Friends, ${incoming} request${incoming === 1 ? "" : "s"}`
-                  : undefined
-              }
-            >
-              {label}
-              {key === "friends" ? (
-                <span className="n" aria-hidden="true" hidden={!incoming}>
-                  {incoming || ""}
-                </span>
-              ) : null}
-            </Link>
+          {groups.map(({ n, keys }, i) => (
+            <Fragment key={n}>
+              {i ? <hr /> : null}
+              <div className={`grp g${n + 1}`}>
+                {keys.map((key) => (
+                  <Link
+                    key={key}
+                    className="cat"
+                    to={`/settings/${key}`}
+                    aria-current={key === section ? "page" : undefined}
+                    aria-label={
+                      key === "friends" && incoming
+                        ? `Friends, ${incoming} request${incoming === 1 ? "" : "s"}`
+                        : undefined
+                    }
+                  >
+                    <Icon lucide={SECTIONS[key].icon} size={18} />
+                    <span className="lbl">{SECTIONS[key].label}</span>
+                    {key === "friends" ? (
+                      <span className="n" aria-hidden="true" hidden={!incoming}>
+                        {incoming || ""}
+                      </span>
+                    ) : null}
+                  </Link>
+                ))}
+              </div>
+            </Fragment>
           ))}
         </nav>
         <section className="pane">

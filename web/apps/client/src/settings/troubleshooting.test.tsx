@@ -75,11 +75,11 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("troubleshooting", () => {
-  it("is the last section of an adult's Settings and a kid's", async () => {
+  it("is in the last group of an adult's Settings and a kid's", async () => {
     for (const active of [1, 2]) {
       const { unmount } = open("/settings", {}, active);
       const nav = await screen.findByRole("navigation", { name: "Settings sections" });
-      expect(within(nav).getAllByRole("link").at(-1)!.textContent).toBe("Troubleshooting");
+      expect(within(nav).getAllByRole("link").at(-2)!.textContent).toBe("Troubleshooting");
       unmount();
     }
   });

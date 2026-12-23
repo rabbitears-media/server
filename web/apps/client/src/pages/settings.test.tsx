@@ -45,6 +45,11 @@ const open = (
 
 const nav = async () =>
   within(await screen.findByRole("navigation", { name: "Settings sections" }));
+/** The nav's links by the group each sits in, which a rule sets apart from the next. */
+const groups = () =>
+  [...document.querySelectorAll(".prefs > nav .grp")].map((g) =>
+    [...g.querySelectorAll("a")].map((a) => a.textContent),
+  );
 const saved = (key: string) => calls.filter((c) => c.key === key).map((c) => c.body);
 
 beforeEach(() => {
@@ -59,16 +64,12 @@ describe("settings sections", () => {
     expect(n.getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
     expect(n.getByText("Helga")).toBeTruthy();
     expect(n.getByRole("radiogroup", { name: "Color" })).toBeTruthy();
-    expect(n.getAllByRole("link").map((a) => a.textContent)).toEqual([
-      "Browsing",
-      "Playback",
-      "This device",
-      "Friends",
-      "Household",
-      "Account",
-      "What’s new",
-      "Troubleshooting",
+    expect(groups()).toEqual([
+      ["Browsing", "Playback"],
+      ["Account", "Friends", "Household", "This device"],
+      ["Troubleshooting", "What’s new"],
     ]);
+    expect(document.querySelectorAll(".prefs > nav hr")).toHaveLength(2);
     expect(n.getByRole("link", { name: "Browsing" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("heading", { level: 2, name: "Browsing" })).toBeTruthy();
     expect(document.querySelector(".prefs.picked")).toBeNull();
@@ -106,15 +107,14 @@ describe("settings sections", () => {
     expect(document.querySelector("a.up")).toBeTruthy();
   });
 
-  it("gives a kid Browsing, Playback, What’s new and Troubleshooting, and no color", async () => {
+  it("gives a kid Browsing, Playback, Troubleshooting and What’s new, and no color", async () => {
     open("/settings", { active: 2 });
     const n = await nav();
-    expect(n.getAllByRole("link").map((a) => a.textContent)).toEqual([
-      "Browsing",
-      "Playback",
-      "What’s new",
-      "Troubleshooting",
+    expect(groups()).toEqual([
+      ["Browsing", "Playback"],
+      ["Troubleshooting", "What’s new"],
     ]);
+    expect(document.querySelectorAll(".prefs > nav hr")).toHaveLength(1);
     expect(n.queryByRole("radiogroup", { name: "Color" })).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: "Browsing" })).toBeTruthy();
     expect(calls.map((c) => c.key)).not.toContain("GET /friend-requests");

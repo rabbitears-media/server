@@ -1298,14 +1298,36 @@
   .prefs > nav .swatches {
     padding: 0 10px 16px;
   }
+  .prefs .grp {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .prefs > nav hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 6px 10px;
+  }
+  .prefs .g1 svg {
+    color: #7fb0e8;
+  }
+  .prefs .g2 svg {
+    color: #f2b33d;
+  }
+  .prefs .g3 svg {
+    color: #c7c7cc;
+  }
   .prefs .cat {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 10px;
     min-height: 40px;
     padding: 0 12px;
     border-radius: 8px;
     color: var(--nav);
+  }
+  .prefs .cat .lbl {
+    flex: 1;
   }
   .prefs .cat:hover {
     background: rgba(255, 255, 255, 0.06);
