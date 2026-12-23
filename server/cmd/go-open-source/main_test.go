@@ -39,7 +39,9 @@ func TestGoModulesFailsOnALicenseItCannotName(t *testing.T) {
 
 func TestMergeKeepsWhatIsThereOnceAndSortedByName(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "open-source.json")
-	os.WriteFile(file, []byte(`[{"name":"react","version":"19.0.0","license":"MIT","text":"r"},{"name":"Lucide","version":"1.0.0","license":"ISC","text":"l"}]`), 0o644)
+	if err := os.WriteFile(file, []byte(`[{"name":"react","version":"19.0.0","license":"MIT","text":"r"},{"name":"Lucide","version":"1.0.0","license":"ISC","text":"l"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	extra := []entry{
 		{Name: "golang.org/x/sync", Version: "v0.25.0", License: "BSD-3-Clause", Text: "s"},
 		{Name: "Go", Version: "go1.27", License: "BSD-3-Clause", Text: "g"},
@@ -50,7 +52,7 @@ func TestMergeKeepsWhatIsThereOnceAndSortedByName(t *testing.T) {
 		}
 	}
 	var got []entry
-	b, _ := os.ReadFile(file)
+	b, _ := os.ReadFile(file) //nolint:gosec // test temp path
 	if err := json.Unmarshal(b, &got); err != nil {
 		t.Fatal(err)
 	}

@@ -120,7 +120,7 @@ func goModules(dir, main string) ([]entry, error) {
 // to be kept with it.
 func licenseText(dir string) (string, error) {
 	for _, name := range licenseFiles {
-		b, err := os.ReadFile(filepath.Join(dir, name))
+		b, err := os.ReadFile(filepath.Join(dir, name)) //nolint:gosec // a module cache path go list named
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -128,7 +128,7 @@ func licenseText(dir string) (string, error) {
 			return "", err
 		}
 		text := string(b)
-		if n, err := os.ReadFile(filepath.Join(dir, "NOTICE")); err == nil {
+		if n, err := os.ReadFile(filepath.Join(dir, "NOTICE")); err == nil { //nolint:gosec // a module cache path go list named
 			text += "\n\n" + string(n)
 		}
 		return text, nil
@@ -153,7 +153,7 @@ func licenseID(text string) (string, error) {
 // merge adds extra to the entries in file, replacing any of the same name and version, and
 // leaves them ordered by name, so running it again changes nothing.
 func merge(file string, extra []entry) error {
-	b, err := os.ReadFile(file)
+	b, err := os.ReadFile(file) //nolint:gosec // the build's own output path
 	if err != nil {
 		return err
 	}
@@ -170,7 +170,7 @@ func merge(file string, extra []entry) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(file, b, 0o644)
+	return os.WriteFile(file, b, 0o644) //nolint:gosec // served to browsers as a static file
 }
 
 func sortEntries(es []entry) {
@@ -189,7 +189,7 @@ func goEnv(key string) (string, error) {
 }
 
 func goTool(dir string, env []string, args ...string) ([]byte, error) {
-	cmd := exec.Command("go", args...)
+	cmd := exec.Command("go", args...) //nolint:gosec // fixed go subcommands from this program
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), env...)
 	var stderr bytes.Buffer
