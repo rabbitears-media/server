@@ -8,7 +8,8 @@
       "Requests: a show's seasons can be picked all at once with Select All, or cleared with None, and a movie in a collection lists the collection's movies to request any of them together.",
       "TMDB's notice no longer shows at the foot of Requests or in the admin's Metadata sources.",
       "Admin: requests for movies of one collection gather under its name, with Approve all and Decline all, and a request's Delete lines up with its other buttons.",
-      "Admin: extensions' pages are listed together at the bottom of the sidebar, below a rule."
+      "Admin: extensions' pages are listed together at the bottom of the sidebar, below a rule.",
+      "Admin: Credits lists the services Rabbit Ears uses, each extension's works and the open-source software the admin and the server are built from, and sits with What’s new in a section of its own in the sidebar."
     ]
   },
   {
