@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
 import { acct, calls, me, none, renderApp, shell } from "../test-support";
 
@@ -68,7 +68,7 @@ describe("settings sections", () => {
     expect(groups()).toEqual([
       ["Browsing", "Playback"],
       ["Account", "Friends", "Household", "This device"],
-      ["Troubleshooting", "What’s new"],
+      ["Credits", "Troubleshooting", "What’s new"],
     ]);
     expect(document.querySelectorAll(".prefs > nav hr")).toHaveLength(2);
     expect(n.getByRole("link", { name: "Browsing" }).getAttribute("aria-current")).toBe("page");
@@ -124,14 +124,14 @@ describe("settings sections", () => {
     expect(groups()).toEqual([
       ["Browsing", "Playback"],
       ["Account"],
-      ["Troubleshooting", "What’s new"],
+      ["Credits", "Troubleshooting", "What’s new"],
     ]);
     expect(document.querySelectorAll(".prefs > nav hr")).toHaveLength(2);
     expect(screen.getByRole("heading", { level: 2, name: "Browsing" })).toBeTruthy();
     expect(calls.map((c) => c.key)).not.toContain("GET /friend-requests");
   });
 
-  it.each(["account", "whats-new", "troubleshooting"])("opens a kid's %s", async (s) => {
+  it.each(["account", "credits", "whats-new", "troubleshooting"])("opens a kid's %s", async (s) => {
     open(`/settings/${s}`, { active: 2 });
     await nav();
     expect(location.pathname).toBe(`/settings/${s}`);
@@ -409,6 +409,69 @@ describe("what's new", () => {
     open("/settings/whats-new");
     expect(await screen.findByRole("heading", { level: 2, name: "What’s new" })).toBeTruthy();
     expect(document.querySelectorAll(".log").length).toBeGreaterThan(0);
+  });
+});
+
+describe("credits", () => {
+  const packages = [
+    { name: "hls.js", version: "1.6.15", license: "Apache-2.0", text: "Apache License text" },
+    { name: "react", version: "19.3.1", license: "MIT", text: "MIT License text" },
+  ];
+  beforeEach(() => {
+    const real = globalThis.fetch;
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
+      String(input).endsWith("/open-source.json")
+        ? Promise.resolve(new Response(JSON.stringify(packages)))
+        : real(input, init),
+    );
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const sources = [
+    { name: "Gravatar", url: "https://gravatar.com", notice: "Profile pictures" },
+    { name: "TMDB", url: "https://www.themoviedb.org", notice: "Not endorsed by TMDB." },
+  ];
+
+  it("lists the server's sources with their notices, as links out", async () => {
+    open("/settings/credits", { "GET /credits": { sources, extensions: [] } });
+    const link = await screen.findByRole("link", { name: /TMDB/ });
+    expect(link.getAttribute("href")).toBe("https://www.themoviedb.org");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.textContent).toContain("Not endorsed by TMDB.");
+    expect(screen.getByRole("heading", { level: 3, name: "Data and services" })).toBeTruthy();
+  });
+
+  it("lists the bundled packages with their license ids, and opens one’s license", async () => {
+    open("/settings/credits", { "GET /credits": { sources, extensions: [] } });
+    const first = await screen.findByRole("button", { name: /hls\.js/ });
+    expect(
+      screen.getAllByRole("button", { name: /Apache-2.0|MIT/ }).map((b) => b.textContent),
+    ).toEqual(["hls.jsApache-2.0", "reactMIT"]);
+    await userEvent.click(first);
+    const h = await screen.findByRole("heading", { level: 2, name: "hls.js" });
+    await waitFor(() => expect(document.activeElement).toBe(h));
+    expect(screen.getByText("Version 1.6.15 · Apache-2.0")).toBeTruthy();
+    expect(screen.getByText("Apache License text")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Credits" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Credits" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /react/ })).toBeTruthy();
+  });
+
+  it("shows a kid the same", async () => {
+    open("/settings/credits", { active: 2, "GET /credits": { sources, extensions: [] } });
+    expect(await screen.findByRole("link", { name: /Gravatar/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /react/ })).toBeTruthy();
+  });
+
+  it("shows why the list did not load", async () => {
+    open("/settings/credits", {
+      "GET /credits": () =>
+        new Response(JSON.stringify({ code: "bad", message: "No credits." }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        }),
+    });
+    expect((await screen.findByRole("alert")).textContent).toBe("No credits.");
   });
 });
 

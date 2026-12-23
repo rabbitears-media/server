@@ -1,0 +1,87 @@
+/* The Credits component's lists and license text, over the shared tokens. */
+.credits {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.credits h3 {
+  margin: 10px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.credits ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--card);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.credits li + li {
+  border-top: 1px solid var(--line);
+}
+.credits li > a,
+.credits li > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.credits li > a:hover,
+.credits li > button:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.credits .name {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.credits .meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.credits svg {
+  flex: none;
+  color: var(--muted);
+}
+.credits .back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.credits pre {
+  margin: 0;
+  padding: 20px;
+  background: var(--card);
+  border-radius: 14px;
+  color: var(--nav);
+  font:
+    13px/1.55 ui-monospace,
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -7,6 +7,7 @@ import { ErrorLine, Icon, messageOf } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
 import { Account, Password, Pin } from "../settings/account";
 import { PrefsContext, type Prefs } from "../settings/context";
+import CreditsPane from "../settings/credits";
 import Friends, { useFriendRequests } from "../settings/friends";
 import HouseholdPane from "../settings/household";
 import { Browsing, Playback, ThisBrowser, WhatsNew } from "../settings/panes";
@@ -72,6 +73,7 @@ function Settings({ args }: { args: string[] }) {
   else if (section === "friends") body = <Friends />;
   else if (section === "household")
     body = <HouseholdPane sub={sub as HouseholdPage | undefined} id={id} />;
+  else if (section === "credits") body = <CreditsPane />;
   else if (section === "whats-new") body = <WhatsNew />;
   else if (section === "troubleshooting") body = <Troubleshooting />;
   else if (sub === "password") body = <Password />;

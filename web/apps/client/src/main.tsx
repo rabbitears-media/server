@@ -1,5 +1,6 @@
 import "@rabbit-ears/web-ui/viewer.css";
 import "@rabbit-ears/web-ui/artwork.css";
+import "@rabbit-ears/web-ui/credits.css";
 import "@rabbit-ears/web-ui/music.css";
 import "@rabbit-ears/web-ui/youtube.css";
 import { StrictMode } from "react";

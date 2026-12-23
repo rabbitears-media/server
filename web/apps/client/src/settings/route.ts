@@ -8,6 +8,7 @@ export const SECTIONS = {
   friends: { label: "Friends", icon: "users-round" },
   household: { label: "Household", icon: "house" },
   "this-browser": { label: "This device", icon: "monitor-smartphone" },
+  credits: { label: "Credits", icon: "scroll-text" },
   troubleshooting: { label: "Troubleshooting", icon: "wrench" },
   "whats-new": { label: "What’s new", icon: "sparkles" },
 } as const satisfies Record<string, { label: string; icon: LucideIconName }>;
@@ -16,13 +17,14 @@ export type Section = keyof typeof SECTIONS;
 export const GROUPS: readonly (readonly Section[])[] = [
   ["browsing", "playback"],
   ["account", "friends", "household", "this-browser"],
-  ["troubleshooting", "whats-new"],
+  ["credits", "troubleshooting", "whats-new"],
 ];
 /** The sections of a kid's Settings; each sets only what is the kid's own. */
 export const KID_SECTIONS: readonly Section[] = [
   "browsing",
   "playback",
   "account",
+  "credits",
   "troubleshooting",
   "whats-new",
 ];

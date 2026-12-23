@@ -1,5 +1,6 @@
 export { Art, Avatar } from "./art";
 export { Brand } from "./brand";
+export { Credits, loadOpenSource, type OpenSourcePackage } from "./credits";
 export { Dialog, toast, useDismiss } from "./dialog";
 export { ErrorLine, Field, Input, messageOf } from "./form";
 export { Icon, Logo } from "./icon";
