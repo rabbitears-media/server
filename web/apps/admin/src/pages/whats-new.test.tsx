@@ -13,11 +13,11 @@ vi.mock("@rabbit-ears/web-ui", async (real) => ({
 beforeEach(() => void (log.length = 0));
 
 describe("what's new", () => {
-  it("is the nav's last item, after Settings", async () => {
+  it("is the nav's last item, after Credits", async () => {
     renderAdmin("/whats-new", shell());
     await screen.findByRole("heading", { name: "What’s new" });
     const links = screen.getAllByRole("link", { hidden: false }).filter((a) => a.closest("nav"));
-    expect(links.map((a) => a.textContent).slice(-2)).toEqual(["Settings", "What’s new"]);
+    expect(links.map((a) => a.textContent).slice(-2)).toEqual(["Credits", "What’s new"]);
     expect(links.at(-1)!.getAttribute("href")).toBe("/admin/whats-new");
     expect(links.at(-1)!.getAttribute("aria-current")).toBe("page");
   });

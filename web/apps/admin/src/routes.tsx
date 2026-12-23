@@ -1,4 +1,4 @@
-// Every admin page, at /admin/<path>; the sidebar lists those with a title, in this order.
+// Every admin page, at /admin/<path>; the sidebar lists those marked nav, in this order.
 import { lazy, type ReactNode } from "react";
 import { Navigate } from "react-router";
 
@@ -16,6 +16,7 @@ const Logs = lazy(() => import("./pages/logs"));
 const Integrations = lazy(() => import("./pages/integrations"));
 const ExtensionPage = lazy(() => import("./pages/extension-page"));
 const Settings = lazy(() => import("./pages/settings"));
+const Credits = lazy(() => import("./pages/credits"));
 const WhatsNew = lazy(() => import("./pages/whats-new"));
 
 export interface AdminRoute {
@@ -25,6 +26,8 @@ export interface AdminRoute {
   element: ReactNode;
   /** Listed in the sidebar. */
   nav?: boolean;
+  /** Listed in the sidebar's section below the pages, which holds what is about the server. */
+  about?: boolean;
 }
 
 export const ROUTES: AdminRoute[] = [
@@ -46,7 +49,8 @@ export const ROUTES: AdminRoute[] = [
   // An extension's own page; its sidebar entries come from the extension and follow these.
   { path: "x/:slug/*", title: "Integrations", element: <ExtensionPage /> },
   { path: "settings", title: "Settings", element: <Settings />, nav: true },
-  { path: "whats-new", title: "What’s new", element: <WhatsNew />, nav: true },
+  { path: "credits", title: "Credits", element: <Credits />, nav: true, about: true },
+  { path: "whats-new", title: "What’s new", element: <WhatsNew />, nav: true, about: true },
 ];
 
 /** The route a path under /admin shows. */

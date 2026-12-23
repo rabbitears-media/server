@@ -1,5 +1,6 @@
-// The admin frame: the sidebar of pages, with Needs attention listed only while something does
-// and the extensions' pages below a rule, and the page beside it.
+// The admin frame: the sidebar of pages, with Needs attention listed only while something does,
+// then Credits and What’s new, then the extensions' pages, each group below a rule, and the page
+// beside it.
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { NavLink, Outlet, useLocation } from "react-router";
@@ -7,7 +8,7 @@ import { ApiError, ok } from "@rabbit-ears/core";
 import { Brand } from "@rabbit-ears/web-ui";
 import { POLL_MS } from "../poll";
 import { extensionsQuery } from "../extensions";
-import { routeOf, ROUTES } from "../routes";
+import { routeOf, ROUTES, type AdminRoute } from "../routes";
 import { toClient, toWho, useAdmin } from "../session";
 import { PageBoundary } from "./page-boundary";
 
@@ -51,6 +52,13 @@ export function Layout() {
       </NavLink>
     )),
   );
+  const link = (r: AdminRoute) => (
+    <NavLink key={r.path} to={`/${r.path}`}>
+      {r.title}
+      {r.path === "attention" ? <span className="tag warn">{attention}</span> : null}
+    </NavLink>
+  );
+  const listed = ROUTES.filter((r) => r.nav && (r.path !== "attention" || attention > 0));
   const { pathname } = useLocation();
   const name = health.serverName ?? "Rabbit Ears";
   const heading = routeOf(pathname)?.title ?? "";
@@ -62,12 +70,9 @@ export function Layout() {
           <span className="tag admin">Admin</span>
         </Brand>
         <nav aria-label="Admin">
-          {ROUTES.filter((r) => r.nav && (r.path !== "attention" || attention > 0)).map((r) => (
-            <NavLink key={r.path} to={`/${r.path}`}>
-              {r.title}
-              {r.path === "attention" ? <span className="tag warn">{attention}</span> : null}
-            </NavLink>
-          ))}
+          {listed.filter((r) => !r.about).map(link)}
+          <hr />
+          {listed.filter((r) => r.about).map(link)}
           {extensionLinks.length > 0 ? <hr /> : null}
           {extensionLinks}
         </nav>

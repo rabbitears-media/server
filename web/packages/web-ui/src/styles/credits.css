@@ -43,6 +43,16 @@
 .credits li > button:hover {
   background: rgba(255, 255, 255, 0.04);
 }
+/* The row naming the extension whose credits follow it. */
+.credits li.group {
+  padding: 10px 16px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.credits h4 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 700;
+}
 .credits .name {
   flex: 1;
   display: flex;

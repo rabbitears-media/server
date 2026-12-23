@@ -6,6 +6,10 @@ import { uid } from "@rabbit-ears/core/uid";
 import { leave } from "./session";
 import { calls, health, json, me, renderAdmin, shell, until } from "./test-support";
 
+/** The sidebar's links in order, with a rule as "---". */
+const sidebar = (nav: HTMLElement) =>
+  [...nav.children].map((c) => (c.tagName === "HR" ? "---" : (c.textContent ?? "")));
+
 const token = () => localStorage.getItem("rabbit-ears.admin.token");
 let left: ReturnType<typeof vi.spyOn>;
 
@@ -96,6 +100,7 @@ describe("the frame", () => {
       "Logs",
       "Integrations",
       "Settings",
+      "Credits",
       "What’s new",
     ]);
     await until(
@@ -106,6 +111,37 @@ describe("the frame", () => {
     // The title follows the route in an effect, after the links are drawn.
     await until(() => document.title === "Dashboard - Den Admin");
     expect(screen.getByText("Rabbit Ears 1.2.3")).toBeTruthy();
+  });
+
+  it("sets Credits and What’s new apart from the pages by a rule, with none after them", async () => {
+    renderAdmin("/", shell());
+    const nav = await screen.findByRole("navigation", { name: "Admin" });
+    expect(sidebar(nav).slice(-4)).toEqual(["Settings", "---", "Credits", "What’s new"]);
+  });
+
+  it("sets an extension's entries apart from them by a second rule", async () => {
+    const entry = (title: string) => ({ title, path: title.toLowerCase() });
+    renderAdmin(
+      "/",
+      shell({
+        "GET /extensions": {
+          items: [
+            { id: uid(5), slug: "fake", name: "Fake", nav: [entry("Things"), entry("Bits")] },
+          ],
+        },
+      }),
+    );
+    const nav = await screen.findByRole("navigation", { name: "Admin" });
+    await until(() => sidebar(nav).includes("Things"));
+    expect(sidebar(nav).slice(-7)).toEqual([
+      "Settings",
+      "---",
+      "Credits",
+      "What’s new",
+      "---",
+      "Things",
+      "Bits",
+    ]);
   });
 
   it("lists Needs attention with its count while something needs it, polling every 5 s", async () => {

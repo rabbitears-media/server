@@ -126,10 +126,11 @@ describe("integrations", () => {
     expect(links.slice(links.indexOf("Integrations"))).toEqual([
       "Integrations",
       "Settings",
+      "Credits",
       "What’s new",
       "Fake things",
     ]);
-    const rule = side.getByRole("separator");
+    const rule = side.getAllByRole("separator")[1];
     expect(rule.previousElementSibling?.textContent).toBe("What’s new");
     expect(rule.nextElementSibling?.textContent).toBe("Fake things");
     expect(side.getByRole("link", { name: "Fake things" }).getAttribute("href")).toBe(
