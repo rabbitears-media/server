@@ -26,9 +26,11 @@ generate: ## Regenerate api/api.gen.go from api/openapi.yaml
 
 # Regenerating first means the handlers only compile if they implement the
 # spec as it stands. The web client rides in the binary; a plain `go build`
-# embeds whatever the last `make build` left, or nothing.
+# embeds whatever the last `make build` left, or nothing. The admin lists the
+# Go modules the binary compiles in beside its own npm packages.
 build: generate ## Generate from the spec, build the web client into the binary, compile into build/
 	$(MAKE) --no-print-directory -C ../web build
+	go run ./cmd/go-open-source -merge ../web/dist/admin/open-source.json ./cmd/rabbit-ears
 	rsync -a --delete --exclude .gitignore ../web/dist/ internal/webui/site/
 	go build -o build/rabbit-ears ./cmd/rabbit-ears
 
