@@ -1,6 +1,13 @@
 // What every Vite and Vitest config here shares: workspace packages resolve to their TypeScript
 // sources through the "source" export condition, so nothing needs building first.
-import { defaultClientConditions, defaultServerConditions, type UserConfig } from "vite";
+import { readFileSync } from "node:fs";
+import license, { type Dependency } from "rollup-plugin-license";
+import {
+  defaultClientConditions,
+  defaultServerConditions,
+  type PluginOption,
+  type UserConfig,
+} from "vite";
 
 export const sourceConditions: UserConfig = {
   resolve: { conditions: ["source", ...defaultClientConditions] },
@@ -16,3 +23,50 @@ export const apiTarget = process.env.RABBIT_EARS_API ?? "http://localhost:8477";
 export const apiProxy = {
   "/api": { target: apiTarget, changeOrigin: apiTarget.startsWith("https:") },
 };
+
+/**
+ * Emits open-source.json beside the bundle: every third-party package the build bundles, and
+ * Lucide, whose icons are generated into the source, as [{ name, version, license, text }]
+ * ordered by name, which the Credits pane lists.
+ */
+export function openSourceLicenses(): PluginOption {
+  let found: Dependency[] = [];
+  return [
+    license({
+      thirdParty: {
+        output: (dependencies) => {
+          found = dependencies;
+        },
+      },
+    }),
+    {
+      name: "open-source-licenses",
+      apply: "build",
+      generateBundle() {
+        const lucide = (file: string) =>
+          readFileSync(new URL(`./node_modules/lucide-static/${file}`, import.meta.url), "utf8");
+        const packages = [
+          ...found
+            .filter((d) => !d.name?.startsWith("@rabbit-ears/"))
+            .map((d) => ({
+              name: d.name ?? "",
+              version: d.version ?? "",
+              license: d.license ?? "",
+              text: d.licenseText ?? "",
+            })),
+          {
+            name: "Lucide",
+            version: JSON.parse(lucide("package.json")).version as string,
+            license: "ISC",
+            text: lucide("LICENSE"),
+          },
+        ].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+        this.emitFile({
+          type: "asset",
+          fileName: "open-source.json",
+          source: JSON.stringify(packages),
+        });
+      },
+    },
+  ];
+}
