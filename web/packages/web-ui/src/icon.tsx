@@ -1,4 +1,21 @@
+import { useId } from "react";
 import { LUCIDE_ICONS, type LucideIconName } from "./lucide-icons.gen";
+
+type Drawn = readonly [tag: string, attrs: Record<string, string>, children?: readonly Drawn[]];
+
+/** Draws elements, giving each mask an id of its own so two icons on a page cannot share one. */
+const draw = (elements: readonly Drawn[], uid: string) =>
+  elements.map(([tag, attrs, children], i) => {
+    const Tag = tag as "g";
+    const props = { ...attrs };
+    if (props.id) props.id = uid + props.id;
+    if (props.mask) props.mask = props.mask.replace("#", `#${uid}`);
+    return (
+      <Tag key={i} {...props}>
+        {children ? draw(children, uid) : null}
+      </Tag>
+    );
+  });
 
 /**
  * A Lucide icon from lucide-icons.json, drawn in the current color. text is drawn centered on it,
@@ -13,6 +30,7 @@ export function Icon({
   size?: number;
   text?: string;
 }) {
+  const uid = `icon${useId().replaceAll(":", "")}-`;
   return (
     <svg
       viewBox="0 0 24 24"
@@ -25,9 +43,7 @@ export function Icon({
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {LUCIDE_ICONS[name].map(([Tag, attrs], i) => (
-        <Tag key={i} {...attrs} />
-      ))}
+      {draw(LUCIDE_ICONS[name], uid)}
       {text ? (
         <text
           x={12}

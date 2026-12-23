@@ -137,7 +137,7 @@ export function useControls(
 /** A filter's checkbox: drawn checked once the filter is on. */
 const Box = ({ on }: { on: boolean }) => (
   <span className="box" aria-hidden="true">
-    <Icon name={on ? "square-check" : "square"} size={14} />
+    <Icon name={on ? "square-check-filled" : "square"} size={14} />
   </span>
 );
 

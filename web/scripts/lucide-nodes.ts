@@ -62,20 +62,18 @@ export function iconElements(spec: string, elements: Element[]): Element[] {
   }
   return elements.flatMap((el, i): Element[] => {
     if (cutOut.has(i)) return [];
-    const [tag, attrs] = el;
-    const next = { ...attrs };
-    if (mirrored) next.transform = "matrix(-1 0 0 1 24 0)";
-    if (!filled || !isShape(el, i)) return [[tag, next]];
-    next.fill = "currentColor";
+    const next = { ...el[1] };
     const cuts = holes.get(i);
-    if (!cuts) return [[tag, next]];
-    next.mask = "url(#knockout)";
+    if (filled && isShape(el, i)) next.fill = "currentColor";
+    if (cuts) next.mask = "url(#knockout)";
+    if (mirrored) next.transform = "matrix(-1 0 0 1 24 0)";
+    if (!cuts) return [[el[0], next]];
     const mask: Element = [
       "mask",
       { id: "knockout", maskUnits: "userSpaceOnUse", x: "0", y: "0", width: "24", height: "24" },
       [["rect", { width: "24", height: "24", fill: "white", stroke: "none" }], ...cuts],
     ];
-    return [mask, [tag, next]];
+    return [mask, [el[0], next]];
   });
 }
 

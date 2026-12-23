@@ -41,3 +41,19 @@ it("draws text centered on the icon", () => {
   expect(text.textContent).toBe("30");
   expect([text.getAttribute("x"), text.getAttribute("text-anchor")]).toEqual(["12", "middle"]);
 });
+
+it("draws a checked box as a fill with its tick cut out, each icon with a mask of its own", () => {
+  const { container } = render(
+    <>
+      <Icon name="square-check-filled" />
+      <Icon name="square-check-filled" />
+    </>,
+  );
+  const masks = [...container.querySelectorAll("mask")];
+  expect(masks).toHaveLength(2);
+  expect(masks[0].id).not.toBe(masks[1].id);
+  const boxes = [...container.querySelectorAll("svg > rect")];
+  expect(boxes.map((b) => b.getAttribute("mask"))).toEqual(masks.map((m) => `url(#${m.id})`));
+  expect(boxes[0].getAttribute("fill")).toBe("currentColor");
+  expect(masks[0].querySelector("path")!.getAttribute("stroke")).toBe("black");
+});
