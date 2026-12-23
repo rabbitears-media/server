@@ -66,3 +66,33 @@ it("reports an entry no source names by the name it generates", () => {
     "star:filled",
   ]);
 });
+
+it("cuts an open shape inside a filled one out of that fill", () => {
+  const box: Element[] = [
+    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }],
+    ["path", { d: "m16 9-5.5 5.5L8 12" }],
+  ];
+  expect(iconElements("square-check:filled", box)).toEqual([
+    [
+      "mask",
+      { id: "knockout", maskUnits: "userSpaceOnUse", x: "0", y: "0", width: "24", height: "24" },
+      [
+        ["rect", { width: "24", height: "24", fill: "white", stroke: "none" }],
+        ["path", { d: "m16 9-5.5 5.5L8 12", stroke: "black" }],
+      ],
+    ],
+    ["rect", { ...box[0][1], fill: "currentColor", mask: "url(#knockout)" }],
+  ]);
+  expect(iconElements("square-check", box)).toEqual(box);
+});
+
+it("keeps an open shape outside every filled one stroked", () => {
+  const out: Element[] = [
+    ["rect", { width: "4", height: "4", x: "10", y: "10" }],
+    ["path", { d: "M1 1l3 3" }],
+  ];
+  expect(iconElements("x:filled", out)).toEqual([
+    ["rect", { ...out[0][1], fill: "currentColor" }],
+    out[1],
+  ]);
+});
