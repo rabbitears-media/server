@@ -208,14 +208,27 @@
   color: var(--muted);
 }
 .wthold .mark {
+  display: inline-grid;
   width: 16px;
   height: 16px;
   flex: none;
-  overflow: visible;
+}
+.wthold .mark > * {
+  grid-area: 1 / 1;
+  display: flex;
+}
+.wthold .ring {
+  color: rgba(255, 255, 255, 0.12);
+}
+.wthold .disc,
+.wthold .spin {
+  color: var(--amber);
+}
+.wthold .tick {
+  color: #1c1c1e;
 }
 .wthold .spin {
   animation: wtturn 0.8s linear infinite;
-  transform-origin: 16px 16px;
 }
 @keyframes wtturn {
   to {

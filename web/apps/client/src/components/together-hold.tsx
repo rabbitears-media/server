@@ -4,41 +4,33 @@
 import "@rabbit-ears/web-ui/together.css";
 import { useEffect, useState } from "react";
 import { HOLD_DETAILS, type HoldRow, type Together } from "@rabbit-ears/core/together";
+import { Icon } from "@rabbit-ears/web-ui";
 
-const Ring = () => (
-  <circle cx="16" cy="16" r="15" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="3" />
-);
-/** The launch splash's marks: a thin ring, a spinning half ring, a ticked amber circle. */
+/** The launch splash's marks: a thin ring, a spinning arc, a ticked amber circle. */
 function Mark({ status }: { status: HoldRow["status"] }) {
   const spin = status === "starting" || status === "buffering";
   return (
-    <svg className="mark" viewBox="0 0 32 32" aria-hidden="true">
+    <span className="mark" aria-hidden="true">
       {status === "ready" ? (
         <>
-          <circle cx="16" cy="16" r="16" fill="var(--amber)" />
-          <path
-            d="M9.5 16.5l4.5 4.5 8.5-10"
-            fill="none"
-            stroke="#1C1C1E"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+          <span className="disc">
+            <Icon name="circle-filled" size={16} />
+          </span>
+          <span className="tick">
+            <Icon name="check" size={16} />
+          </span>
         </>
       ) : (
-        <Ring />
+        <span className="ring">
+          <Icon name="circle" size={16} />
+        </span>
       )}
       {spin ? (
-        <path
-          className="spin"
-          d="M31 16A15 15 0 0 1 1 16"
-          fill="none"
-          stroke="var(--amber)"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
+        <span className="spin">
+          <Icon name="loader-circle" size={16} />
+        </span>
       ) : null}
-    </svg>
+    </span>
   );
 }
 
