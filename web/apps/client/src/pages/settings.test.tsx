@@ -44,8 +44,9 @@ const open = (
   );
 };
 
+// The page is lazy; under a full parallel run its first import can outlast findBy's 1s default.
 const nav = async () =>
-  within(await screen.findByRole("navigation", { name: "Settings sections" }));
+  within(await screen.findByRole("navigation", { name: "Settings sections" }, { timeout: 4000 }));
 /** The nav's links by the group each sits in, which a rule sets apart from the next. */
 const groups = () =>
   [...document.querySelectorAll(".prefs > nav .grp")].map((g) =>
