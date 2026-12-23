@@ -74,9 +74,9 @@ style: ## Prettier in checking mode
 format: ## Prettier in place
 	npm run format
 
-lint: ## API client drift and core version against the spec, stale icons, ESLint, then type checking; cheapest first
+lint: ## API client drift and core version against the spec, stale or unused icons, ESLint, then type checking; cheapest first
 	npm run -s drift
-	npm run -s icons -- --check
+	npm run -s icons -- --check --unused
 	npm run lint
 	npm run typecheck
 
