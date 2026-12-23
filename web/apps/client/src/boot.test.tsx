@@ -339,7 +339,7 @@ describe("the shell", () => {
 
   it("moves an old address to where it now is", async () => {
     renderApp("/household/add-kid", shell());
-    await until(() => location.pathname === "/preferences/household/add-kid");
+    await until(() => location.pathname === "/settings/household/add-kid");
   });
 
   it("keeps kids out of a form only an adult may open", async () => {

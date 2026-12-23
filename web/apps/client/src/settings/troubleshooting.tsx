@@ -1,4 +1,4 @@
-// Preferences > Troubleshooting: what this browser knows, two reports, and, for an adult, two ways
+// Settings > Troubleshooting: what this browser knows, two reports, and, for an adult, two ways
 // to clear.
 import { Fragment, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
@@ -236,7 +236,7 @@ export default function Troubleshooting() {
       {asking === "clear" ? (
         <Confirm
           title="Clear cached data?"
-          body="This removes what this browser kept from your server and loads it again. You stay signed in, and your preferences stay."
+          body="This removes what this browser kept from your server and loads it again. You stay signed in, and your settings stay."
           label="Clear"
           close={() => setAsking(undefined)}
           run={clear}
@@ -245,7 +245,7 @@ export default function Troubleshooting() {
       {asking === "reset" ? (
         <Confirm
           title="Reset this browser?"
-          body="This removes everything Rabbit Ears keeps on this browser, preferences included, and signs out."
+          body="This removes everything Rabbit Ears keeps on this browser, settings included, and signs out."
           label="Reset"
           close={() => setAsking(undefined)}
           run={reset}

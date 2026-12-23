@@ -1,4 +1,4 @@
-// The active profile's Preferences: who they are and their Color beside the sections, and the
+// The active profile's Settings: who they are and their Color beside the sections, and the
 // chosen section's pane. Below the phone breakpoint the stylesheet shows the list alone until a
 // section is picked, then that section alone. A kid has only the sections of their own settings.
 import { Suspense, useMemo, useState, type ReactNode } from "react";
@@ -6,22 +6,22 @@ import { Link, Navigate, useParams } from "react-router";
 import { ok, type Schemas } from "@rabbit-ears/core";
 import { Avatar, ErrorLine, Icon, messageOf } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
-import { Account, Password, Pin } from "../preferences/account";
-import { PrefsContext, type Prefs } from "../preferences/context";
-import Friends, { useFriendRequests } from "../preferences/friends";
-import HouseholdPane from "../preferences/household";
-import { Browsing, Playback, ThisBrowser, WhatsNew } from "../preferences/panes";
+import { Account, Password, Pin } from "../settings/account";
+import { PrefsContext, type Prefs } from "../settings/context";
+import Friends, { useFriendRequests } from "../settings/friends";
+import HouseholdPane from "../settings/household";
+import { Browsing, Playback, ThisBrowser, WhatsNew } from "../settings/panes";
 import {
   KID_SECTIONS,
   prefsRoute,
   SECTIONS,
   type HouseholdPage,
   type Section,
-} from "../preferences/route";
-import Troubleshooting from "../preferences/troubleshooting";
-import { Swatches } from "../preferences/ui";
+} from "../settings/route";
+import Troubleshooting from "../settings/troubleshooting";
+import { Swatches } from "../settings/ui";
 
-export default function PreferencesPage() {
+export default function SettingsPage() {
   const { profile } = useSession();
   const args = (useParams()["*"] ?? "").split("/").filter(Boolean);
   // Any address but one of a kid's sections is the list for a kid.
@@ -30,11 +30,11 @@ export default function PreferencesPage() {
     args.length &&
     (!KID_SECTIONS.includes(args[0] as Section) || args.length > 1)
   )
-    return <Navigate replace to="/preferences" />;
-  return <Preferences args={args} />;
+    return <Navigate replace to="/settings" />;
+  return <Settings args={args} />;
 }
 
-function Preferences({ args }: { args: string[] }) {
+function Settings({ args }: { args: string[] }) {
   const { api, profile, reload } = useSession();
   const kid = profile.kind === "kid";
   const { section, picked, id, ...r } = prefsRoute(args);
@@ -86,13 +86,13 @@ function Preferences({ args }: { args: string[] }) {
     <PrefsContext.Provider value={prefs}>
       <div className={`prefs${picked ? " picked" : ""}`}>
         {picked && !sub ? (
-          <Link className="up back" to="/preferences">
+          <Link className="up back" to="/settings">
             <Icon name="back" size={16} />
-            Preferences
+            Settings
           </Link>
         ) : null}
-        <nav aria-label="Preferences sections">
-          <h1>Preferences</h1>
+        <nav aria-label="Settings sections">
+          <h1>Settings</h1>
           <div className="ident">
             <Avatar p={profile} size={40} />
             <b>{profile.name}</b>
@@ -105,7 +105,7 @@ function Preferences({ args }: { args: string[] }) {
             <Link
               key={key}
               className="cat"
-              to={`/preferences/${key}`}
+              to={`/settings/${key}`}
               aria-current={key === section ? "page" : undefined}
               aria-label={
                 key === "friends" && incoming

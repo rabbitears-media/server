@@ -83,7 +83,7 @@ describe("Requests access", () => {
     const u = userEvent.setup();
     await u.click(await screen.findByRole("button", { name: /Helga/ }));
     const items = screen.getAllByRole("menuitem").map((m) => m.textContent);
-    expect(items).toEqual(["Switch profile", "Preferences", "Requests", "Admin", "Sign out"]);
+    expect(items).toEqual(["Switch profile", "Settings", "Requests", "Admin", "Sign out"]);
     expect(screen.getByRole("menuitem", { name: "Requests" }).getAttribute("href")).toBe(
       "/requests",
     );

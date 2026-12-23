@@ -1,4 +1,4 @@
-// The pieces the Preferences panes share: a labeled row, a switch, the color swatches, a pane's
+// The pieces the Settings panes share: a labeled row, a switch, the color swatches, a pane's
 // heading, and a confirm-style dialog around a form.
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { PALETTE } from "@rabbit-ears/core/data";
@@ -83,7 +83,7 @@ export function Heading({ children }: { children: ReactNode }) {
     if (!picked) return;
     const t = setTimeout(() => {
       const at = document.activeElement;
-      if (!at || at === document.body || at.closest("nav[aria-label='Preferences sections']"))
+      if (!at || at === document.body || at.closest("nav[aria-label='Settings sections']"))
         el.current?.focus();
     });
     return () => clearTimeout(t);

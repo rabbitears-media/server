@@ -1,4 +1,4 @@
-// Preferences' Friends against a mocked API: what it shows, what each action sends, and that
+// Settings' Friends against a mocked API: what it shows, what each action sends, and that
 // nothing a sent request shows tells the sender who holds an email.
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -31,7 +31,7 @@ const marcus = {
 
 const open = (extra = {}) =>
   renderApp(
-    "/preferences/friends",
+    "/settings/friends",
     shell({
       "GET /friend-requests": {
         incoming: [incoming],
@@ -254,7 +254,7 @@ describe("friends", () => {
 
   it("gives a kid no Friends at all", async () => {
     renderApp(
-      "/preferences/friends",
+      "/settings/friends",
       shell({ "GET /me": () => ({ ...shellMe(), activeProfileId: uid(2) }) }),
     );
     await screen.findByRole("heading", { level: 2, name: "Browsing" });

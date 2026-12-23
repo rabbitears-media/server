@@ -1,4 +1,4 @@
-// Preferences > Troubleshooting against a mocked API: its rows, what each action sends, and what
+// Settings > Troubleshooting against a mocked API: its rows, what each action sends, and what
 // each clearing removes.
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -43,7 +43,7 @@ vi.mock("../player/device", async (real) => ({
 }));
 
 const open = (
-  path = "/preferences/troubleshooting",
+  path = "/settings/troubleshooting",
   routes: Record<string, unknown> = {},
   active = 1,
 ) =>
@@ -75,17 +75,17 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("troubleshooting", () => {
-  it("is the last section of an adult's Preferences and a kid's", async () => {
+  it("is the last section of an adult's Settings and a kid's", async () => {
     for (const active of [1, 2]) {
-      const { unmount } = open("/preferences", {}, active);
-      const nav = await screen.findByRole("navigation", { name: "Preferences sections" });
+      const { unmount } = open("/settings", {}, active);
+      const nav = await screen.findByRole("navigation", { name: "Settings sections" });
       expect(within(nav).getAllByRole("link").at(-1)!.textContent).toBe("Troubleshooting");
       unmount();
     }
   });
 
   it("gives a kid the details and reports, but nothing to clear", async () => {
-    open("/preferences/troubleshooting", {}, 2);
+    open("/settings/troubleshooting", {}, 2);
     expect(await screen.findByRole("heading", { level: 2, name: "Troubleshooting" })).toBeTruthy();
     await screen.findByText("2560×1440");
     expect(screen.getByRole("button", { name: "Send to server log" })).toBeTruthy();
@@ -137,7 +137,7 @@ describe("troubleshooting", () => {
   });
 
   it("shows the server's refusal to a report", async () => {
-    open("/preferences/troubleshooting", {
+    open("/settings/troubleshooting", {
       "POST /client-errors": () => json({ code: "too_many_requests", message: "Slow down." }, 429),
     });
     await userEvent.click(await screen.findByRole("button", { name: "Send to server log" }));
@@ -176,7 +176,7 @@ describe("troubleshooting", () => {
     const removed = vi.spyOn(Storage.prototype, "removeItem");
     await userEvent.click(screen.getByRole("button", { name: "Clear cached data…" }));
     const d = await screen.findByRole("dialog", { name: "Clear cached data?" });
-    expect(d.textContent).toContain("You stay signed in, and your preferences stay.");
+    expect(d.textContent).toContain("You stay signed in, and your settings stay.");
     await userEvent.click(within(d).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(removed).not.toHaveBeenCalled();

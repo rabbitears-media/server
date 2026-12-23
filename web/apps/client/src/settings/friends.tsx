@@ -1,4 +1,4 @@
-// Preferences' Friends: the active adult's friends and friend requests, read again on opening,
+// Settings' Friends: the active adult's friends and friend requests, read again on opening,
 // on a return to the window and after every action. A sent request shows only what the sender
 // wrote and when, the same whoever holds the email.
 import { useEffect, useState, type ReactNode } from "react";

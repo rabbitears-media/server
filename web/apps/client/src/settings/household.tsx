@@ -1,4 +1,4 @@
-// Preferences' Household: the members of the device household with what the active adult may do
+// Settings' Household: the members of the device household with what the active adult may do
 // to each, the offers to share a profile, and the pages that add a kid or an adult or edit a kid.
 // Any adult edits and removes kids; only the owner resends codes and removes anyone else. An
 // adult only visiting manages nothing. Each adult's own PIN, and a visiting adult's leaving, are
@@ -20,7 +20,7 @@ type Account = Schemas["Account"];
 
 const KIND = { kid: "Kid", adult: "Adult" } as const;
 const shared = (p: Account) => (p.households ?? 1) > 1;
-const HOUSEHOLD = "/preferences/household";
+const HOUSEHOLD = "/settings/household";
 
 /** Removes p, or only takes p out of this household when another holds them too; then done. */
 function Remove({ p, close, done }: { p: Account; close: () => void; done: () => unknown }) {

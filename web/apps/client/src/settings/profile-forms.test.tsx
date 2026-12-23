@@ -39,7 +39,7 @@ beforeEach(() => {
 
 describe("add a kid", () => {
   it("suggests ratings from the birthday, adds the kid with a PIN, and returns to Household", async () => {
-    open("/preferences/household/add-kid", {
+    open("/settings/household/add-kid", {
       "POST /profiles": () => acct(5, "Robin", "kid"),
       [`PUT /profiles/${uid(5)}/pin`]: none,
     });
@@ -85,11 +85,11 @@ describe("add a kid", () => {
         tvCeiling: "TV-PG",
       },
     ]);
-    await waitFor(() => expect(location.pathname).toBe("/preferences/household"));
+    await waitFor(() => expect(location.pathname).toBe("/settings/household"));
   });
 
   it("says why a failed suggestion failed, and keeps the form", async () => {
-    open("/preferences/household/add-kid", {
+    open("/settings/household/add-kid", {
       "GET /ratings/suggestion": () => json({ code: "bad", message: "Bad birthday." }, 400),
     });
     fireEvent.change(await field("Birthday"), { target: { value: "2016-05-01" } });
@@ -97,7 +97,7 @@ describe("add a kid", () => {
   });
 
   it("sends no ceilings for a kid on an allow list", async () => {
-    open("/preferences/household/add-kid", { "POST /profiles": () => acct(5, "Robin", "kid") });
+    open("/settings/household/add-kid", { "POST /profiles": () => acct(5, "Robin", "kid") });
     await userEvent.type(await field("Name"), "Robin");
     fireEvent.change(await field("Birthday"), { target: { value: "2016-05-01" } });
     await userEvent.click(screen.getByRole("radio", { name: /Only titles I choose/ }));
@@ -111,19 +111,19 @@ describe("add a kid", () => {
   });
 
   it("shows what the server refused with, on the form", async () => {
-    open("/preferences/household/add-kid", {
+    open("/settings/household/add-kid", {
       "POST /profiles": () => json({ code: "bad", message: "Name taken." }, 409),
     });
     await userEvent.type(await field("Name"), "Robin");
     fireEvent.change(await field("Birthday"), { target: { value: "2016-05-01" } });
     await userEvent.click(screen.getByRole("button", { name: "Add Robin" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Name taken.");
-    expect(location.pathname).toBe("/preferences/household/add-kid");
+    expect(location.pathname).toBe("/settings/household/add-kid");
   });
 
   it("saves the kid again, not another, when a later step failed", async () => {
     let pinStatus = 500;
-    open("/preferences/household/add-kid", {
+    open("/settings/household/add-kid", {
       "POST /profiles": () => acct(5, "Robin", "kid"),
       [`PUT /profiles/${uid(5)}`]: () => acct(5, "Robin", "kid"),
       [`PUT /profiles/${uid(5)}/pin`]: () =>
@@ -146,7 +146,7 @@ describe("add a kid", () => {
 
 describe("a kid's Edit", () => {
   it("loads the kid, keeps the PIN left blank, and says what the form needs", async () => {
-    open(`/preferences/household/kid/${uid(2)}`, {
+    open(`/settings/household/kid/${uid(2)}`, {
       [`PUT /profiles/${uid(2)}`]: () => jason,
     });
     expect(await screen.findByRole("heading", { level: 2, name: "Edit Jason" })).toBeTruthy();
@@ -172,7 +172,7 @@ describe("a kid's Edit", () => {
 
   it("changes a PIN only when a new one is typed, and clears it when switched off", async () => {
     const pinned = { ...jason, hasPin: true };
-    open(`/preferences/household/kid/${uid(2)}`, {
+    open(`/settings/household/kid/${uid(2)}`, {
       [`GET /profiles/${uid(2)}`]: pinned,
       [`PUT /profiles/${uid(2)}`]: () => pinned,
       [`DELETE /profiles/${uid(2)}/pin`]: none,
@@ -193,7 +193,7 @@ describe("a kid's Edit", () => {
   it("adds and removes the kid's allowed titles in place, asking for none again", async () => {
     const found = item(70, "movie", { parsedTitle: "Elf" });
     const kept = item(71, "movie", { parsedTitle: "Up" });
-    open(`/preferences/household/kid/${uid(2)}`, {
+    open(`/settings/household/kid/${uid(2)}`, {
       [`GET /profiles/${uid(2)}`]: { ...jason, filterMode: "allow_list" },
       [`GET /profiles/${uid(2)}/allowed-items`]: { itemIds: [uid(71), uid(72)] },
       [`GET /items/${uid(71)}`]: kept,
@@ -233,14 +233,14 @@ describe("a kid's Edit", () => {
   });
 
   it("says there are no allowed titles yet, and hides the list for a kid on ratings", async () => {
-    open(`/preferences/household/kid/${uid(2)}`);
+    open(`/settings/household/kid/${uid(2)}`);
     await screen.findByRole("heading", { level: 2, name: "Edit Jason" });
     expect(document.querySelector<HTMLElement>(".allow")!.hidden).toBe(true);
     expect(await screen.findByText("No titles yet.")).toBeTruthy();
   });
 
   it("holds Make adult for the owner and Remove in its dangerous section, and no Share", async () => {
-    open(`/preferences/household/kid/${uid(2)}`);
+    open(`/settings/household/kid/${uid(2)}`);
     await screen.findByRole("heading", { level: 2, name: "Edit Jason" });
     const dangers = document.querySelector<HTMLElement>(".dangers")!;
     expect(
@@ -255,7 +255,7 @@ describe("a kid's Edit", () => {
   it("leaves Make adult to the owner", async () => {
     const other = acct(3, "Nora", "adult");
     renderApp(
-      `/preferences/household/kid/${uid(2)}`,
+      `/settings/household/kid/${uid(2)}`,
       shell({
         "GET /me": () => ({ ...me(3), profiles: [...members, other] }),
         [`GET /profiles/${uid(2)}`]: jason,
@@ -273,18 +273,18 @@ describe("a kid's Edit", () => {
   });
 
   it("removes the kid and goes back to the household", async () => {
-    open(`/preferences/household/kid/${uid(2)}`, { [`DELETE /profiles/${uid(2)}`]: none });
+    open(`/settings/household/kid/${uid(2)}`, { [`DELETE /profiles/${uid(2)}`]: none });
     await screen.findByRole("heading", { level: 2, name: "Edit Jason" });
     await userEvent.click(screen.getByRole("button", { name: "Remove…" }));
     const d = await screen.findByRole("dialog", { name: "Remove Jason?" });
     expect(d.textContent).toContain("Their account and watch history are deleted.");
     await userEvent.click(within(d).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(location.pathname).toBe("/preferences/household"));
+    await waitFor(() => expect(location.pathname).toBe("/settings/household"));
     expect(calls.map((c) => c.key)).toContain(`DELETE /profiles/${uid(2)}`);
   });
 
   it("only takes a shared kid out of this household", async () => {
-    open(`/preferences/household/kid/${uid(2)}`, {
+    open(`/settings/household/kid/${uid(2)}`, {
       [`GET /profiles/${uid(2)}`]: { ...jason, households: 2 },
     });
     await screen.findByRole("heading", { level: 2, name: "Edit Jason" });
@@ -297,7 +297,7 @@ describe("a kid's Edit", () => {
   });
 
   it("makes the kid an adult and shows their join code", async () => {
-    open(`/preferences/household/kid/${uid(2)}`, {
+    open(`/settings/household/kid/${uid(2)}`, {
       [`POST /profiles/${uid(2)}/make-adult`]: { joinCode },
     });
     await screen.findByRole("heading", { level: 2, name: "Edit Jason" });
@@ -312,13 +312,13 @@ describe("a kid's Edit", () => {
       { email: "jason@example.com", expiresInDays: 7 },
     ]);
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
-    await waitFor(() => expect(location.pathname).toBe("/preferences/household"));
+    await waitFor(() => expect(location.pathname).toBe("/settings/household"));
   });
 });
 
 describe("add an adult", () => {
   it("adds the adult and shows the join link and code", async () => {
-    open("/preferences/household/add-adult", { "POST /household/adults": { joinCode } });
+    open("/settings/household/add-adult", { "POST /household/adults": { joinCode } });
     expect(await screen.findByRole("heading", { level: 2, name: "Add an adult" })).toBeTruthy();
     expect(
       screen.getByText("Adult accounts have no content restrictions and can manage kid profiles."),
@@ -336,12 +336,12 @@ describe("add an adult", () => {
       { name: "Nora", email: "nora@example.com", expiresInDays: 7 },
     ]);
     expect(screen.getByRole("link", { name: "Done" }).getAttribute("href")).toBe(
-      "/preferences/household",
+      "/settings/household",
     );
   });
 
   it("says an email already has an account", async () => {
-    open("/preferences/household/add-adult", {
+    open("/settings/household/add-adult", {
       "POST /household/adults": () => json({ code: "conflict", message: "x" }, 409),
     });
     await userEvent.type(await field("Name"), "Nora");

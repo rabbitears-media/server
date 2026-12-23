@@ -77,7 +77,7 @@ test("an admin turns requests on, an adult requests a movie, and a failure shows
     const child = await kids.newPage();
     await signIn(child, { email: rhea.email, profile: kid });
     await child.getByRole("button", { name: kid }).click();
-    await expect(child.getByRole("menuitem", { name: "Preferences" })).toBeVisible();
+    await expect(child.getByRole("menuitem", { name: "Settings" })).toBeVisible();
     await expect(child.getByRole("menuitem", { name: "Requests" })).toHaveCount(0);
     await child.keyboard.press("Escape");
     await child.goto("/requests");

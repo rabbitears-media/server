@@ -1,4 +1,4 @@
-// Which section of Preferences, which page of it and which id an address names.
+// Which section of Settings, which page of it and which id an address names.
 export const SECTIONS = {
   browsing: "Browsing",
   playback: "Playback",
@@ -10,7 +10,7 @@ export const SECTIONS = {
   troubleshooting: "Troubleshooting",
 } as const;
 export type Section = keyof typeof SECTIONS;
-/** The sections of a kid's Preferences; each sets only what is the kid's own. */
+/** The sections of a kid's Settings; each sets only what is the kid's own. */
 export const KID_SECTIONS: readonly Section[] = [
   "browsing",
   "playback",
@@ -26,8 +26,8 @@ const PAGES: Partial<Record<Section, readonly Sub[]>> = {
 };
 
 /**
- * The section, its page and that page's id a /preferences/<section>[/<page>[/<id>]] address
- * names, as its path segments after /preferences. One named is picked; none, or one unknown, is
+ * The section, its page and that page's id a /settings/<section>[/<page>[/<id>]] address
+ * names, as its path segments after /settings. One named is picked; none, or one unknown, is
  * Browsing unpicked, which a phone-width window shows as the list of sections alone.
  */
 export function prefsRoute(args: string[]): {

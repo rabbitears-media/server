@@ -1,4 +1,4 @@
-// Preferences' Household against a mocked API: who may do what to whom, the offers to share a
+// Settings' Household against a mocked API: who may do what to whom, the offers to share a
 // profile, and that what each person is shown is only what the server sent them.
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -24,7 +24,7 @@ const members = (extra: Record<number, object> = {}) => [
 ];
 
 const open = (
-  path = "/preferences/household",
+  path = "/settings/household",
   { active = 1, profiles = members(), account = {}, ...routes }: Record<string, unknown> = {},
 ) => {
   const list = profiles as ReturnType<typeof members>;
@@ -62,7 +62,7 @@ beforeEach(() => {
 
 describe("household", () => {
   it("lists the household's adults and kids with what each is", async () => {
-    open("/preferences/household", {
+    open("/settings/household", {
       profiles: members({ 3: { pending: true, inviteExpiresAt: later }, 2: { hasPin: true } }),
     });
     await screen.findByRole("heading", { level: 2, name: "Household" });
@@ -74,13 +74,13 @@ describe("household", () => {
   });
 
   it("says a kid on an allow list sees only titles chosen", async () => {
-    open("/preferences/household", { profiles: members({ 4: { filterMode: "allow_list" } }) });
+    open("/settings/household", { profiles: members({ 4: { filterMode: "allow_list" } }) });
     await screen.findByRole("heading", { level: 2, name: "Household" });
     expect(row("Pip").textContent).toContain("Only titles you choose");
   });
 
   it("gives the owner Remove and Resend on others and nothing on themselves, then resends a code", async () => {
-    open("/preferences/household", {
+    open("/settings/household", {
       profiles: members({ 3: { pending: true, inviteExpiresAt: later } }),
       [`POST /profiles/${uid(3)}/join-code`]: {
         joinCode: { code: "ABCD-1234", link: "/join/ABCD-1234", expiresAt: later },
@@ -104,7 +104,7 @@ describe("household", () => {
   });
 
   it("removes an adult after the confirmation, saying their devices sign out", async () => {
-    open("/preferences/household", { [`DELETE /profiles/${uid(3)}`]: none });
+    open("/settings/household", { [`DELETE /profiles/${uid(3)}`]: none });
     await screen.findByRole("heading", { level: 2, name: "Household" });
     await userEvent.click(within(row("Nora")).getByRole("button", { name: "Remove" }));
     const d = await screen.findByRole("dialog", { name: "Remove Nora?" });
@@ -117,28 +117,28 @@ describe("household", () => {
   });
 
   it("lets another adult edit kids only, and add a kid but not an adult", async () => {
-    open("/preferences/household", { active: 3 });
+    open("/settings/household", { active: 3 });
     await screen.findByRole("heading", { level: 2, name: "Household" });
     expect(within(row("Nora")).queryAllByRole("button")).toEqual([]);
     expect(within(row("Helga")).queryAllByRole("button")).toEqual([]);
     expect(within(row("Jason")).getByRole("link", { name: "Edit" }).getAttribute("href")).toBe(
-      `/preferences/household/kid/${uid(2)}`,
+      `/settings/household/kid/${uid(2)}`,
     );
     expect(screen.queryByRole("link", { name: "Add adult" })).toBeNull();
     expect(screen.getByRole("link", { name: "Add kid" }).getAttribute("href")).toBe(
-      "/preferences/household/add-kid",
+      "/settings/household/add-kid",
     );
   });
 
   it("offers Add adult to the owner", async () => {
     open();
     expect((await screen.findByRole("link", { name: "Add adult" })).getAttribute("href")).toBe(
-      "/preferences/household/add-adult",
+      "/settings/household/add-adult",
     );
   });
 
   it("renames the household for any adult whose own it is", async () => {
-    open("/preferences/household", { "PUT /household": {} });
+    open("/settings/household", { "PUT /household": {} });
     await screen.findByRole("heading", { level: 2, name: "Household" });
     await userEvent.click(screen.getByRole("button", { name: "Rename" }));
     const d = await screen.findByRole("dialog", { name: "Rename household" });
@@ -155,7 +155,7 @@ describe("household", () => {
   });
 
   it("marks shared and visiting profiles, and has no caption for one in this household only", async () => {
-    open("/preferences/household", {
+    open("/settings/household", {
       profiles: members({ 4: { households: 2 }, 3: { present: true } }),
     });
     await screen.findByRole("heading", { level: 2, name: "Household" });
@@ -168,7 +168,7 @@ describe("household", () => {
   });
 
   it("takes a shared kid only out of this household", async () => {
-    open("/preferences/household", {
+    open("/settings/household", {
       profiles: members({ 3: { households: 3 } }),
       [`DELETE /profiles/${uid(3)}`]: none,
     });
@@ -212,7 +212,7 @@ describe("shared with other households", () => {
   });
 
   it("pictures a received offer with its sender, not the offered profile", async () => {
-    open("/preferences/household", offers({ ...{} }));
+    open("/settings/household", offers({ ...{} }));
     await screen.findByRole("list", { name: "Pending offers" });
     const li = within(screen.getByRole("list", { name: "Pending offers" })).getAllByRole(
       "listitem",
@@ -224,14 +224,14 @@ describe("shared with other households", () => {
   });
 
   it("shows a received offer as only its sender and the profile offered", async () => {
-    open("/preferences/household", offers());
+    open("/settings/household", offers());
     const list = await screen.findByRole("list", { name: "Pending offers" });
     const text = within(list).getAllByRole("listitem")[0].textContent!;
     expect(text).toBe("NPipKid · Nora offers to share Pip with your householdDeclineAccept");
   });
 
   it("shows an offer sent as only what was sent, the same whoever holds the email", async () => {
-    open("/preferences/household", offers());
+    open("/settings/household", offers());
     const list = await screen.findByRole("list", { name: "Pending offers" });
     const [, a, b] = within(list).getAllByRole("listitem");
     const alike = (li: HTMLElement) =>
@@ -243,7 +243,7 @@ describe("shared with other households", () => {
 
   it("accepts, declines and withdraws, each by its own request", async () => {
     open(
-      "/preferences/household",
+      "/settings/household",
       offers({
         [`POST /household/offers/${uid(60)}/accept`]: none,
         [`DELETE /household/offers/${uid(60)}`]: none,
@@ -274,7 +274,7 @@ describe("shared with other households", () => {
 
   it("says a profile can no longer be added on 409", async () => {
     open(
-      "/preferences/household",
+      "/settings/household",
       offers({
         [`POST /household/offers/${uid(60)}/accept`]: () =>
           json({ code: "conflict", message: "Conflict." }, 409),
@@ -292,7 +292,7 @@ describe("shared with other households", () => {
   });
 
   it("shares only profiles that have joined, from one button", async () => {
-    open("/preferences/household", {
+    open("/settings/household", {
       profiles: members({ 3: { pending: true }, 2: { revokedAt: ts }, 4: { present: true } }),
     });
     await screen.findByRole("heading", { level: 2, name: "Household" });
@@ -306,7 +306,7 @@ describe("shared with other households", () => {
   });
 
   it("has no Share button when no profile can be shared", async () => {
-    open("/preferences/household", {
+    open("/settings/household", {
       profiles: [acct(1, "Helga", "adult", { present: true })],
       account: { present: false },
     });
@@ -316,7 +316,7 @@ describe("shared with other households", () => {
 
   it("offers the chosen profile by email, saying nothing of who holds it", async () => {
     let status = 201;
-    open("/preferences/household", {
+    open("/settings/household", {
       "POST /household/offers": () =>
         status === 201
           ? sentOffer(63, "marcus@example.com")
@@ -357,7 +357,7 @@ describe("shared with other households", () => {
 });
 
 describe("a visiting adult", () => {
-  const visit = (path = "/preferences/household") =>
+  const visit = (path = "/settings/household") =>
     open(path, {
       profiles: members({ 3: { present: true }, 1: { present: false } }),
       active: 3,
@@ -381,7 +381,7 @@ describe("a visiting adult", () => {
   });
 
   it("is shown the section when it types a page's address", async () => {
-    visit("/preferences/household/add-kid");
+    visit("/settings/household/add-kid");
     expect(await screen.findByRole("heading", { level: 2, name: "Household" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Add a kid" })).toBeNull();
   });

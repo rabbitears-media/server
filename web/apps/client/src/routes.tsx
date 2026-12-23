@@ -17,7 +17,7 @@ const Stations = lazy(() => import("./pages/stations"));
 const StationNew = lazy(() => import("./pages/station-new"));
 const StationEdit = lazy(() => import("./pages/station-edit"));
 const Tune = lazy(() => import("./pages/tune"));
-const Preferences = lazy(() => import("./pages/preferences"));
+const Settings = lazy(() => import("./pages/settings"));
 const Search = lazy(() => import("./pages/search"));
 const Person = lazy(() => import("./pages/person"));
 const Music = lazy(() => import("./pages/music"));
@@ -70,13 +70,14 @@ export const ROUTES: RouteDef[] = [
     adult: true,
   },
   { key: "tune", path: "/tune/:id", element: <Tune />, bare: true },
-  { key: "preferences", path: "/preferences/*", element: <Preferences /> },
-  { key: "friends", path: "/friends/*", moved: "/preferences/friends" },
-  { key: "household", path: "/household/*", moved: "/preferences/household" },
-  { key: "add-kid", path: "/add-kid/*", moved: "/preferences/household/add-kid" },
-  { key: "add-adult", path: "/add-adult/*", moved: "/preferences/household/add-adult" },
-  { key: "password", path: "/password/*", moved: "/preferences/account/password" },
-  { key: "kid", path: "/kid/*", moved: "/preferences/household/kid" },
+  { key: "settings", path: "/settings/*", element: <Settings /> },
+  { key: "preferences", path: "/preferences/*", moved: "/settings" },
+  { key: "friends", path: "/friends/*", moved: "/settings/friends" },
+  { key: "household", path: "/household/*", moved: "/settings/household" },
+  { key: "add-kid", path: "/add-kid/*", moved: "/settings/household/add-kid" },
+  { key: "add-adult", path: "/add-adult/*", moved: "/settings/household/add-adult" },
+  { key: "password", path: "/password/*", moved: "/settings/account/password" },
+  { key: "kid", path: "/kid/*", moved: "/settings/household/kid" },
   { key: "favorites", path: "/favorites/*", moved: "/" },
   { key: "discover-mine", path: "/discover/requests", moved: "/requests/mine" },
   { key: "discover", path: "/discover/*", moved: "/requests" },

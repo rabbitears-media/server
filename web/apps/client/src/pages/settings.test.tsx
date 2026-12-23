@@ -24,7 +24,7 @@ const mine = (extra = {}, active = 1) => {
 };
 
 const open = (
-  path = "/preferences",
+  path = "/settings",
   {
     account = {},
     active = 1,
@@ -44,7 +44,7 @@ const open = (
 };
 
 const nav = async () =>
-  within(await screen.findByRole("navigation", { name: "Preferences sections" }));
+  within(await screen.findByRole("navigation", { name: "Settings sections" }));
 const saved = (key: string) => calls.filter((c) => c.key === key).map((c) => c.body);
 
 beforeEach(() => {
@@ -52,11 +52,11 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-describe("preferences sections", () => {
+describe("settings sections", () => {
   it("lists the sections beside the header, avatar, name and color, Browsing unpicked", async () => {
     open();
     const n = await nav();
-    expect(n.getByRole("heading", { level: 1, name: "Preferences" })).toBeTruthy();
+    expect(n.getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
     expect(n.getByText("Helga")).toBeTruthy();
     expect(n.getByRole("radiogroup", { name: "Color" })).toBeTruthy();
     expect(n.getAllByRole("link").map((a) => a.textContent)).toEqual([
@@ -75,7 +75,7 @@ describe("preferences sections", () => {
   });
 
   it("picks the section an address names, and moves focus to its heading", async () => {
-    open("/preferences/playback");
+    open("/settings/playback");
     const n = await nav();
     expect(n.getByRole("link", { name: "Playback" }).getAttribute("aria-current")).toBe("page");
     expect(document.querySelector(".prefs.picked")).toBeTruthy();
@@ -94,20 +94,20 @@ describe("preferences sections", () => {
   });
 
   it("shows Browsing for an unknown section", async () => {
-    open("/preferences/nonsense");
+    open("/settings/nonsense");
     expect(await screen.findByRole("heading", { level: 2, name: "Browsing" })).toBeTruthy();
     expect(document.querySelector(".prefs.picked")).toBeNull();
   });
 
   it("offers a way back to the list from a picked section, none from a page of one", async () => {
-    open("/preferences/this-browser");
+    open("/settings/this-browser");
     await nav();
-    expect(screen.getByRole("link", { name: "Preferences", description: "" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Settings", description: "" })).toBeTruthy();
     expect(document.querySelector("a.up")).toBeTruthy();
   });
 
   it("gives a kid Browsing, Playback, What’s new and Troubleshooting, and no color", async () => {
-    open("/preferences", { active: 2 });
+    open("/settings", { active: 2 });
     const n = await nav();
     expect(n.getAllByRole("link").map((a) => a.textContent)).toEqual([
       "Browsing",
@@ -121,37 +121,49 @@ describe("preferences sections", () => {
   });
 
   it.each(["whats-new", "troubleshooting"])("opens a kid's %s", async (s) => {
-    open(`/preferences/${s}`, { active: 2 });
+    open(`/settings/${s}`, { active: 2 });
     await nav();
-    expect(location.pathname).toBe(`/preferences/${s}`);
+    expect(location.pathname).toBe(`/settings/${s}`);
     expect(document.querySelector(".prefs.picked")).toBeTruthy();
   });
 
   it.each(["friends", "household/add-kid", "account/pin", "this-browser", "playback/x"])(
-    "sends a kid's /preferences/%s to the list",
+    "sends a kid's /settings/%s to the list",
     async (path) => {
-      open(`/preferences/${path}`, { active: 2 });
+      open(`/settings/${path}`, { active: 2 });
       expect(await screen.findByRole("heading", { level: 2, name: "Browsing" })).toBeTruthy();
-      expect(location.pathname).toBe("/preferences");
+      expect(location.pathname).toBe("/settings");
       expect(document.querySelector(".prefs.picked")).toBeNull();
     },
   );
 
+  it.each([
+    ["/preferences", "/settings"],
+    ["/preferences/playback", "/settings/playback"],
+    ["/preferences/account/password", "/settings/account/password"],
+    ["/friends", "/settings/friends"],
+    ["/household/add-kid", "/settings/household/add-kid"],
+  ])("sends the old %s to %s", async (old, now) => {
+    open(old);
+    await nav();
+    expect(location.pathname).toBe(now);
+  });
+
   it("is in a kid's profile menu", async () => {
-    open("/preferences/playback", { active: 2 });
+    open("/settings/playback", { active: 2 });
     await nav();
     await userEvent.click(screen.getByRole("button", { name: /Jason/ }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Preferences" }));
-    expect(location.pathname).toBe("/preferences");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+    expect(location.pathname).toBe("/settings");
   });
 
   it("offers no color to an adult whose avatar is a Gravatar picture", async () => {
-    open("/preferences", { account: { avatarUrl: "/avatar.png" } });
+    open("/settings", { account: { avatarUrl: "/avatar.png" } });
     expect((await nav()).queryByRole("radiogroup", { name: "Color" })).toBeNull();
   });
 
   it("saves the color from the list at once", async () => {
-    open("/preferences", { [`PUT /profiles/${uid(1)}/preferences`]: {} });
+    open("/settings", { [`PUT /profiles/${uid(1)}/preferences`]: {} });
     await userEvent.click((await nav()).getByRole("radio", { name: "Teal" }));
     await waitFor(() =>
       expect(saved(`PUT /profiles/${uid(1)}/preferences`)).toEqual([{ color: "#2E6B5B" }]),
@@ -159,7 +171,7 @@ describe("preferences sections", () => {
   });
 
   it("badges Friends with the requests received", async () => {
-    open("/preferences", {
+    open("/settings", {
       "GET /friend-requests": {
         incoming: [{ id: uid(9), fromProfileId: uid(5), fromName: "Wren" }],
         outgoing: [],
@@ -179,7 +191,7 @@ describe("preferences sections", () => {
 
 describe("browsing", () => {
   it("saves Hide kids’ content at once, then reads /me again", async () => {
-    open("/preferences/browsing", { [`PUT /profiles/${uid(1)}/preferences`]: {} });
+    open("/settings/browsing", { [`PUT /profiles/${uid(1)}/preferences`]: {} });
     await userEvent.click(await screen.findByRole("switch", { name: "Hide kids’ content" }));
     await waitFor(() =>
       expect(saved(`PUT /profiles/${uid(1)}/preferences`)).toEqual([{ hideKidsContent: true }]),
@@ -188,14 +200,14 @@ describe("browsing", () => {
   });
 
   it("gives a kid Home's rows without Hide kids’ content", async () => {
-    open("/preferences/browsing", { active: 2 });
+    open("/settings/browsing", { active: 2 });
     expect(await screen.findByRole("list", { name: "Home rows" })).toBeTruthy();
     expect(screen.queryByRole("switch", { name: "Hide kids’ content" })).toBeNull();
     expect(screen.queryByText("Hide kids’ content")).toBeNull();
   });
 
   it("shows the failure of a save in the pane", async () => {
-    open("/preferences/browsing", {
+    open("/settings/browsing", {
       [`PUT /profiles/${uid(1)}/preferences`]: () =>
         new Response(JSON.stringify({ code: "bad", message: "Nope." }), {
           status: 400,
@@ -212,7 +224,7 @@ describe("browsing", () => {
         homeRows: b.homeRows,
       }),
     };
-    open("/preferences/browsing", { account: { homeRows: rows }, ...put });
+    open("/settings/browsing", { account: { homeRows: rows }, ...put });
     const list = await screen.findByRole("list", { name: "Home rows" });
     const names = () =>
       within(list)
@@ -271,7 +283,7 @@ describe("browsing", () => {
         homeRows: b.homeRows,
       }),
     };
-    const { client } = open("/preferences/browsing", { account: { homeRows: rows }, ...put });
+    const { client } = open("/settings/browsing", { account: { homeRows: rows }, ...put });
     const list = await screen.findByRole("list", { name: "Home rows" });
     client.setQueryData(["home", "stand-in"], { rows: [] });
     await userEvent.click(within(list).getByRole("button", { name: "Move On now up" }));
@@ -289,7 +301,7 @@ describe("browsing", () => {
   });
 
   it("puts a row back and says why when it cannot be saved", async () => {
-    open("/preferences/browsing", {
+    open("/settings/browsing", {
       account: { homeRows: rows },
       [`PUT /profiles/${uid(1)}/preferences`]: () =>
         new Response(JSON.stringify({ code: "bad", message: "Not saved." }), {
@@ -310,7 +322,7 @@ describe("playback", () => {
   const put = { [`PUT /profiles/${uid(1)}/preferences`]: {} };
 
   it("saves Autoplay, and each skip on its own", async () => {
-    open("/preferences/playback", put);
+    open("/settings/playback", put);
     const auto = (await screen.findByRole("switch", { name: "Autoplay" })) as HTMLInputElement;
     expect(auto.checked).toBe(true);
     await userEvent.click(auto);
@@ -330,13 +342,13 @@ describe("playback", () => {
   });
 
   it("starts the skips from the profile's own", async () => {
-    open("/preferences/playback", { account: { skipForwardSeconds: 60, skipBackSeconds: 20 } });
+    open("/settings/playback", { account: { skipForwardSeconds: 60, skipBackSeconds: 20 } });
     expect(((await screen.findByLabelText("Skip forward")) as HTMLSelectElement).value).toBe("60");
     expect((screen.getByLabelText("Skip back") as HTMLSelectElement).value).toBe("20");
   });
 
   it("picks the audio and subtitle languages from the library's, keeping the profile's own", async () => {
-    open("/preferences/playback", { account: { subtitleLanguage: "fra" }, ...put });
+    open("/settings/playback", { account: { subtitleLanguage: "fra" }, ...put });
     const audio = (await screen.findByLabelText("Audio language")) as HTMLSelectElement;
     await waitFor(() =>
       expect([...audio.options].map((o) => o.textContent)).toEqual([
@@ -361,7 +373,7 @@ describe("playback", () => {
   });
 
   it("still lets the profile's own language show when the library's cannot be read", async () => {
-    open("/preferences/playback", {
+    open("/settings/playback", {
       account: { audioLanguage: "deu" },
       "GET /track-languages": () => new Response("x", { status: 500 }),
     });
@@ -372,7 +384,7 @@ describe("playback", () => {
 
 describe("this browser", () => {
   it("keeps Remember profile and Skip PIN on this browser, never on the server", async () => {
-    open("/preferences/this-browser");
+    open("/settings/this-browser");
     const keep = (await screen.findByRole("switch", {
       name: "Remember profile",
     })) as HTMLInputElement;
@@ -396,7 +408,7 @@ describe("this browser", () => {
 
 describe("what's new", () => {
   it("lists the web app's changes by day", async () => {
-    open("/preferences/whats-new");
+    open("/settings/whats-new");
     expect(await screen.findByRole("heading", { level: 2, name: "What’s new" })).toBeTruthy();
     expect(document.querySelectorAll(".log").length).toBeGreaterThan(0);
   });
@@ -404,10 +416,10 @@ describe("what's new", () => {
 
 describe("account", () => {
   it("offers Password, PIN and Delete account, and Admin only to an admin", async () => {
-    open("/preferences/account");
+    open("/settings/account");
     expect(await screen.findByRole("link", { name: "Password" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /^PIN/ }).getAttribute("href")).toBe(
-      "/preferences/account/pin",
+      "/settings/account/pin",
     );
     expect(screen.getByRole("link", { name: "Admin" }).getAttribute("href")).toBe("/admin/");
     expect(screen.getByRole("button", { name: "Delete account…" })).toBeTruthy();
@@ -415,15 +427,15 @@ describe("account", () => {
   });
 
   it("offers Admin to no one else", async () => {
-    open("/preferences/account", { account: { isAdmin: false } });
+    open("/settings/account", { account: { isAdmin: false } });
     await screen.findByRole("link", { name: "Password" });
     expect(screen.queryByRole("link", { name: "Admin" })).toBeNull();
   });
 
   it("changes the password, after the same checks as a join link", async () => {
-    open("/preferences/account/password", { "PUT /me/password": none });
+    open("/settings/account/password", { "PUT /me/password": none });
     expect(await screen.findByRole("heading", { level: 2, name: "Change password" })).toBeTruthy();
-    expect(document.querySelector("a.back")!.getAttribute("href")).toBe("/preferences/account");
+    expect(document.querySelector("a.back")!.getAttribute("href")).toBe("/settings/account");
     const type = (label: string, v: string) => userEvent.type(screen.getByLabelText(label), v);
     await type("Current password", "old one here!");
     await type("New password", "short");
@@ -445,7 +457,7 @@ describe("account", () => {
   });
 
   it("says a wrong current password is wrong", async () => {
-    open("/preferences/account/password", {
+    open("/settings/account/password", {
       "PUT /me/password": () =>
         new Response(JSON.stringify({ code: "forbidden", message: "Forbidden." }), {
           status: 403,
@@ -462,18 +474,18 @@ describe("account", () => {
   });
 
   it("sets the PIN on its page, then returns to Account", async () => {
-    open("/preferences/account/pin", { [`PUT /profiles/${uid(1)}/pin`]: none });
+    open("/settings/account/pin", { [`PUT /profiles/${uid(1)}/pin`]: none });
     expect(await screen.findByRole("heading", { level: 2, name: "Set a PIN" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Remove PIN" })).toBeNull();
     await userEvent.type(screen.getByLabelText("PIN"), "2468");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(saved(`PUT /profiles/${uid(1)}/pin`)).toEqual([{ pin: "2468" }]));
     expect(await screen.findByRole("heading", { level: 2, name: "Account" })).toBeTruthy();
-    expect(location.pathname).toBe("/preferences/account");
+    expect(location.pathname).toBe("/settings/account");
   });
 
   it("changes and removes a PIN that is set", async () => {
-    open("/preferences/account/pin", {
+    open("/settings/account/pin", {
       account: { hasPin: true },
       [`DELETE /profiles/${uid(1)}/pin`]: none,
     });
@@ -499,7 +511,7 @@ describe("account", () => {
       );
 
     it("leaves this household in place of setting a PIN", async () => {
-      visiting("/preferences/account", {
+      visiting("/settings/account", {
         [`DELETE /profiles/${uid(1)}`]: none,
       });
       expect(await screen.findByRole("link", { name: "Password" })).toBeTruthy();
@@ -515,13 +527,13 @@ describe("account", () => {
     });
 
     it("shows Account, not the PIN page, to one who types its address", async () => {
-      visiting("/preferences/account/pin");
+      visiting("/settings/account/pin");
       expect(await screen.findByRole("heading", { level: 2, name: "Account" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Remove PIN" })).toBeNull();
     });
 
     it("keeps its password page", async () => {
-      visiting("/preferences/account/password");
+      visiting("/settings/account/password");
       expect(
         await screen.findByRole("heading", { level: 2, name: "Change password" }),
       ).toBeTruthy();
@@ -533,7 +545,7 @@ describe("delete account", () => {
   const plan = (p: object) => ({ "GET /me/deletion": p });
 
   it("asks for the password after saying what goes, deletes, then signs out", async () => {
-    open("/preferences/account", {
+    open("/settings/account", {
       ...plan({ outcome: "household", kidNames: ["Jason"] }),
       "POST /me/deletion": () => ({}),
       "POST /auth/sign-out": none,
@@ -553,7 +565,7 @@ describe("delete account", () => {
 
   it("says a wrong password is wrong, and a lockout is a lockout", async () => {
     let status = 403;
-    open("/preferences/account", {
+    open("/settings/account", {
       ...plan({ outcome: "none", kidNames: [] }),
       "POST /me/deletion": () =>
         new Response(JSON.stringify({ code: "x", message: "Server says." }), {
@@ -576,7 +588,7 @@ describe("delete account", () => {
   });
 
   it("tells the server’s only admin why their account stays, with nothing to submit", async () => {
-    open("/preferences/account", plan({ outcome: "refused", kidNames: [] }));
+    open("/settings/account", plan({ outcome: "refused", kidNames: [] }));
     await userEvent.click(await screen.findByRole("button", { name: "Delete account…" }));
     const d = await screen.findByRole("dialog", { name: "Delete your account?" });
     expect(d.textContent).toContain("You are the server’s only admin");

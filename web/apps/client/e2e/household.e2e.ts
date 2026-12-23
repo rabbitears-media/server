@@ -47,7 +47,7 @@ test("an adult shares a kid by email and the other adult accepts it", async ({
     const offering = await offerer.newPage();
     await signIn(offering, { email: nora.email, profile: nora.name });
     await offering.getByRole("button", { name: nora.name }).click();
-    await offering.getByRole("menuitem", { name: "Preferences" }).click();
+    await offering.getByRole("menuitem", { name: "Settings" }).click();
     await offering.getByRole("link", { name: "Household" }).click();
     await offering.getByRole("button", { name: "Share a Profile…" }).click();
     const sheet = offering.getByRole("dialog", { name: "Share a Profile" });
@@ -64,7 +64,7 @@ test("an adult shares a kid by email and the other adult accepts it", async ({
     const accepting = await accepter.newPage();
     await signIn(accepting, { email: marcus.email, profile: marcus.name });
     await accepting.getByRole("button", { name: marcus.name }).click();
-    await accepting.getByRole("menuitem", { name: "Preferences" }).click();
+    await accepting.getByRole("menuitem", { name: "Settings" }).click();
     await accepting.getByRole("link", { name: "Household" }).click();
     await expect(
       accepting.getByText(`${nora.name} offers to share ${pip} with your household`),
@@ -104,7 +104,7 @@ test("a household never shows another's people, only an offer's sender and the p
   try {
     const waltPage = await walts.newPage();
     await signIn(waltPage, { email: walt.email, profile: walt.name });
-    await waltPage.goto("/preferences/household");
+    await waltPage.goto("/settings/household");
     const pending = waltPage.getByRole("list", { name: "Pending offers" });
     await expect(pending).toContainText(`${vera.name} offers to share ${quin} with your household`);
     // Until accepted, nothing else of Vera’s household is known here.
@@ -117,7 +117,7 @@ test("a household never shows another's people, only an offer's sender and the p
   }
 });
 
-test("the owner adds a kid from the Household preferences, sets the kid's PIN and removes the kid", async ({
+test("the owner adds a kid from the Household settings, sets the kid's PIN and removes the kid", async ({
   page,
   request,
 }, info) => {
@@ -125,7 +125,7 @@ test("the owner adds a kid from the Household preferences, sets the kid's PIN an
   const name = `Robin ${info.project.name}`;
   await signIn(page);
   await page.getByRole("button", { name: "Ada" }).click();
-  await page.getByRole("menuitem", { name: "Preferences" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
   await page.getByRole("link", { name: "Household" }).click();
   await page.getByRole("link", { name: "Add kid" }).click();
   await page.getByLabel("Name").fill(name);

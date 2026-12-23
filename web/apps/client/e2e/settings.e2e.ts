@@ -9,7 +9,7 @@ import {
   signIn,
 } from "../../../playwright/support";
 
-test("an adult opens Preferences from the profile menu, changes two sections, and old links land there", async ({
+test("an adult opens Settings from the profile menu, changes two sections, and old links land there", async ({
   page,
   request,
 }, info) => {
@@ -23,9 +23,9 @@ test("an adult opens Preferences from the profile menu, changes two sections, an
   };
 
   await page.getByRole("button", { name: ida.name }).click();
-  await page.getByRole("menuitem", { name: "Preferences" }).click();
-  await expect(page).toHaveURL(/\/preferences$/);
-  const sections = page.getByRole("navigation", { name: "Preferences sections" });
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  const sections = page.getByRole("navigation", { name: "Settings sections" });
   await expect(sections.getByRole("link", { name: "Browsing" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -35,25 +35,25 @@ test("an adult opens Preferences from the profile menu, changes two sections, an
   await expect.poll(async () => (await mine()).hideKidsContent).toBe(true);
 
   await sections.getByRole("link", { name: "Playback" }).click();
-  await expect(page).toHaveURL(/\/preferences\/playback$/);
+  await expect(page).toHaveURL(/\/settings\/playback$/);
   await expect(page.getByRole("heading", { name: "Playback", level: 2 })).toBeFocused();
   await page.getByLabel("Skip forward").selectOption("30");
   await expect.poll(async () => (await mine()).skipForwardSeconds).toBe(30);
 
   await page.goto("/password");
-  await expect(page).toHaveURL(/\/preferences\/account\/password$/);
+  await expect(page).toHaveURL(/\/settings\/account\/password$/);
   await expect(page.getByRole("heading", { name: "Change password", level: 2 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Account" }).first()).toBeVisible();
 
   // At phone width the list and a section each show alone.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/preferences");
+  await page.goto("/settings");
   await expect(sections).toBeVisible();
   await expect(page.getByRole("heading", { name: "Browsing", level: 2 })).toBeHidden();
   await sections.getByRole("link", { name: "Playback" }).click();
   await expect(sections).toBeHidden();
   await expect(page.getByLabel("Skip forward")).toHaveValue("30");
-  await page.getByRole("link", { name: "Preferences" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
   await expect(sections).toBeVisible();
 });
 
@@ -64,7 +64,7 @@ test("skip back becomes the profile's own amount, and skip forward stays as it w
   const headers = await seed(request);
   const me = await (await request.get(`${api}/me`, { headers })).json();
   await signIn(page);
-  await page.goto("/preferences/playback");
+  await page.goto("/settings/playback");
   await page.getByLabel("Skip back").selectOption("20");
   await expect
     .poll(async () => (await (await request.get(`${api}/me`, { headers })).json()).profiles)
@@ -73,7 +73,7 @@ test("skip back becomes the profile's own amount, and skip forward stays as it w
     );
 });
 
-test("an adult hides and moves Home's rows from Preferences by keyboard", async ({
+test("an adult hides and moves Home's rows from Settings by keyboard", async ({
   page,
   request,
 }, info) => {
@@ -82,7 +82,7 @@ test("an adult hides and moves Home's rows from Preferences by keyboard", async 
   await seedAdult(request, headers, hal);
   await signIn(page, { email: hal.email, profile: hal.name });
 
-  await page.goto("/preferences");
+  await page.goto("/settings");
   const rows = page.getByRole("list", { name: "Home rows" });
   await expect(rows.getByRole("listitem")).toHaveText([
     "Next up",
@@ -106,7 +106,7 @@ test("an adult hides and moves Home's rows from Preferences by keyboard", async 
   await expect(shown).toBeFocused();
 
   // Saved for the profile: a fresh load shows the same.
-  await page.goto("/preferences");
+  await page.goto("/settings");
   await expect(rows.getByRole("listitem")).toHaveText([
     "Next up",
     "Recently added",
@@ -117,7 +117,7 @@ test("an adult hides and moves Home's rows from Preferences by keyboard", async 
   await expect(rows.getByRole("switch", { name: "Recently added" })).not.toBeChecked();
 });
 
-test("Home leaves out a row Preferences hid, reached from there or on a fresh load", async ({
+test("Home leaves out a row Settings hid, reached from there or on a fresh load", async ({
   page,
   request,
 }, info) => {
@@ -127,7 +127,7 @@ test("Home leaves out a row Preferences hid, reached from there or on a fresh lo
   await signIn(page, { email: una.email, profile: una.name });
   await expect(page.getByRole("region", { name: "Recently added" })).toBeVisible();
 
-  await page.goto("/preferences");
+  await page.goto("/settings");
   const shown = page
     .getByRole("list", { name: "Home rows" })
     .getByRole("switch", { name: "Recently added" });
@@ -138,7 +138,7 @@ test("Home leaves out a row Preferences hid, reached from there or on a fresh lo
     .getByRole("link", { name: "Home" })
     .click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Preferences" })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeHidden();
   await expect(page.getByRole("region", { name: "Resume" }).or(page.locator("main"))).toBeVisible();
   await expect(page.getByRole("region", { name: "Recently added" })).toHaveCount(0);
 
@@ -163,7 +163,7 @@ test("an adult deletes their own account and every device of theirs signs out", 
     await signIn(other, { email: gil.email, profile: "Gil" });
     await expect(other.getByRole("button", { name: "Gil" })).toBeVisible();
 
-    await page.goto("/preferences/account");
+    await page.goto("/settings/account");
     await page.getByRole("button", { name: "Delete account…" }).click();
     const ask = page.getByRole("dialog", { name: "Delete your account?" });
     await expect(ask).toContainText("It cannot be undone. The household stays as it is.");
@@ -192,7 +192,7 @@ test("an adult deletes their own account and every device of theirs signs out", 
   }
 });
 
-test("a kid opens their Preferences from the profile menu and sets their own Home rows", async ({
+test("a kid opens their Settings from the profile menu and sets their own Home rows", async ({
   page,
   request,
 }, info) => {
@@ -206,9 +206,9 @@ test("a kid opens their Preferences from the profile menu and sets their own Hom
   const kitId = (await kid.json()).id;
   await signIn(page, { email: "ada@example.com", profile: kit });
   await page.getByRole("button", { name: kit }).click();
-  await page.getByRole("menuitem", { name: "Preferences" }).click();
-  await expect(page).toHaveURL(/\/preferences$/);
-  const sections = page.getByRole("navigation", { name: "Preferences sections" });
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  const sections = page.getByRole("navigation", { name: "Settings sections" });
   await expect(sections.getByRole("link")).toHaveText([
     "Browsing",
     "Playback",
@@ -229,6 +229,6 @@ test("a kid opens their Preferences from the profile menu and sets their own Hom
   await expect(page.getByRole("heading", { name: "Troubleshooting", level: 2 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset…" })).toHaveCount(0);
 
-  await page.goto("/preferences/friends");
-  await expect(page).toHaveURL(/\/preferences$/);
+  await page.goto("/settings/friends");
+  await expect(page).toHaveURL(/\/settings$/);
 });

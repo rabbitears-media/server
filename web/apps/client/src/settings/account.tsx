@@ -1,4 +1,4 @@
-// Preferences' Account: Password, PIN, Admin, Leave this household and Delete account, and the
+// Settings' Account: Password, PIN, Admin, Leave this household and Delete account, and the
 // pages for the password and the PIN.
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
@@ -72,7 +72,7 @@ export function Account() {
   return (
     <>
       <Heading>Account</Heading>
-      <Lnk title="Password" to="/preferences/account/password" />
+      <Lnk title="Password" to="/settings/account/password" />
       {profile.present ? (
         <Row
           title="Leave this household"
@@ -85,7 +85,7 @@ export function Account() {
       ) : (
         <Lnk
           title="PIN"
-          to="/preferences/account/pin"
+          to="/settings/account/pin"
           text="Four digits, asked for when anyone switches to you."
         />
       )}
@@ -126,7 +126,7 @@ export function Password() {
   };
   return (
     <>
-      <BackLink to="/preferences/account">Account</BackLink>
+      <BackLink to="/settings/account">Account</BackLink>
       <Heading>Change password</Heading>
       <p className="sub">For {profile.name}. Your other devices are signed out.</p>
       <form onSubmit={(e) => void submit(e)}>
@@ -181,7 +181,7 @@ export function Pin() {
   const run = async (p: Promise<unknown>) => {
     try {
       await p;
-      void navigate("/preferences/account", { replace: true });
+      void navigate("/settings/account", { replace: true });
       await reload();
     } catch (x) {
       setErr(messageOf(x));
@@ -189,7 +189,7 @@ export function Pin() {
   };
   return (
     <>
-      <BackLink to="/preferences/account">Account</BackLink>
+      <BackLink to="/settings/account">Account</BackLink>
       <Heading>{profile.hasPin ? "Change your PIN" : "Set a PIN"}</Heading>
       <p className="sub">Four digits, asked for when anyone switches to you.</p>
       <form

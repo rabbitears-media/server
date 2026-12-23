@@ -1,4 +1,4 @@
-// What the Preferences page gives its panes: whether a section was picked, how to save the
+// What the Settings page gives its panes: whether a section was picked, how to save the
 // adult's own preferences, and where to show a failure.
 import { createContext, useContext } from "react";
 import type { Schemas } from "@rabbit-ears/core";
@@ -16,6 +16,6 @@ export const PrefsContext = createContext<Prefs | null>(null);
 
 export function usePrefs(): Prefs {
   const p = useContext(PrefsContext);
-  if (!p) throw new Error("usePrefs outside Preferences");
+  if (!p) throw new Error("usePrefs outside Settings");
   return p;
 }

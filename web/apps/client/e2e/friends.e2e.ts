@@ -34,9 +34,9 @@ test("an adult asks two emails alike, is accepted by one, and removes them", asy
   const wren = await joined(request, headers, "Wren", info.project.name);
   await signIn(page);
   await page.getByRole("button", { name: "Ada" }).click();
-  await page.getByRole("menuitem", { name: "Preferences" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
   await page
-    .getByRole("navigation", { name: "Preferences sections" })
+    .getByRole("navigation", { name: "Settings sections" })
     .getByRole("link", { name: "Friends" })
     .click();
   await expect(page.getByRole("heading", { name: "Friends", level: 2 })).toBeVisible();
@@ -105,7 +105,7 @@ test("an adult sees only the name a request carries, and a friend only once acce
   });
   expect(asked.ok()).toBeTruthy();
   await signIn(page);
-  await page.goto("/preferences/friends");
+  await page.goto("/settings/friends");
   await expect(page.getByRole("region", { name: "Requests" })).toContainText(sage.name);
   await expect(page.getByRole("link", { name: /Friends, 1 request/ })).toBeVisible();
   await expect(page.locator(".pane")).not.toContainText("Rory");

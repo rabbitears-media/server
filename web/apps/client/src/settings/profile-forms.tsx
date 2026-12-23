@@ -1,4 +1,4 @@
-// The forms of Preferences' Household: add or edit a kid, a kid's allowed titles, add an adult,
+// The forms of Settings' Household: add or edit a kid, a kid's allowed titles, add an adult,
 // and the invite a new adult's join code is shown in.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
@@ -15,7 +15,7 @@ import { ErrorLine, Field, Input, messageOf } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
 import { Row, Swatches } from "./ui";
 
-const HOUSEHOLD = "/preferences/household";
+const HOUSEHOLD = "/settings/household";
 
 /** A new adult's join link and code, with whatever finishes the page. */
 export function Invite({
@@ -214,7 +214,7 @@ function AllowList({ profileId, hidden }: { profileId: string; hidden: boolean }
   );
 }
 
-/** Add a kid, or edit one when given; either returns to Preferences' Household. */
+/** Add a kid, or edit one when given; either returns to Settings' Household. */
 export function KidForm({ kid }: { kid?: Schemas["Account"] }) {
   const { api, reload } = useSession();
   const navigate = useNavigate();

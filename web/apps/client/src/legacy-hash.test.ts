@@ -6,7 +6,7 @@ describe("fromLegacyHash", () => {
     ["#/", "/", false],
     ["#/movie/abc", "/movie/abc", false],
     ["#/movies?view=collections", "/movies?view=collections", false],
-    ["#/preferences/household/kid/k1", "/preferences/household/kid/k1", false],
+    ["#/settings/household/kid/k1", "/settings/household/kid/k1", false],
     ["#/admin", "/admin", true],
     ["#/admin/households", "/admin/households", true],
     ["#/administrator", "/administrator", false],

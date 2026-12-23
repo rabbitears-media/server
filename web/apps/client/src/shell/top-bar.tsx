@@ -117,7 +117,7 @@ function ProfileMenu() {
       )}
     >
       <MenuItem onSelect={s.switchProfile}>Switch profile</MenuItem>
-      <MenuItem to="/preferences">Preferences</MenuItem>
+      <MenuItem to="/settings">Settings</MenuItem>
       {s.me.requests ? <MenuItem to="/requests">Requests</MenuItem> : null}
       {s.profile.kind === "adult" && s.me.account.isAdmin ? (
         <MenuItem to="/admin/" reload>
