@@ -330,12 +330,15 @@
     font-weight: 500;
   }
   .tag .box {
+    display: inline-flex;
     width: 1.05em;
     height: 1.05em;
-    border: 0.11em solid var(--muted);
-    border-radius: 0.25em;
-    position: relative;
+    color: var(--muted);
     flex: none;
+  }
+  .tag .box svg {
+    width: 100%;
+    height: 100%;
   }
   .tag[aria-pressed="true"],
   .tag.on {
@@ -345,20 +348,7 @@
   }
   .tag[aria-pressed="true"] .box,
   .tag.on .box {
-    background: var(--amber);
-    border-color: var(--amber);
-  }
-  .tag[aria-pressed="true"] .box::after,
-  .tag.on .box::after {
-    content: "";
-    position: absolute;
-    left: 0.27em;
-    top: 0.04em;
-    width: 0.28em;
-    height: 0.56em;
-    border: solid var(--bg);
-    border-width: 0 0.14em 0.14em 0;
-    transform: rotate(45deg);
+    color: var(--amber);
   }
   .qb {
     padding: 0 10px;
@@ -1030,17 +1020,17 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--amber);
+    color: var(--amber);
     box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+  }
+  .dot svg {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
   .round .dot {
     top: 14%;
     right: 14%;
-  }
-  .dot.half {
-    box-sizing: border-box;
-    border: 1px solid var(--amber);
-    background: linear-gradient(to right, var(--amber) 50%, transparent 50%);
   }
   .back {
     display: inline-flex;

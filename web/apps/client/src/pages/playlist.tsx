@@ -29,7 +29,7 @@ import {
 } from "@rabbit-ears/core/progress";
 import type { Rules } from "@rabbit-ears/core/rules";
 import { startRun } from "@rabbit-ears/core/shuffle-run";
-import { markWatched, watchStatus, type WatchStatus } from "@rabbit-ears/core/watched";
+import { markWatched, watchStatus } from "@rabbit-ears/core/watched";
 import { ErrorLine, Icon, Menu, MenuItem, MenuRule, toast, messageOf } from "@rabbit-ears/web-ui";
 import { AddToPlaylist, AddToStation } from "../components/add-to-playlist";
 import { ConfirmDelete, NameDialog } from "../components/dialogs";
@@ -40,34 +40,11 @@ import { PlaylistCover } from "../components/playlist-tiles";
 import { RuleEditor } from "../components/rule-editor";
 import { ShareDialog } from "../components/share-dialog";
 import { SmartBadge } from "../components/status-marks";
-import { BackLink, WatchDot } from "../components/tile";
+import { BackLink, WatchDot, WatchIcon } from "../components/tile";
 import { useWatchTogether } from "../components/together-row";
 import { playlistWatch } from "../components/entry-list";
 import { usePlay } from "../music/play";
 import { useSession } from "../session";
-
-const RING = "M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16z";
-const HALF = "M12 4a8 8 0 0 0 0 16z";
-
-/** A full dot for unwatched, a half one for partial and a ring for watched. */
-function WatchIcon({ status }: { status: WatchStatus }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={16}
-      height={16}
-      aria-hidden="true"
-      fill={status === "unwatched" ? "currentColor" : "none"}
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={RING} />
-      {status === "partial" ? <path d={HALF} fill="currentColor" /> : null}
-    </svg>
-  );
-}
 
 type Dialogs = { open: "share" | "rename" | "delete" } | { open: "rules"; rules: Rules };
 

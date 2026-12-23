@@ -22,6 +22,17 @@ export const captionOf = (i: Item, seasons?: number) =>
       ? episodeSubOut(i, i.showTitle)
       : showSub(i, seasons);
 
+const WATCH_ICONS = {
+  unwatched: "circle-filled",
+  partial: "contrast-filled-mirrored",
+  watched: "circle",
+} as const;
+
+/** A full dot for unwatched, a half one for partial and a ring for watched. */
+export const WatchIcon = ({ status, size = 16 }: { status: WatchStatus; size?: number }) => (
+  <Icon name={WATCH_ICONS[status]} size={size} />
+);
+
 /** The mark on a tile's art: a full dot for unwatched, a half one for partial, none once watched. */
 export function WatchDot({ status }: { status: WatchStatus }) {
   if (status === "watched") return null;
@@ -30,7 +41,9 @@ export function WatchDot({ status }: { status: WatchStatus }) {
       className={status === "partial" ? "dot half" : "dot"}
       role="img"
       aria-label={status === "partial" ? "Partly watched" : "Unwatched"}
-    />
+    >
+      <WatchIcon status={status} size={10} />
+    </span>
   );
 }
 

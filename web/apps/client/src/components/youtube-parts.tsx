@@ -21,7 +21,7 @@ import type { WatchScope } from "../live";
 import { useSession } from "../session";
 import { SelectList, SelectTile } from "./youtube-select";
 import { keepInAddress } from "./controls";
-import { WatchDot, WatchedBar } from "./tile";
+import { WatchDot, WatchedBar, WatchIcon } from "./tile";
 
 export type Video = Schemas["YouTubeVideo"];
 export type Channel = Schemas["YouTubeChannel"];
@@ -37,29 +37,6 @@ const PAGE = 60;
 /** What watching changes in a list of videos: their own marks, and, where the list is picked or ordered by watching, which they are. */
 const videosWatch = (query: VideoQuery, shown: Video[]): WatchScope =>
   query.unwatched || query.sort === "played" ? "aggregate" : shown.map((v) => v.id);
-const RING = "M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16z";
-const HALF = "M12 4a8 8 0 0 0 0 16z";
-
-/** A full dot for unwatched, a half one for partial and a ring for watched. */
-export function WatchIcon({ status, size = 16 }: { status: WatchStatus; size?: number }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      aria-hidden="true"
-      fill={status === "unwatched" ? "currentColor" : "none"}
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={RING} />
-      {status === "partial" ? <path d={HALF} fill="currentColor" /> : null}
-    </svg>
-  );
-}
-
 /** The icon-only button that marks a page's item watched, or unwatched once it is; onToggle gets the target. */
 export function WatchToggle({
   status,

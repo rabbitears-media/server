@@ -134,6 +134,13 @@ export function useControls(
   return { state: offered(asked), applied: offered(applied), change };
 }
 
+/** A filter's checkbox: drawn checked once the filter is on. */
+const Box = ({ on }: { on: boolean }) => (
+  <span className="box" aria-hidden="true">
+    <Icon name={on ? "square-check" : "square"} size={14} />
+  </span>
+);
+
 /** Gives el to a ref the menu's trigger props carry, beside the one this file keeps. */
 function hand(ref: Ref<HTMLButtonElement>, el: HTMLButtonElement | null) {
   if (typeof ref === "function") ref(el);
@@ -203,7 +210,7 @@ export function Controls({
               aria-pressed={s.on.has(k)}
               onClick={() => flip(k)}
             >
-              <span className="box" aria-hidden="true" />
+              <Box on={s.on.has(k)} />
               {label}
             </button>
           ))}
@@ -223,7 +230,7 @@ export function Controls({
                     hand(t.ref, el);
                   }}
                 >
-                  <span className="box" aria-hidden="true" />
+                  <Box on={valueOf(p.field) !== undefined} />
                   <span>
                     {valueOf(p.field) === undefined
                       ? p.def.label
