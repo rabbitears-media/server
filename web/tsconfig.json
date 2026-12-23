@@ -7,6 +7,7 @@
   "include": [
     "vitest.config.ts",
     "vite.shared.ts",
+    "vite.shared.test.ts",
     "playwright.config.ts",
     "playwright.screenshots.config.ts",
     "eslint.config.js",

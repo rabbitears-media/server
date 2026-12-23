@@ -27,7 +27,8 @@ export const apiProxy = {
 /**
  * Emits open-source.json beside the bundle: every third-party package the build bundles, and
  * Lucide, whose icons are generated into the source, as [{ name, version, license, text }]
- * ordered by name, which the Credits pane lists.
+ * ordered by name, which the Credits pane lists. A dev server has no bundle to read, so it
+ * answers an empty list, which the pane leaves out.
  */
 export function openSourceLicenses(): PluginOption {
   let found: Dependency[] = [];
@@ -39,6 +40,17 @@ export function openSourceLicenses(): PluginOption {
         },
       },
     }),
+    {
+      name: "open-source-licenses-dev",
+      apply: "serve",
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          if (req.url?.split("?")[0] !== `${server.config.base}open-source.json`) return next();
+          res.setHeader("content-type", "application/json");
+          res.end("[]");
+        });
+      },
+    },
     {
       name: "open-source-licenses",
       apply: "build",

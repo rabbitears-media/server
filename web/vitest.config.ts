@@ -5,6 +5,8 @@ export default defineConfig({
     projects: [
       "packages/*",
       "apps/*",
+      // The Vite plugins every app shares.
+      { test: { name: "vite", include: ["vite.shared.test.ts"], environment: "node" } },
       // The screenshot tooling's own checks.
       { test: { name: "screenshots", include: ["screenshots/*.test.ts"], environment: "node" } },
     ],
