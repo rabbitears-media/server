@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { agoShort, local } from "@rabbit-ears/core/admin-format";
 import type { Schemas } from "@rabbit-ears/core";
-import { Dialog, ErrorLine, messageOf } from "@rabbit-ears/web-ui";
+import { Dialog, ErrorLine, Icon, messageOf } from "@rabbit-ears/web-ui";
 
 export const Sub = ({ children }: { children: ReactNode }) => (
   <span className="sub">{children}</span>
@@ -260,6 +260,9 @@ export function Grid<T>({
                     onClick={() => setOrder((o) => ({ by: i, dir: o.by === i ? -o.dir : 1 }))}
                   >
                     {c.name}
+                    {i === order.by ? (
+                      <Icon name={order.dir > 0 ? "chevron-up" : "chevron-down"} size={12} />
+                    ) : null}
                   </button>
                 ) : null}
               </th>

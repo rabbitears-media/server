@@ -42,7 +42,7 @@ test("the editor previews and saves an occasion's wash, and the list switches it
   const saved = await (await request.get(christmas, { headers })).json();
   expect(saved.wash).toEqual({ strength: 320, brightness: 15, sharpness: 0, reach: 100 });
 
-  await page.getByRole("link", { name: "‹ Occasions" }).click();
+  await page.locator("a.back", { hasText: "Occasions" }).click();
   const sw = page.getByRole("switch", { name: "Christmas active" });
   await expect(sw).toBeChecked();
   await expect(page.locator("tbody tr")).toHaveCount(16);

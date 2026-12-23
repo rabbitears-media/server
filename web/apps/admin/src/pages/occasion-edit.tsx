@@ -13,7 +13,7 @@ import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
 import { ok, type Schemas } from "@rabbit-ears/core";
 import { washBackground } from "@rabbit-ears/core/wash";
 import { far, longDate, range, season, startOfDay } from "@rabbit-ears/core/occasion-dates";
-import { Art, ErrorLine, Field, Input, messageOf } from "@rabbit-ears/web-ui";
+import { Art, ErrorLine, Field, Icon, Input, messageOf } from "@rabbit-ears/web-ui";
 import { Card, Confirming, Dangers, Setting, Sub, Table, Tag } from "../components/common";
 import { members } from "../components/occasion-members";
 import { useAdmin } from "../session";
@@ -230,7 +230,8 @@ function Editor({ saved }: { saved?: Occasion }) {
   return (
     <div className="stack">
       <Link className="back" to="/occasions">
-        ‹ Occasions
+        <Icon name="chevron-left" size={16} />
+        Occasions
       </Link>
       <div className="head">
         <h1>{current?.name ?? "New occasion"}</h1>
@@ -330,7 +331,7 @@ function Editor({ saved }: { saved?: Occasion }) {
                             aria-label={`Remove date ${x}`}
                             onClick={() => setDates(dates.filter((y) => y !== x))}
                           >
-                            ×
+                            <Icon name="x" size={16} />
                           </button>
                         </span>
                       ))}
@@ -389,7 +390,7 @@ function Editor({ saved }: { saved?: Occasion }) {
                         aria-label={`Remove keyword ${k}`}
                         onClick={() => setKeywords(keywords.filter((x) => x !== k))}
                       >
-                        ×
+                        <Icon name="x" size={16} />
                       </button>
                     </span>
                   ))}
@@ -431,7 +432,7 @@ function Editor({ saved }: { saved?: Occasion }) {
                     aria-label={`Remove phrase ${p}`}
                     onClick={() => setPhrases(phrases.filter((x) => x !== p))}
                   >
-                    ×
+                    <Icon name="x" size={16} />
                   </button>
                 </span>
               ))}
@@ -682,7 +683,7 @@ function TitlesCard({ occasionId }: { occasionId: string }) {
                   )
                 }
               >
-                ×
+                <Icon name="x" size={16} />
               </button>,
             ])}
           />

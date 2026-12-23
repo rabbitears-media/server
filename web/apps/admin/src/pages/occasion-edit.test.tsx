@@ -358,9 +358,11 @@ describe("edit occasion", () => {
     expect(aria("Days before").value).toBe("40");
     expect(aria("Days after").value).toBe("5");
     expect(chips()).toEqual(["207317", "65"]);
-    expect(screen.getByRole("link", { name: "‹ Occasions" }).getAttribute("href")).toBe(
+    const back = document.querySelector("a.back")!;
+    expect([back.textContent, back.getAttribute("href")]).toEqual([
+      "Occasions",
       "/admin/occasions",
-    );
+    ]);
     expect(screen.getByRole("link", { name: "Cancel" }).getAttribute("href")).toBe(
       "/admin/occasions",
     );
@@ -522,9 +524,9 @@ describe("edit occasion", () => {
       [...tr.querySelectorAll("td")].map((td) => td.textContent),
     );
     expect(rows).toEqual([
-      ["The Snow Globe Inn", "Movie", "2019", "Keyword", "×"],
-      ["Tinsel Street", "Show", "2023", "Keyword", "×"],
-      ["A Lantern for December", "Movie", "2022", "Added", "×"],
+      ["The Snow Globe Inn", "Movie", "2019", "Keyword", ""],
+      ["Tinsel Street", "Show", "2023", "Keyword", ""],
+      ["A Lantern for December", "Movie", "2022", "Added", ""],
     ]);
     expect(sec.querySelector("tbody tr [data-art]")!.getAttribute("data-art")).toBe(
       `/api/v2/artwork/w500/${uid(11)}.jpg`,

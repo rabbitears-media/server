@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { WATCH_TOGETHER } from "@rabbit-ears/core/copy";
 import { ApiError, ok, paged, type Schemas } from "@rabbit-ears/core";
-import { Avatar, Field, Input, Menu, MenuItem, messageOf, toast } from "@rabbit-ears/web-ui";
+import { Avatar, Field, Icon, Input, Menu, MenuItem, messageOf, toast } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
 import { AskDialog, dayOf, Heading } from "./ui";
 
@@ -215,7 +215,7 @@ export default function Friends() {
                         aria-label={`More for ${f.name}`}
                         {...p}
                       >
-                        …
+                        <Icon name="ellipsis" size={16} />
                       </button>
                     )}
                   >
