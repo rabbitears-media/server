@@ -6,7 +6,8 @@
       "getShowProgress reads one show's progress, with seasonProgress giving each season's episode counts and watchStep.",
       "Synced copies carry what each title shows under the metadata settings as the tables shown_metadata, shown_genre, shown_credit and shown_keyword; the views item_shown, item_genre_shown, credit_shown, item_keyword_shown, metadata_setting, item_file, profile_home_row, occasion_member, music_artist, music_album, music_song, and playlist_row as a client's own play order, are deprecated and still answer as before.",
       "Changing the metadata settings makes apps fetch a fresh synced copy.",
-      "The hourly Schedule stations task deletes a station's idents once they have aired instead of a day after they were made, so they take a few hours' worth of disk rather than a day's."
+      "The hourly Schedule stations task deletes a station's idents once they have aired instead of a day after they were made, so they take a few hours' worth of disk rather than a day's.",
+      "A playlist entry for a collection with no playable movies and one in progress answers again; the request for it was dropped."
     ]
   },
   {
