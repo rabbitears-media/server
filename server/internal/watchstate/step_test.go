@@ -56,3 +56,15 @@ func TestContainerStep(t *testing.T) {
 		}
 	}
 }
+
+func TestContainerStepTakesCountsThatDisagree(t *testing.T) {
+	for _, c := range []struct {
+		total, watched int
+		started        bool
+		want           int
+	}{{0, -1, true, 100}, {4, -2, true, 5}, {4, -2, false, 0}} {
+		if got := watchstate.ContainerStep(c.total, c.watched, c.started); got != c.want {
+			t.Errorf("ContainerStep(%d, %d, %v) = %d, want %d", c.total, c.watched, c.started, got, c.want)
+		}
+	}
+}

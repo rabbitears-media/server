@@ -28,9 +28,9 @@ export function titleStep(watched: boolean, positionMs: number, durationMs?: num
  * when none is watched or started, else the watched share.
  */
 export function containerStep({ total, watched, started }: Counts): WatchStep {
-  if (watched >= total) return 100;
+  if (total <= 0 || watched >= total) return 100;
   if (watched <= 0 && !started) return 0;
-  return partly(watched, total);
+  return partly(Math.max(watched, 0), total);
 }
 
 const WATCH_ICONS = {

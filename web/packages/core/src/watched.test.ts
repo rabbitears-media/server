@@ -26,6 +26,12 @@ describe("containerStep", () => {
   it.each(vectors.containers)("$name is $step", (c) => {
     expect(containerStep({ total: c.total, watched: c.watched, started: c.started })).toBe(c.step);
   });
+
+  it("takes counts that disagree, as a playlist's rows of a collection and its unwatched do", () => {
+    expect(containerStep({ total: 0, watched: -1, started: true })).toBe(100);
+    expect(containerStep({ total: 4, watched: -2, started: true })).toBe(5);
+    expect(containerStep({ total: 4, watched: -2, started: false })).toBe(0);
+  });
 });
 
 describe("watchIcon", () => {

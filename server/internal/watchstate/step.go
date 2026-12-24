@@ -23,15 +23,17 @@ func TitleStep(watched bool, positionMs int64, durationMs *int64) int {
 // ContainerStep is the step of a container with total titles the profile
 // may see, watched of them watched and started whether any has a resume
 // position: 100 when empty or all are watched, 0 when none is watched or
-// started, else the watched share.
+// started, else the watched share. A caller's counts may disagree, as a
+// playlist's rows of a collection and the collection's own unwatched
+// count do, so no total is empty and a negative watched is none.
 func ContainerStep(total, watched int, started bool) int {
 	switch {
-	case watched >= total:
+	case total <= 0 || watched >= total:
 		return 100
 	case watched <= 0 && !started:
 		return 0
 	}
-	return partly(int64(watched), int64(total))
+	return partly(int64(max(watched, 0)), int64(total))
 }
 
 // partly is n's share of of as a percent rounded up to a multiple of 5,
