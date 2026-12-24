@@ -80,6 +80,18 @@ export async function showProgress(ctx: ViewerCtx): Promise<Map<string, Schemas[
   return new Map(all.map((p) => [p.showId, p]));
 }
 
+/** The profile's progress through one show, with each season's (seasonProgress). */
+export const oneShowProgress = (ctx: ViewerCtx, showId: string) =>
+  ok(
+    ctx.api.GET("/profiles/{profileId}/show-progress/{showId}", {
+      params: { path: { profileId: ctx.profile.id, showId } },
+    }),
+  );
+
+/** A season's step in its show's progress; a season the progress omits has nothing to watch. */
+export const seasonStep = (p: Schemas["ShowProgress"], seasonId: string) =>
+  p.seasonProgress?.find((s) => s.seasonId === seasonId)?.watchStep ?? 100;
+
 /** The movie, show, season or episode id names; undefined for one the profile cannot see or of another kind. */
 export const findItem = (ctx: ViewerCtx, id: string): Promise<Item | undefined> =>
   getItem(ctx, id).catch((e) => {

@@ -1225,6 +1225,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/profiles/{profileId}/show-progress/{showId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: components["parameters"]["ProfileId"];
+                showId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The profile's progress through one show, with each of its seasons'.
+         * @description As listShowProgress has the show, with seasonProgress. A show the profile may not see, or an item that is not a show, answers 404.
+         */
+        get: operations["getShowProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/profiles/{profileId}/up-next/{itemId}": {
         parameters: {
             query?: never;
@@ -6972,7 +6995,11 @@ export interface components {
              * @description The instant of the write that set it, as the client gave it; the latest wins.
              */
             changedAt: string;
+            /** @description The title's step, its position a share of the runtime of the edition editionId names, else of the default edition. A title with no watch state is at 0. Always sent; optional so a copy a client stored before the field existed still reads. */
+            watchStep?: components["schemas"]["WatchStep"];
         };
+        /** @description How much of a title or container the profile has watched, as the clients' watched marks draw it: 0 unwatched, 5 to 95 partly, 100 watched. A movie, episode or YouTube video is 100 once watched, while being watched again too; else 0 without a resume position; else its position as a percent of its runtime rounded up to a multiple of 5 and held to 5..95, or 5 when the runtime is unknown. A show, season, TMDB collection, YouTube channel or playlist counts the titles the profile may see: 100 with none or all of them watched; 0 with none watched and none with a resume position; else the watched percent rounded up to a multiple of 5 and held to 5..95. The server's fixtures/watch-step.json lists cases. */
+        WatchStep: number;
         WatchStateInput: {
             watched: boolean;
             /**
@@ -7018,6 +7045,20 @@ export interface components {
             lastPlayedAt?: string;
             /** @description Of the show's episodes in play order, its specials (season 0) only when it has no others: the episode in progress, the latest played of several. Else the episode right after the latest played watched one, watched or not. Else, with none watched or the latest played watched one the last, the first unwatched episode, or none and this is absent. putWatchState and putWatchStates count as playing: marking an episode watched moves this to the one after it, unless another is in progress, and marking one unwatched makes it this when it is right after the latest played watched one and none is in progress. */
             nextEpisodeId?: components["schemas"]["Id"];
+            /** @description Over episodes and inProgress. Always sent; optional so a copy a client stored before the field existed still reads. */
+            watchStep?: components["schemas"]["WatchStep"];
+            /** @description Each season the profile may see, specials included, by season number with specials (season 0 or none) last. Present only on getShowProgress. */
+            seasonProgress?: components["schemas"]["SeasonProgress"][];
+        };
+        SeasonProgress: {
+            seasonId: components["schemas"]["Id"];
+            /** @description Its episodes the profile may see. */
+            episodes: number;
+            /** @description Of those, the ones not marked watched. */
+            unwatched: number;
+            /** @description Of those, one has a resume position, watched or not. */
+            inProgress: boolean;
+            watchStep: components["schemas"]["WatchStep"];
         };
         /** @description What Up next plays: item for a movie or episode, video for a YouTube video. Play it with startPlayback, its itemId, its editionId, and the playlistId and index, or collectionId, it came from. */
         UpNext: {
@@ -8112,6 +8153,8 @@ export interface components {
             videoCount: number;
             /** @description Of those, how many the active profile has not watched. */
             unwatchedCount: number;
+            /** @description The active profile's, over its videos, a video with a resume position counting as started. Always sent; optional so a copy a client stored before the field existed still reads. */
+            watchStep?: components["schemas"]["WatchStep"];
             /**
              * Format: date
              * @description Publish date of its newest video in the library.
@@ -8167,6 +8210,8 @@ export interface components {
              * @description The active profile's resume position; 0 when none.
              */
             positionMs: number;
+            /** @description The active profile's, its position a share of durationMs. Always sent; optional so a copy a client stored before the field existed still reads. */
+            watchStep?: components["schemas"]["WatchStep"];
             /** Format: date-time */
             lastPlayedAt?: string;
             /** @description YouTube's video id, when a sidecar names it. */
@@ -8227,6 +8272,8 @@ export interface components {
             itemCount: number;
             /** @description Of those rows, how many the active profile has not marked watched; the playlist is watched when it is 0 with itemCount above 0. Absent for a music playlist, which is never watched. Always sent otherwise; optional so a copy a client stored before the field existed still reads. */
             unwatchedCount?: number;
+            /** @description The active profile's, over the rows itemCount counts, a row counted as often as it appears. Absent for a music playlist. Always sent otherwise; optional so a copy a client stored before the field existed still reads. */
+            watchStep?: components["schemas"]["WatchStep"];
             /**
              * Format: int64
              * @description The play order's rows' edition runtimes added up.
@@ -8392,6 +8439,8 @@ export interface components {
              * @description Those rows' edition runtimes added up.
              */
             durationMs: number;
+            /** @description The active profile's: a movie, episode or video entry's is its WatchState.watchStep, a container's is over the rows itemCount counts, and either is 100 while itemCount is 0. Absent for a song, album or artist. Always sent otherwise; optional so a copy a client stored before the field existed still reads. */
+            watchStep?: components["schemas"]["WatchStep"];
             item?: components["schemas"]["Item"];
             show?: components["schemas"]["Item"];
             artist?: components["schemas"]["MusicArtist"];
@@ -8475,6 +8524,8 @@ export interface components {
             unwatchedCount: number;
             /** @description Of those, one has a resume position for the active profile, watched or not. */
             inProgress: boolean;
+            /** @description The active profile's, over movieCount, unwatchedCount and inProgress. Always sent; optional so a copy a client stored before the field existed still reads. */
+            watchStep?: components["schemas"]["WatchStep"];
             /** @description Server-relative URL of the collection's poster: its own TMDB image, else its first movie's in listCollectionMovies order for the active profile, served by getArtwork; it changes exactly when the image does. Absent when there is none. */
             posterUrl?: string;
             /** @description Server-relative URL of the collection's backdrop, as posterUrl, served by getArtwork; it changes exactly when the image does. Absent when there is none. */
@@ -11511,6 +11562,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShowProgressPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getShowProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: components["parameters"]["ProfileId"];
+                showId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Show progress. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowProgress"];
                 };
             };
             400: components["responses"]["BadRequest"];

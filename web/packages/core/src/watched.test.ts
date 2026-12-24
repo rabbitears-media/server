@@ -1,5 +1,53 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { watchStatus } from "./watched";
+import { containerStep, stepLabel, titleStep, watchIcon, watchStatus } from "./watched";
+
+// The server's cases, which every client's tests check.
+const vectors = JSON.parse(
+  readFileSync(new URL("../../../../fixtures/watch-step.json", import.meta.url), "utf8"),
+) as {
+  titles: {
+    name: string;
+    watched: boolean;
+    positionMs: number;
+    durationMs: number | null;
+    step: number;
+  }[];
+  containers: { name: string; total: number; watched: number; started: boolean; step: number }[];
+};
+
+describe("titleStep", () => {
+  it.each(vectors.titles)("$name is $step", (c) => {
+    expect(titleStep(c.watched, c.positionMs, c.durationMs)).toBe(c.step);
+  });
+});
+
+describe("containerStep", () => {
+  it.each(vectors.containers)("$name is $step", (c) => {
+    expect(containerStep({ total: c.total, watched: c.watched, started: c.started })).toBe(c.step);
+  });
+});
+
+describe("watchIcon", () => {
+  it("is a full dot unwatched, a wedge of what is left partly, and a ring watched", () => {
+    expect(watchIcon(0)).toBe("circle-filled");
+    expect(watchIcon(5)).toBe("circle-wedge-5");
+    expect(watchIcon(50)).toBe("circle-wedge-50");
+    expect(watchIcon(95)).toBe("circle-wedge-95");
+    expect(watchIcon(100)).toBe("circle");
+  });
+  it("has an icon for every step", () => {
+    for (let s = 0; s <= 100; s += 5) expect(watchIcon(s)).toBeTruthy();
+  });
+});
+
+describe("stepLabel", () => {
+  it("names the share watched", () => {
+    expect(stepLabel(0)).toBe("Unwatched");
+    expect(stepLabel(35)).toBe("35% watched");
+    expect(stepLabel(100)).toBe("Watched");
+  });
+});
 
 describe("watchStatus of a single title", () => {
   it("is unwatched with no state, or no position and not watched", () => {
