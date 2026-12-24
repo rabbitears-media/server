@@ -48,6 +48,27 @@ it("fills only the half of contrast, mirrored", () => {
   expect(half[1].transform).toBe("matrix(-1 0 0 1 24 0)");
 });
 
+it("lays over a wedge entry's circle the share a watch step leaves, from 12 o'clock clockwise", () => {
+  const circle: Element[] = [["circle", { cx: "12", cy: "12", r: "10" }]];
+  const wedge = (step: number) => iconElements(`circle:wedge-${step}`, circle);
+  expect(wedge(25)).toEqual([
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["path", { d: "M12 12 L22 12 A10 10 0 1 1 12 2 Z", fill: "currentColor" }],
+  ]);
+  expect(wedge(50)[1][1].d).toBe("M12 12 L12 22 A10 10 0 0 1 12 2 Z");
+  expect(wedge(75)[1][1].d).toBe("M12 12 L2 12 A10 10 0 0 1 12 2 Z");
+  expect(wedge(5)[1][1].d).toBe("M12 12 L15.09 2.489 A10 10 0 1 1 12 2 Z");
+  expect(iconName("circle:wedge-5")).toBe("circle-wedge-5");
+  expect(baseName("circle:wedge-95")).toBe("circle");
+});
+
+it("refuses a wedge outside 1..99 or over an icon without a circle", () => {
+  const circle: Element[] = [["circle", { cx: "12", cy: "12", r: "10" }]];
+  expect(() => iconElements("circle:wedge-0", circle)).toThrow(/1 to 99/);
+  expect(() => iconElements("circle:wedge-100", circle)).toThrow(/1 to 99/);
+  expect(() => iconElements("lock:wedge-5", padlock)).toThrow(/circle/);
+});
+
 it("names the icon an entry generates and the Lucide icon it draws", () => {
   expect(iconName("contrast:filled:mirrored")).toBe("contrast-filled-mirrored");
   expect(baseName("contrast:filled:mirrored")).toBe("contrast");

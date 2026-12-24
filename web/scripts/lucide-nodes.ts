@@ -1,13 +1,15 @@
 // How an entry of packages/web-ui/lucide-icons.json becomes a generated icon. An entry is a Lucide
-// name, optionally followed by :filled and then :mirrored; the generated name joins its parts
-// with dashes ("play:filled" is "play-filled").
+// name, optionally followed by :filled, then :mirrored, then :wedge-N; the generated name joins its
+// parts with dashes ("play:filled" is "play-filled"). :wedge-N, N from 1 to 99, lays over the
+// icon's first circle a filled wedge of the share a watch step of N leaves: the circle cleared
+// clockwise from 12 o'clock through N percent of a turn.
 export type Element = [tag: string, attrs: Record<string, string>, children?: Element[]];
 export type Nodes = Record<string, Element[]>;
 
 /** The elements of a filled icon that stay stroke-only: contrast's circle encloses the half the fill shades. */
 const OUTLINED: Record<string, number[]> = { contrast: [0] };
 
-const SPEC = /^([a-z0-9-]+)(:filled)?(:mirrored)?$/;
+const SPEC = /^([a-z0-9-]+)(:filled)?(:mirrored)?(?::wedge-(\d+))?$/;
 const FILLABLE = new Set(["circle", "rect", "ellipse", "polygon"]);
 
 /** Whether every subpath of a path's data ends in z. */
@@ -16,9 +18,31 @@ const closed = (d: string) => d.split(/(?=[Mm])/).every((sub) => /[zZ]\s*$/.test
 const split = (spec: string) => {
   const m = SPEC.exec(spec);
   if (!m)
-    throw new Error(`${spec}: an icon is a Lucide name, then optionally :filled, then :mirrored`);
-  return { base: m[1], filled: !!m[2], mirrored: !!m[3] };
+    throw new Error(
+      `${spec}: an icon is a Lucide name, then optionally :filled, then :mirrored, then :wedge-N`,
+    );
+  return {
+    base: m[1],
+    filled: !!m[2],
+    mirrored: !!m[3],
+    wedge: m[4] === undefined ? undefined : Number(m[4]),
+  };
 };
+
+/** A coordinate as Lucide writes one: at most three decimals, no trailing zeros. */
+const coord = (n: number) => String(Number(n.toFixed(3)));
+
+/** The wedge of circle c that step percent cleared clockwise from 12 o'clock leaves. */
+function wedgeOf(spec: string, step: number, c: Element | undefined): Element {
+  if (step < 1 || step > 99) throw new Error(`${spec}: a wedge is 1 to 99`);
+  if (!c) throw new Error(`${spec}: a wedge needs a circle to lie over`);
+  const [cx, cy, r] = [c[1].cx, c[1].cy, c[1].r].map(Number);
+  const a = (2 * Math.PI * step) / 100;
+  const [x, y] = [coord(cx + r * Math.sin(a)), coord(cy - r * Math.cos(a))];
+  const large = step < 50 ? 1 : 0;
+  const d = `M${cx} ${cy} L${x} ${y} A${r} ${r} 0 ${large} 1 ${cx} ${cy - r} Z`;
+  return ["path", { d, fill: "currentColor" }];
+}
 
 export const iconName = (spec: string) => spec.replaceAll(":", "-");
 
@@ -44,7 +68,18 @@ const startOf = ([tag, a]: Element): [number, number] => {
 
 /** The elements of the icon an entry names, drawn from the elements of its Lucide icon. */
 export function iconElements(spec: string, elements: Element[]): Element[] {
-  const { base, filled, mirrored } = split(spec);
+  const { base, filled, mirrored, wedge } = split(spec);
+  if (wedge !== undefined) {
+    const drawn = iconElements(spec.replace(/:wedge-\d+$/, ""), elements);
+    return [
+      ...drawn,
+      wedgeOf(
+        spec,
+        wedge,
+        elements.find(([tag]) => tag === "circle"),
+      ),
+    ];
+  }
   const isClosed = ([tag, attrs]: Element) =>
     FILLABLE.has(tag) || (tag === "path" && closed(attrs.d));
   const isShape = (el: Element, i: number) => isClosed(el) && !OUTLINED[base]?.includes(i);
