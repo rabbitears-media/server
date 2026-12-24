@@ -90,6 +90,27 @@ makes to one locally is replaced by the server's value on the next sync.
 The replica's views read the replacements, so a local write to a deprecated
 column changes what a profile sees only after that sync.
 
+------------------------------------------------------------------------
+## Replica views
+Every snapshot of sync schema 1 still carries each, with its columns, over the
+replica's own tables. Server writes to the tables they read reach the replica
+as before, so each changes when it did.
+
+| View                 | Since  | Replacement                                                                                                                | Answers now                                                                                                            |
+|----------------------|--------|----------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------|
+| `item_shown`         | 0.59.0 | `shown_metadata`                                                                                                           | As before, from `item_metadata` and `server_info`: the rows of `shown_metadata`, with `fetched_at` and `retry_at` NULL |
+| `item_genre_shown`   | 0.59.0 | `shown_genre`                                                                                                              | As before, from `item_genre` and `server_info`: the rows of `shown_genre`                                              |
+| `credit_shown`       | 0.59.0 | `credit` joined to `shown_credit`                                                                                          | As before, from `credit` and `server_info`: the credits `shown_credit` names                                           |
+| `item_keyword_shown` | 0.59.0 | `shown_keyword`                                                                                                            | As before, from `item_keyword` and `server_info`: the rows of `shown_keyword`                                          |
+| `metadata_setting`   | 0.59.0 | `server_info.metadata_source` and `server_info.metadata_mode`                                                              | As before, from `server_info`                                                                                          |
+| `item_file`          | 0.59.0 | `edition` joined to `edition_file`                                                                                         | As before                                                                                                              |
+| `profile_home_row`   | 0.59.0 | `home_row`, then each kind it lacks, enabled, in the order `next_up`, `on_now`, `occasion`, `recently_added`, `new_videos` | As before, from `account` and `home_row`                                                                               |
+| `occasion_member`    | 0.59.0 | None; the client computes an occasion's members                                                                            | As before                                                                                                              |
+| `music_artist`       | 0.59.0 | None; the client computes it                                                                                               | As before                                                                                                              |
+| `music_album`        | 0.59.0 | None; the client computes it                                                                                               | As before                                                                                                              |
+| `music_song`         | 0.59.0 | None; the client computes it                                                                                               | As before                                                                                                              |
+| `playlist_row`       | 0.59.0 | None; the client computes its own play order                                                                               | As before; `profile_playlist` and `profile_station` read it and are not deprecated                                     |
+
 
 ------------------------------------------------------------------------
 *End of Deprecations*
