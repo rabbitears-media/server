@@ -1,5 +1,12 @@
 [
   {
+    "date": "2026-12-23",
+    "changes": [
+      "Synced copies carry what each title shows under the metadata settings as the tables shown_metadata, shown_genre, shown_credit and shown_keyword; the views item_shown, item_genre_shown, credit_shown, item_keyword_shown, metadata_setting, item_file, profile_home_row, occasion_member, music_artist, music_album, music_song, and playlist_row as a client's own play order, are deprecated and still answer as before.",
+      "Changing the metadata settings makes apps fetch a fresh synced copy."
+    ]
+  },
+  {
     "date": "2026-12-22",
     "changes": [
       "Each adult can turn their Gravatar picture off for themselves, as it is on for everyone to start with, and getMe says whether the server's gravatar setting is on.",
