@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -681,5 +682,58 @@ func TestChannelProgramListsOnlyWhatItsEncoderWrites(t *testing.T) {
 	list := e.playlist(got.Stream.StreamUrl, "#EXT-X-ENDLIST")
 	if ids, uris, _ := pieces(list); len(ids) == 0 || len(uris[ids[0]]) != 1 {
 		t.Fatalf("%v\n%s", ids, list)
+	}
+}
+
+// The hourly task deletes an ident once it has aired and slid out of every
+// playlist, and keeps the one on air and those to come.
+func TestScheduleDeletesIdentsThatHaveAired(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil || testing.Short() {
+		t.Skip("ffmpeg not installed")
+	}
+	e := newEnv(t)
+	gentle := e.film(e.library("movies"), "Gentle", "2001-01-01", "G")
+	e.file(gentle, 60000)
+	e.tracks(gentle)
+	// Gaps of 3, 2, 5 and 4 minutes, from 1, 5, 8 and 14 minutes past,
+	// told apart by their 6-second segments.
+	st, origin := e.lineup(air{gentle, 0}, air{gentle, 4 * 60}, air{gentle, 7 * 60}, air{gentle, 13 * 60}, air{gentle, 18 * 60})
+	s, err := e.svc.Stations.Repo().Get(st.Id)
+	must(t, err)
+	s.Timing = station.Continuous
+	must(t, e.svc.Stations.Repo().Update(s, nil))
+	now := origin
+	e.svc.Stations.Now = func() time.Time { return now }
+	idents := func() []int {
+		t.Helper()
+		dirs, err := filepath.Glob(filepath.Join(e.svc.Channels.IdentDir, "*", "*"))
+		must(t, err)
+		var out []int
+		for _, dir := range dirs {
+			segs, err := filepath.Glob(filepath.Join(dir, "*.m4s"))
+			must(t, err)
+			out = append(out, len(segs))
+		}
+		slices.Sort(out)
+		return out
+	}
+	for _, c := range []struct {
+		at   time.Duration
+		want []int
+	}{
+		{0, []int{20, 30, 40, 50}},
+		// The first ended 3.5 minutes ago; the second 30 seconds ago, and a
+		// playlist may still list its last segment.
+		{7*time.Minute + 30*time.Second, []int{20, 40, 50}},
+		// The second ended 3 minutes ago; the third is on air.
+		{10 * time.Minute, []int{40, 50}},
+	} {
+		now = origin.Add(c.at)
+		if _, err := e.svc.Channels.Schedule(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if got := idents(); !slices.Equal(got, c.want) {
+			t.Fatalf("at %s: idents of %v segments, want %v", c.at, got, c.want)
+		}
 	}
 }

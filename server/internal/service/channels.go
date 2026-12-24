@@ -36,6 +36,10 @@ const (
 	minIdent = time.Second
 	// identsAhead is how far ahead the hourly task renders idents.
 	identsAhead = 2 * time.Hour
+	// identsKept is how long an ident outlives its end: a playlist lists its
+	// last segment for channel.Back, and a player may fetch it from the
+	// last playlist that did. No player starts or seeks further back.
+	identsKept = 2 * channel.Back
 	// identPart is how much of a gap one rendered ident fills, so that
 	// tuning in to one not rendered yet waits seconds for it. The last
 	// part of a gap runs up to shortPart longer rather than leave a part
@@ -550,7 +554,7 @@ func (c *ChannelService) pieceAt(t *tuned, at, now time.Time) (*piece, error) {
 		return p, nil
 	}
 	p := &piece{Piece: channel.Piece{ID: id, Start: from, Durations: ident.Durations(until.Sub(from)), TS: snap.TS()},
-		dir: c.dir(st.ID, card, from, snap.TS()), card: card}
+		dir: c.dir(st.ID, card, from, until, snap.TS()), card: card}
 	t.pieces[id] = p
 	go func() { _ = c.render(c.ctx, p) }()
 	return p, nil
@@ -583,8 +587,10 @@ func identParts(from, until time.Time) []time.Time {
 	return append(parts, until)
 }
 
-func (c *ChannelService) dir(stationID uid.ID, card ident.Card, from time.Time, ts bool) string {
-	name := card.Key(from)
+// dir is where the ident of card from from until until is kept, named
+// for when it ends so the hourly task can delete it once it has aired.
+func (c *ChannelService) dir(stationID uid.ID, card ident.Card, from, until time.Time, ts bool) string {
+	name := strconv.FormatInt(until.UnixMilli(), 10) + "_" + card.Key(from)
 	if ts {
 		name += "-ts"
 	}
@@ -879,8 +885,9 @@ func (c *ChannelService) Schedule(ctx context.Context) (string, error) {
 
 // Prerender renders the ident of every gap that a movies or tv station's
 // schedule leaves within identsAhead, as a device that plays fragmented MP4
-// gets it, and deletes idents made more than a day ago. It returns how many
-// it rendered.
+// gets it, and deletes idents that ended more than identsKept ago, and
+// anything else there made more than a day ago. It returns how many it
+// rendered.
 func (c *ChannelService) Prerender(ctx context.Context) (int, error) {
 	all, err := c.stations.repo.All(-1, 0)
 	if err != nil {
@@ -909,7 +916,7 @@ func (c *ChannelService) Prerender(ctx context.Context) (int, error) {
 			parts := identParts(from, next.Start)
 			for k, from := range parts[:len(parts)-1] {
 				until := parts[k+1]
-				dir := c.dir(st.ID, card, from, false)
+				dir := c.dir(st.ID, card, from, until, false)
 				if _, err := os.Stat(dir); err == nil || !until.After(now) {
 					continue
 				}
@@ -926,6 +933,14 @@ func (c *ChannelService) Prerender(ctx context.Context) (int, error) {
 	}
 	stale, _ := filepath.Glob(filepath.Join(c.identDir(), "*", "*"))
 	for _, dir := range stale {
+		if ms, _, ok := strings.Cut(filepath.Base(dir), "_"); ok {
+			if end, err := strconv.ParseInt(ms, 10, 64); err == nil {
+				if now.Sub(time.UnixMilli(end)) > identsKept {
+					_ = os.RemoveAll(dir)
+				}
+				continue
+			}
+		}
 		if info, err := os.Stat(dir); err == nil && now.Sub(info.ModTime()) > 24*time.Hour {
 			_ = os.RemoveAll(dir)
 		}
