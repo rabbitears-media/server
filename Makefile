@@ -75,9 +75,9 @@ format: ## Formatters in place (the fix for `make style`)
 lint: ## Linters in every stack
 	@for s in $(STACKS); do $(MAKE) --no-print-directory -C $$s lint || exit $$?; done
 
-clean: ## Remove build products and fixtures
+clean: ## Remove build products and fetched fixtures
 	@for s in $(STACKS); do $(MAKE) --no-print-directory -C $$s clean || exit $$?; done
-	rm -rf fixtures
+	git clean -fdXq fixtures
 
 screenshots: ## Store screenshots from the demo server: screenshots/web/ and screenshots/server/
 	$(MAKE) --no-print-directory -C web screenshots

@@ -42,7 +42,8 @@ convenience, which don't often go together.
 - `server/` Go server and OpenAPI spec.
 - `web/` TypeScript web client (distributed with the server).
 - `scripts/` internal & dev tooling.
-- `fixtures/` CC media for integration tests.
+- `fixtures/` CC media for integration tests, fetched by `make fixtures`, and
+  `watch-step.json`, the watch step cases every client's tests check.
 - [docs/deprecations.md](docs/deprecations.md) what the API and sync schema
   deprecate, and how each still serves older clients.
 - `screenshots/` store screenshots, written by `make screenshots` from the

@@ -1,0 +1,39 @@
+{
+  "titles": [
+    { "name": "never played", "watched": false, "positionMs": 0, "durationMs": 3600000, "step": 0 },
+    { "name": "watched", "watched": true, "positionMs": 0, "durationMs": 3600000, "step": 100 },
+    { "name": "watched, rewatching", "watched": true, "positionMs": 1800000, "durationMs": 3600000, "step": 100 },
+    { "name": "position 1 ms", "watched": false, "positionMs": 1, "durationMs": 3600000, "step": 5 },
+    { "name": "exactly 5%", "watched": false, "positionMs": 180000, "durationMs": 3600000, "step": 5 },
+    { "name": "just past 5%", "watched": false, "positionMs": 180001, "durationMs": 3600000, "step": 10 },
+    { "name": "exactly half", "watched": false, "positionMs": 1800000, "durationMs": 3600000, "step": 50 },
+    { "name": "86%", "watched": false, "positionMs": 86, "durationMs": 100, "step": 90 },
+    { "name": "exactly 90%", "watched": false, "positionMs": 90, "durationMs": 100, "step": 90 },
+    { "name": "91%", "watched": false, "positionMs": 91, "durationMs": 100, "step": 95 },
+    { "name": "99.9%", "watched": false, "positionMs": 999, "durationMs": 1000, "step": 95 },
+    { "name": "at the end", "watched": false, "positionMs": 1000, "durationMs": 1000, "step": 95 },
+    { "name": "past the end", "watched": false, "positionMs": 2000, "durationMs": 1000, "step": 95 },
+    { "name": "unknown duration", "watched": false, "positionMs": 600000, "durationMs": null, "step": 5 },
+    { "name": "zero duration", "watched": false, "positionMs": 600000, "durationMs": 0, "step": 5 },
+    { "name": "unknown duration, never played", "watched": false, "positionMs": 0, "durationMs": null, "step": 0 },
+    { "name": "unknown duration, watched", "watched": true, "positionMs": 0, "durationMs": null, "step": 100 }
+  ],
+  "containers": [
+    { "name": "empty", "total": 0, "watched": 0, "started": false, "step": 100 },
+    { "name": "none watched, none started", "total": 10, "watched": 0, "started": false, "step": 0 },
+    { "name": "none watched, one started", "total": 10, "watched": 0, "started": true, "step": 5 },
+    { "name": "1 of 21", "total": 21, "watched": 1, "started": false, "step": 5 },
+    { "name": "1 of 20", "total": 20, "watched": 1, "started": false, "step": 5 },
+    { "name": "2 of 20", "total": 20, "watched": 2, "started": false, "step": 10 },
+    { "name": "1 of 3", "total": 3, "watched": 1, "started": false, "step": 35 },
+    { "name": "1 of 2", "total": 2, "watched": 1, "started": true, "step": 50 },
+    { "name": "2 of 3", "total": 3, "watched": 2, "started": false, "step": 70 },
+    { "name": "19 of 20", "total": 20, "watched": 19, "started": false, "step": 95 },
+    { "name": "20 of 21", "total": 21, "watched": 20, "started": false, "step": 95 },
+    { "name": "39 of 40", "total": 40, "watched": 39, "started": true, "step": 95 },
+    { "name": "all watched", "total": 40, "watched": 40, "started": false, "step": 100 },
+    { "name": "all watched, one rewatching", "total": 3, "watched": 3, "started": true, "step": 100 },
+    { "name": "one title, watched", "total": 1, "watched": 1, "started": false, "step": 100 },
+    { "name": "one title, started", "total": 1, "watched": 0, "started": true, "step": 5 }
+  ]
+}

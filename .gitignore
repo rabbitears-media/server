@@ -1,5 +1,6 @@
-# Media clips fetched by `make deps`.
-fixtures/
+# Media clips fetched by `make deps`; the watch step test vectors are kept.
+/fixtures/*
+!/fixtures/watch-step.json
 
 build/
 dist/
