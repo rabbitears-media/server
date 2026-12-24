@@ -425,6 +425,11 @@ const Runtime = `(SELECT COALESCE(re.runtime_ms, (SELECT f.duration_ms FROM edit
 // reading x first, never the whole library.
 var visible = ` FROM x CROSS JOIN item ON item.id = x.item_id WHERE ` + Playable + ` AND ` + item.VisibleWhere
 
+// watchedVisible is visible with each row's watch state w of the account
+// bound at ?11.
+var watchedVisible = ` FROM x CROSS JOIN item ON item.id = x.item_id LEFT JOIN watch_state w ON w.account_id = ?11 AND w.item_id = x.item_id
+	WHERE ` + Playable + ` AND ` + item.VisibleWhere
+
 // Playable keeps the rows of x whose edition, if any, has a file left.
 const Playable = `(x.edition_id IS NULL OR EXISTS (SELECT 1 FROM edition_file vf WHERE vf.edition_id = x.edition_id))`
 
@@ -496,12 +501,45 @@ func (r *Repo) Totals(playlistID uid.ID, a item.Audience) (count int, durationMs
 }
 
 // Unwatched is how many rows of the playlist's play order the audience may
-// see that the account has not marked watched.
-func (r *Repo) Unwatched(playlistID, accountID uid.ID, a item.Audience) (n int, err error) {
-	err = r.d.QueryRow(expansion+`SELECT COUNT(*)`+visible+` AND NOT EXISTS (SELECT 1 FROM watch_state w
-		WHERE w.account_id = ?11 AND w.item_id = x.item_id AND w.watched = 1)`,
-		append(args(playlistID, nil, nil, nil, a), accountID)...).Scan(&n)
-	return n, db.Wrap(err)
+// see that the account has not marked watched, and whether any of them has
+// a resume position.
+func (r *Repo) Unwatched(playlistID, accountID uid.ID, a item.Audience) (n int, started bool, err error) {
+	err = r.d.QueryRow(expansion+`SELECT COALESCE(SUM(COALESCE(w.watched, 0) = 0), 0), COALESCE(MAX(w.position_ms > 0), 0)`+watchedVisible,
+		append(args(playlistID, nil, nil, nil, a), accountID)...).Scan(&n, &started)
+	return n, started, db.Wrap(err)
+}
+
+// Watch is one entry's rows of the play order, as EntryTotals counts them,
+// and the account's watch state of them: how many are watched, whether any
+// has a resume position, and the furthest position with the runtime it is
+// a share of (edition.ResumeRuntimeOf), which describe a lone row.
+type Watch struct {
+	Count, Watched int
+	Started        bool
+	PositionMs     int64
+	DurationMs     *int64
+}
+
+// EntriesWatch is Watch for every entry of the playlist, or for the one
+// entry, by entry id; an entry that stands for nothing the audience may see
+// is absent.
+func (r *Repo) EntriesWatch(playlistID, entryID *uid.ID, accountID uid.ID, a item.Audience) (map[uid.ID]Watch, error) {
+	rows, err := r.d.Query(expansion+`SELECT x.entry_id, COUNT(*), COALESCE(SUM(w.watched), 0), COALESCE(MAX(w.position_ms > 0), 0),
+			COALESCE(MAX(w.position_ms), 0), MAX(`+edition.ResumeRuntimeOf("w", "x.item_id")+`)`+watchedVisible+` GROUP BY x.entry_id`,
+		append(args(playlistID, entryID, nil, nil, a), accountID)...)
+	out := map[uid.ID]Watch{}
+	_, err = db.Collect(rows, err, func(s db.Scanner) (struct{}, error) {
+		var id uid.ID
+		var v Watch
+		var dur sql.NullInt64
+		err := s.Scan(&id, &v.Count, &v.Watched, &v.Started, &v.PositionMs, &dur)
+		if dur.Valid {
+			v.DurationMs = &dur.Int64
+		}
+		out[id] = v
+		return struct{}{}, db.Wrap(err)
+	})
+	return out, err
 }
 
 // Allows reports whether the audience may see every row of the playlist's

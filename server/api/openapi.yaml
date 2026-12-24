@@ -1683,6 +1683,31 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /profiles/{profileId}/show-progress/{showId}:
+    parameters:
+      - $ref: "#/components/parameters/ProfileId"
+      - name: showId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+    get:
+      operationId: getShowProgress
+      tags: [profiles]
+      summary: The profile's progress through one show, with each of its seasons'.
+      description: >-
+        As listShowProgress has the show, with seasonProgress. A show the
+        profile may not see, or an item that is not a show, answers 404.
+      responses:
+        "200":
+          description: Show progress.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShowProgress" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /profiles/{profileId}/up-next/{itemId}:
     parameters:
       - $ref: "#/components/parameters/ProfileId"
@@ -10616,6 +10641,31 @@ components:
         playCount: { type: integer }
         lastPlayedAt: { type: string, format: date-time }
         changedAt: { type: string, format: date-time, description: "The instant of the write that set it, as the client gave it; the latest wins." }
+        watchStep:
+          allOf: [{ $ref: "#/components/schemas/WatchStep" }]
+          description: >-
+            The title's step, its position a share of the runtime of the
+            edition editionId names, else of the default edition. A title
+            with no watch state is at 0. Always sent; optional so a copy a
+            client stored before the field existed still reads.
+
+    WatchStep:
+      type: integer
+      minimum: 0
+      maximum: 100
+      multipleOf: 5
+      description: >-
+        How much of a title or container the profile has watched, as the
+        clients' watched marks draw it: 0 unwatched, 5 to 95 partly, 100
+        watched. A movie, episode or YouTube video is 100 once watched,
+        while being watched again too; else 0 without a resume position;
+        else its position as a percent of its runtime rounded up to a
+        multiple of 5 and held to 5..95, or 5 when the runtime is unknown.
+        A show, season, TMDB collection, YouTube channel or playlist
+        counts the titles the profile may see: 100 with none or all of them
+        watched; 0 with none watched and none with a resume position; else
+        the watched percent rounded up to a multiple of 5 and held to
+        5..95. The server's fixtures/watch-step.json lists cases.
 
     WatchStateInput:
       type: object
@@ -10680,6 +10730,26 @@ components:
             moves this to the one after it, unless another is in progress,
             and marking one unwatched makes it this when it is right after
             the latest played watched one and none is in progress.
+        watchStep:
+          allOf: [{ $ref: "#/components/schemas/WatchStep" }]
+          description: Over episodes and inProgress. Always sent; optional so a copy a client stored before the field existed still reads.
+        seasonProgress:
+          type: array
+          description: >-
+            Each season the profile may see, specials included, by season
+            number with specials (season 0 or none) last. Present only on
+            getShowProgress.
+          items: { $ref: "#/components/schemas/SeasonProgress" }
+
+    SeasonProgress:
+      type: object
+      required: [seasonId, episodes, unwatched, inProgress, watchStep]
+      properties:
+        seasonId: { $ref: "#/components/schemas/Id" }
+        episodes: { type: integer, minimum: 0, description: Its episodes the profile may see. }
+        unwatched: { type: integer, minimum: 0, description: "Of those, the ones not marked watched." }
+        inProgress: { type: boolean, description: "Of those, one has a resume position, watched or not." }
+        watchStep: { $ref: "#/components/schemas/WatchStep" }
 
     UpNext:
       type: object
@@ -11972,6 +12042,9 @@ components:
         overview: { type: string }
         videoCount: { type: integer, description: Videos of the channel in the library. }
         unwatchedCount: { type: integer, description: "Of those, how many the active profile has not watched." }
+        watchStep:
+          allOf: [{ $ref: "#/components/schemas/WatchStep" }]
+          description: The active profile's, over its videos, a video with a resume position counting as started. Always sent; optional so a copy a client stored before the field existed still reads.
         lastVideoOn: { type: string, format: date, description: Publish date of its newest video in the library. }
         externalId: { type: string, description: "The YouTube channel id (UC...) or playlist id (PL...) the folder follows, when its tvshow.nfo names one." }
         sourceUrl: { type: string, description: "The channel or playlist on YouTube, for Open on YouTube." }
@@ -12026,6 +12099,9 @@ components:
         height: { type: integer, description: "The video's height, for the 1080p tag." }
         watched: { type: boolean, description: The active profile's watch state. }
         positionMs: { type: integer, format: int64, description: The active profile's resume position; 0 when none. }
+        watchStep:
+          allOf: [{ $ref: "#/components/schemas/WatchStep" }]
+          description: The active profile's, its position a share of durationMs. Always sent; optional so a copy a client stored before the field existed still reads.
         lastPlayedAt: { type: string, format: date-time }
         externalId: { type: string, description: "YouTube's video id, when a sidecar names it." }
         sourceUrl: { type: string, description: "The video on YouTube, for Open on YouTube." }
@@ -12092,6 +12168,13 @@ components:
         kind: { $ref: "#/components/schemas/PlaylistKind" }
         itemCount: { type: integer, description: "Rows of the play order now, as 48 songs; a container counts what it expands to." }
         unwatchedCount: { type: integer, minimum: 0, description: "Of those rows, how many the active profile has not marked watched; the playlist is watched when it is 0 with itemCount above 0. Absent for a music playlist, which is never watched. Always sent otherwise; optional so a copy a client stored before the field existed still reads." }
+        watchStep:
+          allOf: [{ $ref: "#/components/schemas/WatchStep" }]
+          description: >-
+            The active profile's, over the rows itemCount counts, a row
+            counted as often as it appears. Absent for a music playlist.
+            Always sent otherwise; optional so a copy a client stored before
+            the field existed still reads.
         durationMs: { type: integer, format: int64, description: "The play order's rows' edition runtimes added up." }
         artItemId: { $ref: "#/components/schemas/Id", description: "The item whose poster stands for the playlist: the item of its first entry the active profile may see, which may be a show, season, artist or album, or for a collection its first such movie." }
         lastPlayedAt: { type: string, format: date-time, description: When playback last started with this playlistId. }
@@ -12297,6 +12380,14 @@ components:
         editionName: { type: string, description: "The name of that edition; present only while its title has more than one edition with files." }
         itemCount: { type: integer, minimum: 0, description: "Rows of the play order it stands for now: 1 for a movie, episode or song, 0 when its edition has no files left; a container's current episodes or songs." }
         durationMs: { type: integer, format: int64, description: "Those rows' edition runtimes added up." }
+        watchStep:
+          allOf: [{ $ref: "#/components/schemas/WatchStep" }]
+          description: >-
+            The active profile's: a movie, episode or video entry's is its
+            WatchState.watchStep, a container's is over the rows itemCount
+            counts, and either is 100 while itemCount is 0. Absent for a
+            song, album or artist. Always sent otherwise; optional so a copy
+            a client stored before the field existed still reads.
         item: { $ref: "#/components/schemas/Item" }
         show: { $ref: "#/components/schemas/Item" }
         artist: { $ref: "#/components/schemas/MusicArtist" }
@@ -12399,6 +12490,9 @@ components:
         movieCount: { type: integer, minimum: 0, description: Its movies the active profile may see. }
         unwatchedCount: { type: integer, minimum: 0, description: "Of those, how many the active profile has not marked watched." }
         inProgress: { type: boolean, description: "Of those, one has a resume position for the active profile, watched or not." }
+        watchStep:
+          allOf: [{ $ref: "#/components/schemas/WatchStep" }]
+          description: The active profile's, over movieCount, unwatchedCount and inProgress. Always sent; optional so a copy a client stored before the field existed still reads.
         posterUrl: { type: string, description: "Server-relative URL of the collection's poster: its own TMDB image, else its first movie's in listCollectionMovies order for the active profile, served by getArtwork; it changes exactly when the image does. Absent when there is none." }
         backdropUrl: { type: string, description: "Server-relative URL of the collection's backdrop, as posterUrl, served by getArtwork; it changes exactly when the image does. Absent when there is none." }
         createdAt: { type: string, format: date-time }

@@ -83,6 +83,20 @@ func DefaultOf(it string) string {
 			WHERE dp.edition_id = de.id AND dpf.missing_at IS NULL), de.tag IS NOT NULL, de.id LIMIT 1)`
 }
 
+// RuntimeOf is the SQL for the runtime of the edition whose id is the
+// expression id, else that of its largest file; NULL when neither is known.
+func RuntimeOf(id string) string {
+	return `(SELECT COALESCE(rte.runtime_ms, (SELECT rtm.duration_ms FROM edition_file rtf JOIN media_file rtm ON rtm.id = rtf.media_file_id
+		WHERE rtf.edition_id = rte.id ORDER BY rtm.size_bytes DESC, rtm.id LIMIT 1)) FROM edition rte WHERE rte.id = ` + id + `)`
+}
+
+// ResumeRuntimeOf is the SQL for RuntimeOf the edition a watch_state row w
+// resumes in: its edition_id, else the default edition of the item whose
+// id is the expression itemID.
+func ResumeRuntimeOf(w, itemID string) string {
+	return RuntimeOf(`COALESCE(` + w + `.edition_id, ` + DefaultOf(itemID) + `)`)
+}
+
 // Repo persists editions and which files they hold.
 type Repo struct{ d db.DBTX }
 

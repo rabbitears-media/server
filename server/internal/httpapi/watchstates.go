@@ -48,10 +48,14 @@ func (s *Server) PutWatchState(ctx context.Context, r api.PutWatchStateRequestOb
 	if err != nil {
 		return nil, err
 	}
-	w, err := s.svc.WatchStates.Save(r.ProfileId, r.ItemId, watchedAt(ctx, r.Body.At), watchstate.Play{}, func(w *watchstate.State) {
+	if _, err := s.svc.WatchStates.Save(r.ProfileId, r.ItemId, watchedAt(ctx, r.Body.At), watchstate.Play{}, func(w *watchstate.State) {
 		w.Mark(r.Body.Watched, or(r.Body.PositionMs, 0))
 		w.EditionID = def
-	})
+	}); err != nil {
+		return nil, err
+	}
+	// Read back for the runtime its step is a share of.
+	w, err := s.svc.WatchStates.Repo().Get(r.ProfileId, r.ItemId)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +172,33 @@ func (s *Server) ListShowProgress(ctx context.Context, r api.ListShowProgressReq
 	return api.ListShowProgress200JSONResponse{Items: mapAll(rows, toShowProgress), NextOffset: next}, nil
 }
 
+// GetShowProgress is one show's progress, as the profile may open the show,
+// with its seasons'.
+func (s *Server) GetShowProgress(ctx context.Context, r api.GetShowProgressRequestObject) (api.GetShowProgressResponseObject, error) {
+	who, err := s.profile(ctx, r.ProfileId)
+	if err != nil {
+		return nil, err
+	}
+	a := service.AudienceFor(who)
+	repo := s.svc.WatchStates.Repo()
+	p, err := repo.OneShowProgress(r.ProfileId, r.ShowId, a)
+	if err != nil {
+		return nil, err
+	}
+	seasons, err := repo.SeasonProgress(r.ProfileId, r.ShowId, a)
+	if err != nil {
+		return nil, err
+	}
+	out := toShowProgress(p)
+	out.SeasonProgress = &[]api.SeasonProgress{}
+	for _, v := range seasons {
+		*out.SeasonProgress = append(*out.SeasonProgress, api.SeasonProgress{SeasonId: v.SeasonID, Episodes: v.Episodes,
+			Unwatched: v.Unwatched, InProgress: v.InProgress, WatchStep: v.Step()})
+	}
+	return api.GetShowProgress200JSONResponse(out), nil
+}
+
 func toShowProgress(v *watchstate.ShowProgress) api.ShowProgress {
 	return api.ShowProgress{ShowId: v.ShowID, Seasons: v.Seasons, Episodes: v.Episodes, Unwatched: v.Unwatched,
-		InProgress: v.InProgress, LastPlayedAt: v.LastPlayedAt, NextEpisodeId: v.NextEpisodeID}
+		InProgress: v.InProgress, LastPlayedAt: v.LastPlayedAt, NextEpisodeId: v.NextEpisodeID, WatchStep: step(v.Step())}
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/collection"
 	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/uid"
+	"github.com/rabbitears-media/server/server/internal/watchstate"
 )
 
 // seenCollection finds a collection the active profile may see, else not
@@ -29,7 +30,7 @@ func (s *Server) watched(ctx context.Context, vs ...*collection.View) error {
 
 func toCollection(v *collection.View) api.Collection {
 	return api.Collection{Id: v.ID, Name: v.Name, Overview: optStr(v.Overview), TmdbId: v.TMDBID, MovieCount: v.MovieCount,
-		UnwatchedCount: v.Unwatched, InProgress: v.InProgress, CreatedAt: v.CreatedAt, ModifiedAt: v.ModifiedAt, PosterUrl: optStr(v.Art.Poster), BackdropUrl: optStr(v.Art.Backdrop)}
+		UnwatchedCount: v.Unwatched, InProgress: v.InProgress, WatchStep: step(watchstate.ContainerStep(v.MovieCount, v.MovieCount-v.Unwatched, v.InProgress)), CreatedAt: v.CreatedAt, ModifiedAt: v.ModifiedAt, PosterUrl: optStr(v.Art.Poster), BackdropUrl: optStr(v.Art.Backdrop)}
 }
 
 // ListCollections pages by name the collections the active profile may see.

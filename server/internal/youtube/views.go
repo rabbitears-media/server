@@ -39,6 +39,7 @@ type ChannelView struct {
 	MarkedFor      string // item.ForAdults, ForEveryone or ForKids; empty is unmarked
 	VideoCount     int
 	UnwatchedCount int
+	InProgress     bool // a video has a resume position
 	LastVideoAt    *time.Time
 	AddedAt        time.Time
 	PosterURL      string
@@ -61,6 +62,7 @@ func (r *Repo) Channels(f ChannelFilter) ([]*ChannelView, error) {
 			(SELECT COUNT(*) FROM item v WHERE v.parent_id = c.id),
 			(SELECT COUNT(*) FROM item v WHERE v.parent_id = c.id
 				AND NOT EXISTS (SELECT 1 FROM watch_state w WHERE w.item_id = v.id AND w.account_id = ?4 AND w.watched = 1)),
+			EXISTS (SELECT 1 FROM item v JOIN watch_state w ON w.item_id = v.id AND w.account_id = ?4 WHERE v.parent_id = c.id AND w.position_ms > 0),
 			(SELECT MAX(vm.published_at) FROM item v JOIN item_metadata vm ON vm.item_id = v.id AND vm.source = 'local' WHERE v.parent_id = c.id) AS last,
 			`+posterURL("c")+`
 		FROM item c
@@ -72,7 +74,7 @@ func (r *Repo) Channels(f ChannelFilter) ([]*ChannelView, error) {
 		var overview, external sql.NullString
 		var last sql.NullInt64
 		var added int64
-		if err := s.Scan(&v.ID, &v.LibraryID, &v.Title, &overview, &external, &v.MarkedFor, &added, &v.VideoCount, &v.UnwatchedCount, &last, &v.PosterURL); err != nil {
+		if err := s.Scan(&v.ID, &v.LibraryID, &v.Title, &overview, &external, &v.MarkedFor, &added, &v.VideoCount, &v.UnwatchedCount, &v.InProgress, &last, &v.PosterURL); err != nil {
 			return nil, db.Wrap(err)
 		}
 		v.Overview, v.ExternalID, v.AddedAt, v.LastVideoAt = overview.String, external.String, db.FromMs(added), db.FromNullMs(last)

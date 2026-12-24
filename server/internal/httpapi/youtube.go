@@ -10,6 +10,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/service"
 	"github.com/rabbitears-media/server/server/internal/uid"
+	"github.com/rabbitears-media/server/server/internal/watchstate"
 	"github.com/rabbitears-media/server/server/internal/youtube"
 )
 
@@ -29,8 +30,8 @@ func channelURL(id string) string {
 func toYouTubeChannel(v *youtube.ChannelView) api.YouTubeChannel {
 	forKids := v.MarkedFor == item.ForEveryone || v.MarkedFor == item.ForKids
 	out := api.YouTubeChannel{Id: v.ID, LibraryId: v.LibraryID, Title: v.Title, Overview: optStr(v.Overview), Audience: optEnum[api.Audience](v.MarkedFor), ShownAudience: api.Audience(item.ShownAudience(item.Channel, "", v.MarkedFor)),
-		ForKids: &forKids, VideoCount: v.VideoCount,
-		UnwatchedCount: v.UnwatchedCount, LastVideoOn: optDate(v.LastVideoAt), ExternalId: optStr(v.ExternalID),
+		ForKids: &forKids, VideoCount: v.VideoCount, UnwatchedCount: v.UnwatchedCount,
+		WatchStep: step(watchstate.ContainerStep(v.VideoCount, v.VideoCount-v.UnwatchedCount, v.InProgress)), LastVideoOn: optDate(v.LastVideoAt), ExternalId: optStr(v.ExternalID),
 		AddedAt: v.AddedAt, PosterUrl: optStr(v.PosterURL)}
 	if v.ExternalID != "" {
 		out.SourceUrl = optStr(channelURL(v.ExternalID))
@@ -41,7 +42,7 @@ func toYouTubeChannel(v *youtube.ChannelView) api.YouTubeChannel {
 func toYouTubeVideo(v *youtube.VideoView) api.YouTubeVideo {
 	out := api.YouTubeVideo{Id: v.ID, LibraryId: v.LibraryID, ChannelId: v.ChannelID, ChannelTitle: v.ChannelTitle, Title: v.Title,
 		Overview: optStr(v.Overview), DurationMs: v.DurationMs, PublishedOn: optDate(v.PublishedAt), Height: v.Height, Watched: v.Watched,
-		PositionMs: v.PositionMs, LastPlayedAt: v.LastPlayedAt, ExternalId: optStr(v.ExternalID), AddedAt: v.AddedAt,
+		PositionMs: v.PositionMs, WatchStep: step(watchstate.TitleStep(v.Watched, v.PositionMs, v.DurationMs)), LastPlayedAt: v.LastPlayedAt, ExternalId: optStr(v.ExternalID), AddedAt: v.AddedAt,
 		Unavailable: optTrue(v.Unavailable), PosterUrl: optStr(v.PosterURL), ChannelPosterUrl: optStr(v.ChannelPosterURL)}
 	if v.ExternalID != "" {
 		out.SourceUrl = optStr("https://www.youtube.com/watch?v=" + url.QueryEscape(v.ExternalID))

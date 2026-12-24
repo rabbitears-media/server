@@ -13,6 +13,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/playlist"
 	"github.com/rabbitears-media/server/server/internal/service"
 	"github.com/rabbitears-media/server/server/internal/uid"
+	"github.com/rabbitears-media/server/server/internal/watchstate"
 )
 
 // Playlists: under a profile a playlist is that profile's own or shared
@@ -114,11 +115,29 @@ func (s *Server) toEntry(ctx context.Context, e *playlist.Entry) (api.PlaylistEn
 	if t.Count, t.DurationMs, err = s.svc.Playlists.Repo().EntryTotals(e.ID, browse(ctx)); err != nil {
 		return api.PlaylistEntry{}, err
 	}
-	return s.entryWith(ctx, e, t)
+	w, err := s.svc.Playlists.Repo().EntriesWatch(nil, &e.ID, caller(ctx).profile.ID, browse(ctx))
+	if err != nil {
+		return api.PlaylistEntry{}, err
+	}
+	return s.entryWith(ctx, e, t, w[e.ID])
 }
 
-// entryWith is toEntry with the entry's totals already counted.
-func (s *Server) entryWith(ctx context.Context, e *playlist.Entry, t playlist.Total) (api.PlaylistEntry, error) {
+// entryStep is the watch step of an entry of kind whose rows are w: a
+// title's own, a container's over its rows, 100 for no row; nil for music.
+func entryStep(kind api.PlaylistEntryKind, w playlist.Watch) *api.WatchStep {
+	switch kind {
+	case api.PlaylistEntryKindSong, api.PlaylistEntryKindAlbum, api.PlaylistEntryKindArtist:
+		return nil
+	case api.PlaylistEntryKindMovie, api.PlaylistEntryKindEpisode, api.PlaylistEntryKindVideo:
+		if w.Count > 0 {
+			return step(watchstate.TitleStep(w.Watched > 0, w.PositionMs, w.DurationMs))
+		}
+	}
+	return step(watchstate.ContainerStep(w.Count, w.Watched, w.Started))
+}
+
+// entryWith is toEntry with the entry's totals and watch already counted.
+func (s *Server) entryWith(ctx context.Context, e *playlist.Entry, t playlist.Total, w playlist.Watch) (api.PlaylistEntry, error) {
 	out := api.PlaylistEntry{Id: e.ID, PlaylistId: e.PlaylistID, Position: e.Position, Rank: &e.Rank, AddedAt: e.AddedAt, ItemCount: t.Count, DurationMs: t.DurationMs,
 		CreatedAt: e.CreatedAt, ModifiedAt: e.ModifiedAt}
 	var err error
@@ -140,6 +159,7 @@ func (s *Server) entryWith(ctx context.Context, e *playlist.Entry, t playlist.To
 		}
 		v := toCollection(view)
 		out.Kind, out.CollectionId, out.Collection = api.PlaylistEntryKindCollection, e.CollectionID, &v
+		out.WatchStep = entryStep(out.Kind, w)
 		return out, nil
 	}
 	it, err := s.svc.Items.Repo().Get(*e.ItemID)
@@ -147,6 +167,7 @@ func (s *Server) entryWith(ctx context.Context, e *playlist.Entry, t playlist.To
 		return out, err
 	}
 	out.ItemId, out.Kind = e.ItemID, api.PlaylistEntryKind(it.Kind)
+	out.WatchStep = entryStep(out.Kind, w)
 	if e.EditionID != nil {
 		name, err := s.editionName(it.ID, *e.EditionID)
 		if err != nil {
@@ -294,10 +315,14 @@ func (s *Server) ListPlaylistEntries(ctx context.Context, r api.ListPlaylistEntr
 	if err != nil {
 		return nil, err
 	}
+	watch, err := s.svc.Playlists.Repo().EntriesWatch(&p.ID, nil, caller(ctx).profile.ID, browse(ctx))
+	if err != nil {
+		return nil, err
+	}
 	out := api.ListPlaylistEntries200JSONResponse{Items: []api.PlaylistEntry{}}
 	rows, out.NextOffset = window(rows, limit, offset)
 	for _, e := range rows {
-		v, err := s.entryWith(ctx, e, totals[e.ID])
+		v, err := s.entryWith(ctx, e, totals[e.ID], watch[e.ID])
 		if err != nil {
 			return nil, err
 		}

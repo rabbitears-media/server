@@ -292,9 +292,14 @@ func sessionEncoder(v api.VideoEncoder) api.SessionEncoder { //nolint:staticchec
 	return api.SessionEncoder(v) //nolint:staticcheck // kept for clients that predate videoEncoder
 }
 
+// step is a watch step as an optional field holds it.
+func step(n int) *api.WatchStep { return &n }
+
+// toWatchState answers w as read back by the repository, which knows the
+// runtime its step is a share of.
 func toWatchState(w *watchstate.State) api.WatchState {
 	return api.WatchState{ItemId: w.ItemID, PositionMs: w.PositionMs, EditionId: w.EditionID, Watched: w.Watched, PlayCount: w.PlayCount,
-		LastPlayedAt: w.LastPlayedAt, ChangedAt: w.ChangedAt}
+		LastPlayedAt: w.LastPlayedAt, ChangedAt: w.ChangedAt, WatchStep: step(w.Step())}
 }
 
 func toTask(t *task.Task, last *task.Run) api.Task {

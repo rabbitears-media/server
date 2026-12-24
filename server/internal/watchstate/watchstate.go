@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/db"
+	"github.com/rabbitears-media/server/server/internal/edition"
 	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
@@ -25,7 +26,13 @@ type State struct {
 	// ChangedAt is the instant of the last change, the client's for a
 	// change a client made: the later instant wins.
 	ChangedAt time.Time
+	// DurationMs is, as read back, the runtime PositionMs is a share of
+	// (edition.ResumeRuntimeOf); nil when unknown or not read.
+	DurationMs *int64
 }
+
+// Step is the state's TitleStep.
+func (w *State) Step() int { return TitleStep(w.Watched, w.PositionMs, w.DurationMs) }
 
 // AutoWatched is the share of a file's duration a recorded playback
 // position must reach for the item to count as watched.
@@ -82,14 +89,21 @@ func (r *Repo) InTx(fn func(*Repo) error) error {
 
 const cols = `account_id, item_id, position_ms, watched, play_count, last_played_at, changed_at, edition_id`
 
+// read is what scan reads of watch_state w.
+var read = `w.account_id, w.item_id, w.position_ms, w.watched, w.play_count, w.last_played_at, w.changed_at, w.edition_id, ` +
+	edition.ResumeRuntimeOf("w", "w.item_id")
+
 func scan(s db.Scanner) (*State, error) {
 	var v State
-	var last sql.NullInt64
+	var last, dur sql.NullInt64
 	var changed int64
-	if err := s.Scan(&v.AccountID, &v.ItemID, &v.PositionMs, &v.Watched, &v.PlayCount, &last, &changed, &v.EditionID); err != nil {
+	if err := s.Scan(&v.AccountID, &v.ItemID, &v.PositionMs, &v.Watched, &v.PlayCount, &last, &changed, &v.EditionID, &dur); err != nil {
 		return nil, db.Wrap(err)
 	}
 	v.LastPlayedAt, v.ChangedAt = db.FromNullMs(last), db.FromMs(changed)
+	if dur.Valid {
+		v.DurationMs = &dur.Int64
+	}
 	return &v, nil
 }
 
@@ -125,7 +139,7 @@ func (r *Repo) SaveAt(v *State, at time.Time) (bool, error) {
 
 // Get returns the state or db.ErrNotFound (never played).
 func (r *Repo) Get(accountID, itemID uid.ID) (*State, error) {
-	return scan(r.d.QueryRow(`SELECT `+cols+` FROM watch_state WHERE account_id = ? AND item_id = ?`, accountID, itemID))
+	return scan(r.d.QueryRow(`SELECT `+read+` FROM watch_state w WHERE w.account_id = ? AND w.item_id = ?`, accountID, itemID))
 }
 
 // Delete forgets one item's state for an account.
@@ -213,7 +227,7 @@ func (r *Repo) list(q string, args ...any) ([]*State, error) {
 // and never-played last; a parentID other than nil keeps the items under
 // it, its children and theirs.
 func (r *Repo) List(accountID uid.ID, parentID *uid.ID, a item.Audience, limit, offset int) ([]*State, error) {
-	return r.list(`SELECT w.account_id, w.item_id, w.position_ms, w.watched, w.play_count, w.last_played_at, w.changed_at, w.edition_id
+	return r.list(`SELECT `+read+`
 		FROM watch_state w JOIN item ON item.id = w.item_id WHERE w.account_id = ?1 AND `+item.VisibleWhere+`
 		AND (?2 IS NULL OR item.parent_id = ?2 OR item.parent_id IN (SELECT p.id FROM item p WHERE p.parent_id = ?2))
 		ORDER BY w.last_played_at IS NULL, w.last_played_at DESC, w.changed_at DESC, w.item_id LIMIT ?4 OFFSET ?5`,
@@ -223,7 +237,7 @@ func (r *Repo) List(accountID uid.ID, parentID *uid.ID, a item.Audience, limit, 
 // InProgress lists up to limit of an account's movies and episodes with a
 // resume position, watched or not, that the audience sees, in List's order.
 func (r *Repo) InProgress(accountID uid.ID, a item.Audience, limit int) ([]*State, error) {
-	return r.list(`SELECT w.account_id, w.item_id, w.position_ms, w.watched, w.play_count, w.last_played_at, w.changed_at, w.edition_id
+	return r.list(`SELECT `+read+`
 		FROM watch_state w JOIN item ON item.id = w.item_id WHERE w.account_id = ?1 AND w.position_ms > 0
 		AND item.kind IN ('movie', 'episode') AND `+item.VisibleWhere+`
 		ORDER BY w.last_played_at IS NULL, w.last_played_at DESC, w.changed_at DESC, w.item_id LIMIT ?4`,
@@ -242,6 +256,25 @@ type ShowProgress struct {
 	NextEpisodeID *uid.ID
 }
 
+// Step is the show's ContainerStep over its episodes.
+func (p *ShowProgress) Step() int {
+	return ContainerStep(p.Episodes, p.Episodes-p.Unwatched, p.InProgress)
+}
+
+// SeasonProgress is an account's progress through one season, over the
+// episodes its audience sees.
+type SeasonProgress struct {
+	SeasonID   uid.ID
+	Episodes   int
+	Unwatched  int
+	InProgress bool
+}
+
+// Step is the season's ContainerStep over its episodes.
+func (p *SeasonProgress) Step() int {
+	return ContainerStep(p.Episodes, p.Episodes-p.Unwatched, p.InProgress)
+}
+
 // showProgress pages the visible shows by sort title, which every show
 // has, so the page walks item_kind_sort. Episodes are numbered in
 // play order: seasons by number with specials (0 or none) last, then by
@@ -253,9 +286,10 @@ type ShowProgress struct {
 // last, the first unwatched; with none, nothing. Marking an episode watched
 // or unwatched stamps it played, so it moves next on. Seasons and episodes
 // are found from the page's shows by parent; +kind keeps the planner off
-// the kind index, which would walk every episode.
+// the kind index, which would walk every episode. A show id at ?2 keeps
+// that show alone.
 var showProgress = `WITH page AS (
-	SELECT item.id, item.sort_title FROM item WHERE item.kind = 'show' AND item.sort_title IS NOT NULL AND ` + item.VisibleWhere + `
+	SELECT item.id, item.sort_title FROM item WHERE item.kind = 'show' AND item.sort_title IS NOT NULL AND (?2 IS NULL OR item.id = ?2) AND ` + item.VisibleWhere + `
 	ORDER BY item.sort_title COLLATE NOCASE, item.id LIMIT ?4 OFFSET ?5
 ), seasons AS (
 	SELECT item.parent_id AS show_id, COUNT(*) AS n FROM item
@@ -292,7 +326,24 @@ ORDER BY sums.sort_title COLLATE NOCASE, sums.show_id`
 // ShowProgress pages an account's progress through each show the audience
 // sees, by sort title, in a single query.
 func (r *Repo) ShowProgress(accountID uid.ID, a item.Audience, limit, offset int) ([]*ShowProgress, error) {
-	rows, err := r.d.Query(showProgress, append([]any{accountID, nil, nil, limit, offset}, a.Args()...)...)
+	return r.showProgress(accountID, nil, a, limit, offset)
+}
+
+// OneShowProgress is ShowProgress of the one show, or db.ErrNotFound when
+// the audience does not see it or it is no show.
+func (r *Repo) OneShowProgress(accountID, showID uid.ID, a item.Audience) (*ShowProgress, error) {
+	rows, err := r.showProgress(accountID, &showID, a, 1, 0)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, db.ErrNotFound
+	}
+	return rows[0], nil
+}
+
+func (r *Repo) showProgress(accountID uid.ID, showID *uid.ID, a item.Audience, limit, offset int) ([]*ShowProgress, error) {
+	rows, err := r.d.Query(showProgress, append([]any{accountID, showID, nil, limit, offset}, a.Args()...)...)
 	return db.Collect(rows, err, func(s db.Scanner) (*ShowProgress, error) {
 		var v ShowProgress
 		var at sql.NullInt64
@@ -301,5 +352,22 @@ func (r *Repo) ShowProgress(accountID uid.ID, a item.Audience, limit, offset int
 		}
 		v.LastPlayedAt = db.FromNullMs(at)
 		return &v, nil
+	})
+}
+
+// SeasonProgress is an account's progress through each season of the show
+// the audience sees, specials included, by season number with specials
+// (0 or none) last.
+func (r *Repo) SeasonProgress(accountID, showID uid.ID, a item.Audience) ([]*SeasonProgress, error) {
+	rows, err := r.d.Query(`SELECT se.id, COUNT(ep.id), COALESCE(SUM(ep.id IS NOT NULL AND COALESCE(w.watched, 0) = 0), 0),
+			COALESCE(MAX(COALESCE(w.position_ms, 0) > 0), 0)
+		FROM item se LEFT JOIN item ep ON ep.parent_id = se.id AND +ep.kind = 'episode' AND `+item.VisibleOf("ep")+`
+		LEFT JOIN watch_state w ON w.account_id = ?1 AND w.item_id = ep.id
+		WHERE se.parent_id = ?2 AND +se.kind = 'season' AND `+item.VisibleOf("se")+`
+		GROUP BY se.id ORDER BY COALESCE(se.season_number, 0) = 0, se.season_number, se.id`,
+		append([]any{accountID, showID, nil, nil, nil}, a.Args()...)...)
+	return db.Collect(rows, err, func(s db.Scanner) (*SeasonProgress, error) {
+		var v SeasonProgress
+		return &v, db.Wrap(s.Scan(&v.SeasonID, &v.Episodes, &v.Unwatched, &v.InProgress))
 	})
 }

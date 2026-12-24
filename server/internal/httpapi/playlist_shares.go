@@ -10,6 +10,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/playlist"
 	"github.com/rabbitears-media/server/server/internal/service"
 	"github.com/rabbitears-media/server/server/internal/uid"
+	"github.com/rabbitears-media/server/server/internal/watchstate"
 )
 
 // Playlist shares: the owner alone reads and changes who a playlist is
@@ -34,11 +35,11 @@ func (s *Server) toPlaylist(ctx context.Context, p *playlist.Playlist, profileID
 		return out, err
 	}
 	if p.Kind != playlist.Music {
-		left, err := s.svc.Playlists.Repo().Unwatched(p.ID, profileID, browse(ctx))
+		left, started, err := s.svc.Playlists.Repo().Unwatched(p.ID, profileID, browse(ctx))
 		if err != nil {
 			return out, err
 		}
-		out.UnwatchedCount = &left
+		out.UnwatchedCount, out.WatchStep = &left, step(watchstate.ContainerStep(n, n-left, started))
 	}
 	if first != nil {
 		art, err := s.svc.Items.Repo().Art([]uid.ID{*first}, audience(ctx).Kid)
