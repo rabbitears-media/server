@@ -5,7 +5,8 @@
       "Watch states, show progress, collections, YouTube channels and videos, playlists other than music ones, and playlist entries carry watchStep: how much is watched, as 0, 5 to 95 in steps of 5, or 100, by one rule every client draws its watched mark from.",
       "getShowProgress reads one show's progress, with seasonProgress giving each season's episode counts and watchStep.",
       "Synced copies carry what each title shows under the metadata settings as the tables shown_metadata, shown_genre, shown_credit and shown_keyword; the views item_shown, item_genre_shown, credit_shown, item_keyword_shown, metadata_setting, item_file, profile_home_row, occasion_member, music_artist, music_album, music_song, and playlist_row as a client's own play order, are deprecated and still answer as before.",
-      "Changing the metadata settings makes apps fetch a fresh synced copy."
+      "Changing the metadata settings makes apps fetch a fresh synced copy.",
+      "The hourly Schedule stations task deletes a station's idents once they have aired instead of a day after they were made, so they take a few hours' worth of disk rather than a day's."
     ]
   },
   {
