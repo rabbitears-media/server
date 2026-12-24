@@ -89,6 +89,7 @@ export const channel = (id: number, title: string, extra = {}) => ({
   title,
   videoCount: 214,
   unwatchedCount: 12,
+  watchStep: 95,
   lastVideoOn: new Date().toISOString().slice(0, 10),
   addedAt: ts,
   shownAudience: "adults",
@@ -106,6 +107,7 @@ export const video = (id: number, title: string, extra = {}) => ({
   publishedOn: new Date().toISOString().slice(0, 10),
   watched: false,
   positionMs: 0,
+  watchStep: 0,
   addedAt: ts,
   ...extra,
 });

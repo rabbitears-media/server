@@ -21,6 +21,7 @@ const pl = (extra = {}) => ({
   itemCount: 3,
   durationMs: 480_000,
   unwatchedCount: 3,
+  watchStep: 0,
   createdAt: ts,
   modifiedAt: ts,
   ...extra,
@@ -33,6 +34,7 @@ const entry = (n: number, extra = {}): Record<string, unknown> => ({
   kind: "movie",
   itemCount: 1,
   durationMs: 0,
+  watchStep: 0,
   addedAt: ts,
   item: item(30 + n, "movie", { parsedTitle: ["Dune", "Messiah", "Heat"][n] }),
   ...extra,
@@ -109,11 +111,11 @@ describe("a movies playlist", () => {
 
 describe("a playlist with progress", () => {
   const withProgress = (extra = {}) =>
-    open({
-      [`GET ${P}/playlists/${L}/progress`]: prog(),
-      [`GET ${P}/watch-state`]: page([{ itemId: uid(30), watched: true, positionMs: 0 }]),
-      ...extra,
-    });
+    open({ [`GET ${P}/playlists/${L}/progress`]: prog(), ...extra }, [
+      entry(0, { watchStep: 100 }),
+      entry(1, { watchStep: 40 }),
+      entry(2),
+    ]);
 
   it("resumes at the current row by index, and marks it", async () => {
     withProgress();
@@ -123,7 +125,11 @@ describe("a playlist with progress", () => {
     const list = [...document.querySelectorAll(".tracks .qrow")];
     expect(list.map((e) => e.classList.contains("cur"))).toEqual([false, true, false]);
     expect(list.map((e) => e.getAttribute("aria-current"))).toEqual([null, "true", null]);
-    expect(list.map((e) => e.querySelector(".art .dot") !== null)).toEqual([false, true, true]);
+    expect(list.map((e) => e.querySelector(".art .dot")?.getAttribute("aria-label"))).toEqual([
+      undefined,
+      "40% watched",
+      "Unwatched",
+    ]);
   });
 
   it("plays from the start once progress is complete", async () => {
@@ -595,7 +601,8 @@ describe("Play, Shuffle and the watched mark", () => {
   it("marks every title watched from the Watched button, and unwatched once all are", async () => {
     let unwatched = 3;
     open({
-      [`GET ${P}/playlists/${L}`]: () => pl({ unwatchedCount: unwatched }),
+      [`GET ${P}/playlists/${L}`]: () =>
+        pl({ unwatchedCount: unwatched, watchStep: unwatched ? 0 : 100 }),
       [`PUT ${P}/watch-state/batch`]: () => ((unwatched = 0), none()),
     });
     const u = userEvent.setup();
@@ -604,8 +611,8 @@ describe("Play, Shuffle and the watched mark", () => {
     expect(sent(`PUT ${P}/watch-state/batch`)).toEqual([{ itemIds: [L], watched: true }]);
   });
 
-  it("has no Watched button where the server counts none", async () => {
-    open({ [`GET ${P}/playlists/${L}`]: pl({ unwatchedCount: undefined }) });
+  it("has no Watched button where the server sends no step", async () => {
+    open({ [`GET ${P}/playlists/${L}`]: pl({ unwatchedCount: undefined, watchStep: undefined }) });
     await screen.findByRole("heading", { level: 1 });
     expect(screen.queryByRole("button", { name: /Mark as/ })).toBeNull();
   });
@@ -648,7 +655,12 @@ describe("a music playlist", () => {
   });
   const list = [songEntry(0, "15 Step"), songEntry(1, "Nude")];
   const musicRoutes = (extra = {}) => ({
-    [`GET ${P}/playlists/${L}`]: pl({ kind: "music", itemCount: 2, unwatchedCount: undefined }),
+    [`GET ${P}/playlists/${L}`]: pl({
+      kind: "music",
+      itemCount: 2,
+      unwatchedCount: undefined,
+      watchStep: undefined,
+    }),
     [`GET ${P}/playlists/${L}/play-order`]: page(
       list.map((e) => ({ entryId: e.id, itemId: e.itemId, kind: "song", song: e.song })),
     ),

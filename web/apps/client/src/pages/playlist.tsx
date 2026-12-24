@@ -7,14 +7,11 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { MARK_UNWATCHED, MARK_WATCHED } from "@rabbit-ears/core/copy";
 import { ApiError, ok } from "@rabbit-ears/core";
-import { watchStates, type WatchState } from "@rabbit-ears/core/data";
 import { join, minutes } from "@rabbit-ears/core/format";
 import {
-  anyStarted,
   count,
   currentRow,
   editable,
-  entryStatus,
   listPath,
   rowTitle,
   sharedBy,
@@ -29,7 +26,7 @@ import {
 } from "@rabbit-ears/core/progress";
 import type { Rules } from "@rabbit-ears/core/rules";
 import { startRun } from "@rabbit-ears/core/shuffle-run";
-import { markWatched, watchStatus } from "@rabbit-ears/core/watched";
+import { markWatched } from "@rabbit-ears/core/watched";
 import { ErrorLine, Icon, Menu, MenuItem, MenuRule, toast, messageOf } from "@rabbit-ears/web-ui";
 import { AddToPlaylist, AddToStation } from "../components/add-to-playlist";
 import { ConfirmDelete, NameDialog } from "../components/dialogs";
@@ -63,14 +60,11 @@ export default function PlaylistPage() {
     queryKey: ["playlist", playlistId],
     queryFn: async () => {
       const pl = await ok(api.GET("/profiles/{profileId}/playlists/{playlistId}", p));
-      const [progress, ws] =
+      const progress =
         pl.kind === "music"
-          ? [undefined, new Map<string, WatchState>()]
-          : await Promise.all([
-              getProgress(session, container).catch(() => undefined),
-              watchStates(session).catch(() => new Map<string, WatchState>()),
-            ]);
-      return { pl, progress, ws };
+          ? undefined
+          : await getProgress(session, container).catch(() => undefined);
+      return { pl, progress };
     },
     meta: {
       live: ["playlist"],
@@ -82,7 +76,7 @@ export default function PlaylistPage() {
             : playlistWatch(qc, playlistId),
     },
   });
-  const { pl, ws } = data;
+  const { pl } = data;
   const { order } = usePlaylistEntries(playlistId);
   const edits = useEntryEdits(playlistId);
   const [dialog, setDialog] = useState<Dialogs>();
@@ -157,28 +151,23 @@ export default function PlaylistPage() {
     </button>
   ) : null;
 
-  const status =
-    music || pl.unwatchedCount === undefined
-      ? undefined
-      : watchStatus({
-          total: pl.itemCount,
-          watched: pl.itemCount - pl.unwatchedCount,
-          started: anyStarted(order, ws),
-        });
-  const watch = status ? (
-    <button
-      className="btn s mark"
-      type="button"
-      aria-label={status === "watched" ? MARK_UNWATCHED : MARK_WATCHED}
-      title={status === "watched" ? MARK_UNWATCHED : MARK_WATCHED}
-      onClick={guarded(async () => {
-        await markWatched(session, [pl.id], status !== "watched");
-        await Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["statuses"] })]);
-      })}
-    >
-      <WatchIcon status={status} />
-    </button>
-  ) : null;
+  const step = music ? undefined : pl.watchStep;
+  const watched = step === 100;
+  const watch =
+    step === undefined ? null : (
+      <button
+        className={watched ? "btn s mark watched" : "btn s mark"}
+        type="button"
+        aria-label={watched ? MARK_UNWATCHED : MARK_WATCHED}
+        title={watched ? MARK_UNWATCHED : MARK_WATCHED}
+        onClick={guarded(async () => {
+          await markWatched(session, [pl.id], !watched);
+          await Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["steps"] })]);
+        })}
+      >
+        <WatchIcon step={step} />
+      </button>
+    );
 
   const first = order[0];
   const sections: ReactNode[] = [];
@@ -333,16 +322,7 @@ export default function PlaylistPage() {
           music
             ? undefined
             : (e, rows, i, all) => ({
-                dot: (
-                  <WatchDot
-                    status={
-                      entryStatus(
-                        rows.filter((r) => r.entryId === e.id),
-                        ws,
-                      ) ?? "watched"
-                    }
-                  />
-                ),
+                dot: <WatchDot step={e.watchStep ?? 100} />,
                 // A row is numbered when each plays exactly one row, so its number is its place.
                 n: all.length === rows.length ? String(i + 1) : undefined,
                 current: !!progress && e.id === progress.entryId,

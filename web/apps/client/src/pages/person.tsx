@@ -4,7 +4,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { ok } from "@rabbit-ears/core";
 import { items, type Item } from "@rabbit-ears/core/data";
 import { plural } from "@rabbit-ears/core/format";
-import { statusesOf } from "@rabbit-ears/core/watched";
+import { stepsOf } from "@rabbit-ears/core/watched";
 import { Art } from "@rabbit-ears/web-ui";
 import { captionOf, Tile, WatchDot } from "../components/tile";
 import { shownScope } from "../live";
@@ -20,11 +20,11 @@ export default function PersonPage() {
         ok(session.api.GET("/people/{personId}", { params: { path: { personId } } })),
         items(session.api, { personId }),
       ]);
-      return { p, list, status: await statusesOf(session, list) };
+      return { p, list, step: await stepsOf(session, list) };
     },
     meta: { watch: (d: { list: Item[] }) => shownScope(d.list) },
   });
-  const { p, list, status } = data;
+  const { p, list, step } = data;
   return (
     <>
       <div className="titlerow personhead">
@@ -35,12 +35,7 @@ export default function PersonPage() {
       <section aria-label="Titles">
         <div className="grid">
           {list.map((i) => (
-            <Tile
-              key={i.id}
-              item={i}
-              caption={captionOf(i)}
-              mark={<WatchDot status={status(i)} />}
-            />
+            <Tile key={i.id} item={i} caption={captionOf(i)} mark={<WatchDot step={step(i)} />} />
           ))}
         </div>
       </section>

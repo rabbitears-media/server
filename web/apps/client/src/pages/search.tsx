@@ -2,12 +2,12 @@
 import type { ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ok, paged, type Schemas } from "@rabbit-ears/core";
+import { ok, type Schemas } from "@rabbit-ears/core";
 import { PersonTile } from "../components/browse-tiles";
 import { ChannelTile, VideoTile } from "../components/youtube-parts";
 import { AlbumTile, ArtistTile } from "../music/tiles";
 import { captionOf, Section, Tile, WatchDot } from "../components/tile";
-import { useStatuses } from "../hooks/use-statuses";
+import { useSteps } from "../hooks/use-steps";
 import { SongRow } from "../music/rows";
 import { usePlay } from "../music/play";
 import { useSession } from "../session";
@@ -34,30 +34,11 @@ const Group = ({ label, cls, children }: { label: string; cls: string; children:
     </Section>
   ) : null;
 
-/** Ids of the channels with a video in progress; the channel API has no such count. */
 function ChannelGrid({ channels }: { channels: Schemas["YouTubeChannel"][] }) {
-  const { api } = useSession();
-  const { data: started } = useSuspenseQuery({
-    queryKey: ["started-channels"],
-    queryFn: async () =>
-      new Set(
-        (
-          await paged((offset) =>
-            ok(
-              api.GET("/youtube/videos", {
-                params: { query: { inProgress: true, limit: 200, offset } },
-              }),
-            ),
-          )
-        ).map((v) => v.channelId),
-      ),
-    // Whether a channel has a video in progress derives from all of them.
-    meta: { watch: () => "aggregate" },
-  });
   return (
     <div className="grid sq">
       {channels.map((c) => (
-        <ChannelTile key={c.id} c={c} started={started.has(c.id)} />
+        <ChannelTile key={c.id} c={c} />
       ))}
     </div>
   );
@@ -70,9 +51,9 @@ function Found({ q }: { q: string }) {
     queryFn: () => ok(api.GET("/search", { params: { query: { q } } })),
     meta: { live: ["library"] },
   });
-  const status = useStatuses([...r.movies, ...r.episodes, ...r.shows]);
+  const step = useSteps([...r.movies, ...r.episodes, ...r.shows]);
   const tile = (i: Results["movies"][number]) => (
-    <Tile key={i.id} item={i} caption={captionOf(i)} mark={<WatchDot status={status(i)} />} />
+    <Tile key={i.id} item={i} caption={captionOf(i)} mark={<WatchDot step={step(i)} />} />
   );
   const music = r.songs.length || r.albums.length || r.artists.length;
   const youtube = r.videos.length || r.channels.length;

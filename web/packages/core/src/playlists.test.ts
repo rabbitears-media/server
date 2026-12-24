@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Schemas } from "./api";
 import {
-  anyStarted,
   count,
   currentRow,
   describe as describeEntry,
   editable,
-  entryStatus,
   listPath,
   rowTitle,
   sharedBy,
@@ -164,24 +162,9 @@ describe("describe", () => {
   });
 });
 
-describe("watch state of a playlist's rows", () => {
+describe("a playlist's rows", () => {
   const row = (entryId: string, itemId: string, extra = {}): PlayRow =>
     ({ entryId, itemId, kind: "episode", ...extra }) as PlayRow;
-  const ws = new Map([
-    ["a", { watched: true }],
-    ["b", { positionMs: 5 }],
-  ]);
-
-  it("adds an entry's rows up, a video carrying its own state", () => {
-    expect(entryStatus([], ws)).toBeUndefined();
-    expect(entryStatus([row("e", "a")], ws)).toBe("watched");
-    expect(entryStatus([row("e", "a"), row("e", "c")], ws)).toBe("partial");
-    expect(entryStatus([row("e", "b")], ws)).toBe("partial");
-    expect(entryStatus([row("e", "c")], ws)).toBe("unwatched");
-    expect(entryStatus([row("e", "a", { video: { watched: false } })], ws)).toBe("unwatched");
-    expect(anyStarted([row("e", "a"), row("e", "b")], ws)).toBe(true);
-    expect(anyStarted([row("e", "a")], ws)).toBe(false);
-  });
 
   it("finds the row progress is at, though the list shifted since", () => {
     const order = [row("e1", "x"), row("e2", "y"), row("e3", "z")];

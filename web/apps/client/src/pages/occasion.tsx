@@ -8,7 +8,7 @@ import { items } from "@rabbit-ears/core/data";
 import { plural } from "@rabbit-ears/core/format";
 import { washBackground } from "@rabbit-ears/core/wash";
 import { BackLink, captionOf, Section, Tile, WatchDot } from "../components/tile";
-import { useStatuses } from "../hooks/use-statuses";
+import { useSteps } from "../hooks/use-steps";
 import { useSession } from "../session";
 
 export default function OccasionPage() {
@@ -28,7 +28,7 @@ export default function OccasionPage() {
     meta: { live: ["library"] },
   });
   const { occasion: o, members } = data;
-  const status = useStatuses(members);
+  const step = useSteps(members);
   const wash = washBackground(o.colors, o.wash);
   return (
     <>
@@ -44,12 +44,7 @@ export default function OccasionPage() {
         {members.length ? (
           <div className="grid">
             {members.map((i) => (
-              <Tile
-                key={i.id}
-                item={i}
-                caption={captionOf(i)}
-                mark={<WatchDot status={status(i)} />}
-              />
+              <Tile key={i.id} item={i} caption={captionOf(i)} mark={<WatchDot step={step(i)} />} />
             ))}
           </div>
         ) : (

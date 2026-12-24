@@ -6,7 +6,6 @@ import { useQueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/
 import { ok, paged, type Schemas } from "@rabbit-ears/core";
 import { items, playFraction, showProgress, title, watchStates } from "@rabbit-ears/core/data";
 import { movieSub, showSub } from "@rabbit-ears/core/format";
-import { showStatus, watchStatus } from "@rabbit-ears/core/watched";
 import { arrange, statsOf } from "../browse";
 import { CollectionTile, ViewTabs } from "../components/browse-tiles";
 import { PlaylistsView, usePlaylistsShown } from "../components/playlist-tiles";
@@ -203,8 +202,8 @@ function Library({ kind }: { kind: Kind }) {
   const list = arrange(base, stats, applied, starred, inGenre);
   const sel = useSelection(list.map((i) => i.id));
   // A show the progress omits, as a kid's an adult hides, is left unmarked.
-  const statusOf = (i: Item) =>
-    progress ? showStatus(progress.get(i.id)) : watchStatus(ws?.get(i.id));
+  const stepOf = (i: Item) =>
+    progress ? (progress.get(i.id)?.watchStep ?? 100) : (ws?.get(i.id)?.watchStep ?? 0);
   const label = tv ? "Shows" : "Movies";
   return (
     <>
@@ -218,7 +217,7 @@ function Library({ kind }: { kind: Kind }) {
                   item={i}
                   // Show progress leaves out the kids' shows an adult hides, so the Kids pick has no season count for them.
                   caption={tv ? showSub(i, stats.get(i.id)!.seasons) : movieSub(i)}
-                  mark={<WatchDot status={statusOf(i)} />}
+                  mark={<WatchDot step={stepOf(i)} />}
                   fraction={ws && playFraction(i, ws)}
                   link={sel.link(i.id)}
                 />

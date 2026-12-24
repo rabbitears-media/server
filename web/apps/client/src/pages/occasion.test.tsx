@@ -22,7 +22,8 @@ const occasion = (colors?: string[], active = true) => ({
 
 const elf = item(70, "movie", { parsedTitle: "Elf" });
 const krampus = item(71, "movie", { parsedTitle: "Krampus" });
-const states = (watched: boolean) => page([{ itemId: uid(70), watched, positionMs: 0 }]);
+const states = (watched: boolean) =>
+  page([{ itemId: uid(70), watched, positionMs: 0, watchStep: watched ? 100 : 0 }]);
 
 const open = (o = occasion(), extra = {}) =>
   renderApp(

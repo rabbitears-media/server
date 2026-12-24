@@ -24,10 +24,10 @@ const open = (path: string, result: object, extra = {}) =>
     shell({
       "GET /search": result,
       [`GET /profiles/${uid(1)}/watch-state`]: page([
-        { itemId: uid(10), watched: true, positionMs: 0 },
+        { itemId: uid(10), watched: true, positionMs: 0, watchStep: 100 },
       ]),
       [`GET /profiles/${uid(1)}/show-progress`]: page([
-        { showId: uid(20), seasons: 2, episodes: 4, unwatched: 4, inProgress: false },
+        { showId: uid(20), seasons: 2, episodes: 4, unwatched: 4, inProgress: false, watchStep: 0 },
       ]),
       ...extra,
     }),
@@ -213,7 +213,7 @@ describe("search", () => {
     ]);
   });
 
-  it("marks a channel with a video in progress as partly watched", async () => {
+  it("marks a channel with the step the server sends", async () => {
     open(
       "/search?q=c",
       found({
@@ -224,29 +224,16 @@ describe("search", () => {
             title: "Chan",
             videoCount: 2,
             unwatchedCount: 2,
+            watchStep: 5,
             shownAudience: "adults",
             addedAt: ts,
           },
         ],
       }),
-      {
-        "GET /youtube/videos": page([
-          {
-            id: uid(50),
-            channelId: uid(51),
-            title: "V",
-            channelTitle: "Chan",
-            watched: false,
-            positionMs: 5,
-            libraryId: uid(4),
-            addedAt: ts,
-          },
-        ]),
-      },
     );
     const channel = await screen.findByRole("link", { name: /^Chan/ });
-    expect(within(channel).getByRole("img", { name: "Partly watched", hidden: true })).toBeTruthy();
-    expect(calls.find((c) => c.key === "GET /youtube/videos")!.query).toContain("inProgress=true");
+    expect(within(channel).getByRole("img", { name: "5% watched", hidden: true })).toBeTruthy();
+    expect(calls.some((c) => c.key === "GET /youtube/videos")).toBe(false);
   });
 
   it("finds a title as it is typed in the top bar, and keeps the cursor in the field", async () => {

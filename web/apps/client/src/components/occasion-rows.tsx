@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ok } from "@rabbit-ears/core";
 import { today } from "@rabbit-ears/core/data";
-import { statusesOf } from "@rabbit-ears/core/watched";
+import { stepsOf } from "@rabbit-ears/core/watched";
 import { shownScope } from "../live";
 import { useSession } from "../session";
 import { captionOf, Tile, WatchDot } from "./tile";
@@ -30,11 +30,11 @@ export function OccasionRows({ itemId }: { itemId: string }) {
           })),
         );
         const shown = found.filter((f) => f.others.length);
-        const status = await statusesOf(
+        const step = await stepsOf(
           session,
           shown.flatMap((f) => f.others),
         );
-        return shown.map((f) => ({ ...f, status }));
+        return shown.map((f) => ({ ...f, step }));
       } catch {
         return [];
       }
@@ -45,14 +45,14 @@ export function OccasionRows({ itemId }: { itemId: string }) {
         shownScope(d.flatMap((f) => f.others)),
     },
   });
-  return (rows.data ?? []).map(({ o, others, status }) => (
+  return (rows.data ?? []).map(({ o, others, step }) => (
     <section aria-label={o.name} key={o.id}>
       <h2 className="sec">
         <Link to={`/occasion/${o.id}`}>{o.name}</Link>
       </h2>
       <div className="strip">
         {others.map((i) => (
-          <Tile key={i.id} item={i} caption={captionOf(i)} mark={<WatchDot status={status(i)} />} />
+          <Tile key={i.id} item={i} caption={captionOf(i)} mark={<WatchDot step={step(i)} />} />
         ))}
       </div>
     </section>

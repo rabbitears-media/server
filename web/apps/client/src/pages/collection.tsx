@@ -7,7 +7,6 @@ import { artOf } from "@rabbit-ears/core/artwork";
 import { inProgress, title, watchStates } from "@rabbit-ears/core/data";
 import { movieSub, plural } from "@rabbit-ears/core/format";
 import { continues, getProgress, startHref, type Container } from "@rabbit-ears/core/progress";
-import { watchStatus } from "@rabbit-ears/core/watched";
 import { Art, Icon } from "@rabbit-ears/web-ui";
 import { ActionRow, PlayLink, PlaySpan, ShuffleButton } from "../components/action-row";
 import { AddToPlaylist, AddToStation } from "../components/add-to-playlist";
@@ -60,11 +59,6 @@ export default function CollectionPage() {
   const target = here >= 0 ? here : movies.findIndex((m) => !m.unavailable);
   const to = movies[target];
   const first = movies.find((m) => !m.unavailable);
-  const status = watchStatus({
-    total: c.movieCount,
-    watched: c.movieCount - c.unwatchedCount,
-    started: c.inProgress,
-  });
 
   const page = (tg?: WatchTogether) => (
     <>
@@ -107,7 +101,7 @@ export default function CollectionPage() {
                   .map((m) => ({ id: m.id, title: title(m) }))}
               />
             }
-            watch={<ContainerWatchToggle ids={[c.id]} status={status} />}
+            watch={<ContainerWatchToggle ids={[c.id]} step={c.watchStep ?? 0} />}
             fav={<FavoriteStar kind="collection" id={c.id} />}
             more={
               <MoreMenu
@@ -153,7 +147,7 @@ export default function CollectionPage() {
                     {i === here ? <Icon name="play-filled" size={12} /> : String(i + 1)}
                   </span>
                   <Art id={m.id} src={artOf(m.posterUrl)} kind="movie" cls="sq36">
-                    <WatchDot status={watchStatus(ws.get(m.id))} />
+                    <WatchDot step={ws.get(m.id)?.watchStep ?? 0} />
                   </Art>
                   <b>
                     {title(m)}

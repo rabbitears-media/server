@@ -14,7 +14,6 @@ import {
 } from "@rabbit-ears/core/data";
 import { episodeSub, formatParts, left, SEP } from "@rabbit-ears/core/format";
 import { mbps, resolutionLabel } from "@rabbit-ears/core/quality";
-import { watchStatus } from "@rabbit-ears/core/watched";
 import { Art, Icon } from "@rabbit-ears/web-ui";
 import { deviceSnapshot } from "../player/device";
 import { useSession } from "../session";
@@ -228,7 +227,7 @@ export function EpisodeRow({
   return (
     <Link className="ep" to={`/episode/${e.id}`} aria-current={current ? "true" : undefined}>
       <Art id={e.id} src={artKey(e)} kind="show" cls="thumb200" exposed={frac !== undefined}>
-        <WatchDot status={watchStatus(w)} />
+        <WatchDot step={w?.watchStep ?? 0} />
         {frac === undefined ? null : <WatchedBar fraction={frac} />}
       </Art>
       <span>

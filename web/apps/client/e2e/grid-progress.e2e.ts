@@ -44,6 +44,8 @@ test("a started movie's poster shows how much of it is watched", async ({ page, 
       .click();
     const poster = page.locator("a.poster").and(page.getByRole("link", { name: /Long Walk/ }));
     await expect(poster.getByRole("img", { name: "25 percent watched" })).toBeVisible();
+    // The server's watch step, drawn as the mark.
+    await expect(poster.getByRole("img", { name: "25% watched" })).toBeVisible();
   } finally {
     await request.delete(`${api}/libraries/${lib.id}`, { headers });
     rmSync(dir, { recursive: true, force: true });

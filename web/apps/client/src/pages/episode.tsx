@@ -22,7 +22,6 @@ import {
   spokenLanguage,
   subtitles,
 } from "@rabbit-ears/core/format";
-import { watchStatus } from "@rabbit-ears/core/watched";
 import { Art, MenuItem } from "@rabbit-ears/web-ui";
 import { ActionRow, PlayLink } from "../components/action-row";
 import { AddToPlaylist, AddToStation } from "../components/add-to-playlist";
@@ -127,7 +126,7 @@ export default function EpisodePage() {
                 together={tg}
               />
             }
-            watch={<ItemWatchToggle itemId={e.id} status={watchStatus(w)} />}
+            watch={<ItemWatchToggle itemId={e.id} step={w?.watchStep ?? 0} />}
             fav={<FavoriteStar kind="episode" id={e.id} />}
             more={
               <MoreMenu

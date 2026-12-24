@@ -13,7 +13,7 @@ import { useWatchTogether } from "../components/together-row";
 import { BackLink } from "../components/tile";
 import { keepInAddress } from "../components/controls";
 import { FavoriteStar } from "../components/favorite-star";
-import { channelStatus, Sel, VideoList, WatchToggle, type Sort } from "../components/youtube-parts";
+import { Sel, VideoList, WatchToggle, type Sort } from "../components/youtube-parts";
 import { useSession } from "../session";
 
 const SORTS: Record<string, Sort> = {
@@ -51,7 +51,6 @@ export default function ChannelPage() {
     meta: { watch: () => "aggregate" },
   });
   const { c, resume, newest, allowed } = data;
-  const started = !!resume;
   // Play resumes the newest video in progress, else starts the newest, whatever the sort.
   const target = resume ?? newest;
   const tg = useWatchTogether(target?.id);
@@ -108,7 +107,7 @@ export default function ChannelPage() {
                 <Icon name="shuffle" size={16} />
               </button>
               <WatchToggle
-                status={channelStatus(c, started)}
+                step={c.watchStep ?? 0}
                 onToggle={(watched) =>
                   ok(
                     api.PUT("/profiles/{profileId}/youtube/channels/{channelId}/watch-state", {

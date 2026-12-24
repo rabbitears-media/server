@@ -504,7 +504,7 @@
     padding: 0 12px;
   }
   .btn.star[aria-pressed="true"],
-  .btn.mark {
+  .btn.mark:not(.watched) {
     color: var(--amber);
   }
   .solo,

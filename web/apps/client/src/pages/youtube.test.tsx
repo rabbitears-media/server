@@ -117,13 +117,13 @@ describe("YouTube section", () => {
     expect(calls.filter((c) => c.query.includes("offset=60"))).toHaveLength(1);
   });
 
-  it("marks channels partly watched, and lists only those with some under Unwatched", async () => {
+  it("marks channels by their step, and lists only those with some under Unwatched", async () => {
     renderApp(
       "/youtube?view=channels&unwatched=1",
       base({
         "GET /youtube/channels": page([
           channel(40, "Workbench Weekly"),
-          channel(41, "Clockwork Corner", { unwatchedCount: 0 }),
+          channel(41, "Clockwork Corner", { unwatchedCount: 0, watchStep: 100 }),
         ]),
       }),
     );
@@ -131,7 +131,7 @@ describe("YouTube section", () => {
     const tiles = document.querySelectorAll(".grid.sq a");
     expect(tiles).toHaveLength(1);
     expect(tiles[0].textContent).toBe("Workbench Weekly214 videos");
-    expect(tiles[0].querySelector(".dot.half")!.getAttribute("aria-label")).toBe("Partly watched");
+    expect(tiles[0].querySelector(".dot")!.getAttribute("aria-label")).toBe("95% watched");
     expect(text(document.querySelectorAll(".fcs > button.tag"))).toEqual(["Unwatched"]);
     expect(document.querySelector(".ctl .pk")).toBeNull();
   });
@@ -589,6 +589,7 @@ describe("Channel", () => {
       routes({
         [`GET /youtube/channels/${uid(40)}`]: channel(40, "Workbench Weekly", {
           unwatchedCount: 0,
+          watchStep: 100,
         }),
       }),
     );

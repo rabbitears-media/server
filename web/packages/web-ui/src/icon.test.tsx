@@ -27,12 +27,12 @@ it("draws a filled icon's closed shapes filled and its open ones stroked", () =>
   ]);
 });
 
-it("draws the half mark with its left half shaded", () => {
-  const { container } = render(<Icon name="contrast-filled-mirrored" />);
-  const [ring, half] = [...container.querySelectorAll("svg > *")];
+it("draws a watch step mark as a ring with what is left filled", () => {
+  const { container } = render(<Icon name="circle-wedge-25" />);
+  const [ring, wedge] = [...container.querySelectorAll("svg > *")];
   expect(ring.getAttribute("fill")).toBeNull();
-  expect(half.getAttribute("fill")).toBe("currentColor");
-  expect(half.getAttribute("transform")).toBe("matrix(-1 0 0 1 24 0)");
+  expect(wedge.getAttribute("fill")).toBe("currentColor");
+  expect(wedge.getAttribute("d")).toBe("M12 12 L22 12 A10 10 0 1 1 12 2 Z");
 });
 
 it("draws text centered on the icon", () => {

@@ -9,7 +9,9 @@ import {
   epTitle,
   inProgress,
   itemOf,
+  oneShowProgress,
   playTarget,
+  seasonStep,
   seasonsOf,
   title,
   watchStates,
@@ -17,7 +19,6 @@ import {
 } from "@rabbit-ears/core/data";
 import { resumeHref } from "@rabbit-ears/core/editions";
 import { join, left, plural, runtime, seasonSub } from "@rabbit-ears/core/format";
-import { countsOf, watchStatus } from "@rabbit-ears/core/watched";
 import { Art } from "@rabbit-ears/web-ui";
 import { ActionRow, PlayLink, PlaySpan, ShuffleButton } from "../components/action-row";
 import { AddToPlaylist, AddToStation } from "../components/add-to-playlist";
@@ -39,21 +40,22 @@ export default function ShowPage() {
   const { data } = useSuspenseQuery({
     queryKey: ["show", id],
     queryFn: async () => {
-      const [s, t, ws, cr, allowed] = await Promise.all([
+      const [s, t, ws, progress, cr, allowed] = await Promise.all([
         itemOf(session, id, "show"),
         seasonsOf(session, id),
         watchStates(session, id),
+        oneShowProgress(session, id),
         ok(api.GET("/items/{itemId}/credits", { params: { path: { itemId: id } } })),
         allowedFor(session, id),
       ]);
-      return { s, t, ws, cr, allowed };
+      return { s, t, ws, progress, cr, allowed };
     },
     meta: {
       watch: (d: { s: Item; t: { episodes: Map<string, Item[]> } }) =>
         shownScope([d.s, ...[...d.t.episodes.values()].flat()]),
     },
   });
-  const { s, t, ws, cr, allowed } = data;
+  const { s, t, ws, progress, cr, allowed } = data;
   const eps = [...t.episodes.values()].flat();
   const target = playTarget(eps, ws);
   const next = target?.episode;
@@ -95,7 +97,7 @@ export default function ShowPage() {
                   .map((e) => ({ id: e.id, title: join(title(s), epCode(e), epTitle(e)) }))}
               />
             }
-            watch={<ContainerWatchToggle ids={[s.id]} status={watchStatus(countsOf(eps, ws))} />}
+            watch={<ContainerWatchToggle ids={[s.id]} step={progress.watchStep ?? 0} />}
             fav={<FavoriteStar kind="show" id={s.id} />}
             more={
               <MoreMenu
@@ -125,7 +127,7 @@ export default function ShowPage() {
             return (
               <Link className="poster season" to={`/season/${se.id}`} key={se.id}>
                 <Art id={se.id} src={artKey(se)} kind="show" cls="p">
-                  <WatchDot status={watchStatus(countsOf(es, ws))} />
+                  <WatchDot step={seasonStep(progress, se.id)} />
                 </Art>
                 <b>{seasonName(se)}</b>
                 <span className="sub">

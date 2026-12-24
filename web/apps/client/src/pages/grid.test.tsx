@@ -9,13 +9,14 @@ import { acct, calls, item, me, none, page, renderApp, shell, ts } from "../test
 const shows = [
   item(10, "show", { metadata: { status: "matched", title: "Severance", runtimeMinutes: 60 } }),
 ];
-const progress = (unwatched: number) =>
-  page([{ showId: uid(10), seasons: 1, episodes: 3, unwatched, inProgress: false }]);
+const progress = (unwatched: number, watchStep: number) =>
+  page([{ showId: uid(10), seasons: 1, episodes: 3, unwatched, inProgress: false, watchStep }]);
 const watchedState = (id: number) => ({
   itemId: uid(id),
   positionMs: 0,
   watched: true,
   playCount: 1,
+  watchStep: 100,
   changedAt: ts,
 });
 
@@ -29,8 +30,8 @@ const tv = (active = 1, extra = {}) =>
     "GET /me": me(active),
     [`GET /profiles/${uid(1)}/watch-state`]: page([watchedState(21)]),
     [`GET /profiles/${uid(2)}/watch-state`]: page([]),
-    [`GET /profiles/${uid(1)}/show-progress`]: progress(2),
-    [`GET /profiles/${uid(2)}/show-progress`]: progress(3),
+    [`GET /profiles/${uid(1)}/show-progress`]: progress(2, 35),
+    [`GET /profiles/${uid(2)}/show-progress`]: progress(3, 0),
     "GET /genres": page([]),
     "GET /items": (_: unknown, u: URL) => page(u.searchParams.get("kind") === "show" ? shows : []),
     ...extra,
@@ -67,13 +68,13 @@ describe("a show grid", () => {
     }
   });
 
-  it("marks a partly watched show with a half dot, no count, and leads the caption with runtime", async () => {
+  it("marks a partly watched show with its step, no count, and leads the caption with runtime", async () => {
     const { container } = renderApp("/tv", tv());
     await screen.findByRole("link", { name: /Severance/ });
     expect(container.querySelector(".badge")).toBeNull();
     expect(
       within(screen.getByRole("link", { name: /Severance/ })).getByRole("img", {
-        name: "Partly watched",
+        name: "35% watched",
         hidden: true,
       }),
     ).toBeTruthy();

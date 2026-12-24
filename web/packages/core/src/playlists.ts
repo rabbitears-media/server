@@ -7,7 +7,6 @@ import { placeholderKind } from "./artwork";
 import { named } from "./editions";
 import { episodeSubOut, movieSub, plural, seasonSub, showSub, videoSub } from "./format";
 import type { PlaylistProgress } from "./progress";
-import { watchStatus, type WatchStatus } from "./watched";
 
 export type PlaylistKind = Schemas["PlaylistKind"];
 export type Playlist = Schemas["Playlist"];
@@ -118,26 +117,6 @@ export function describe(e: PlaylistEntry): Described {
 /** A row's title as the span beside Play names it. */
 export const rowTitle = (r: PlayRow) =>
   r.video?.title ?? (r.item ? title(r.item) : (r.song?.title ?? ""));
-
-type Played = { watched?: boolean; positionMs?: number };
-/** The state a play-order row's item has: a video carries its own. */
-const stateOf = (r: PlayRow, ws: Map<string, Played>): Played | undefined =>
-  r.video ?? ws.get(r.itemId);
-
-/** What the rows of one entry add up to; undefined for an entry that has no row. */
-export function entryStatus(rows: PlayRow[], ws: Map<string, Played>): WatchStatus | undefined {
-  if (!rows.length) return undefined;
-  const states = rows.map((r) => stateOf(r, ws));
-  return watchStatus({
-    total: rows.length,
-    watched: states.filter((x) => x?.watched).length,
-    started: states.some((x) => (x?.positionMs ?? 0) > 0),
-  });
-}
-
-/** Whether any row of the play order has a resume position. */
-export const anyStarted = (order: PlayRow[], ws: Map<string, Played>) =>
-  order.some((r) => (stateOf(r, ws)?.positionMs ?? 0) > 0);
 
 /** The index of the play-order row progress is at, which the list may have shifted since. */
 export function currentRow(order: PlayRow[], p: PlaylistProgress) {

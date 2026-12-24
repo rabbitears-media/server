@@ -1,15 +1,15 @@
 // The Watched button of a details page: one title's, or a container's every title.
 import { ok } from "@rabbit-ears/core";
-import { markWatched, type WatchStatus } from "@rabbit-ears/core/watched";
+import { markWatched, type WatchStep } from "@rabbit-ears/core/watched";
 import { useSession } from "../session";
 import { WatchToggle } from "./youtube-parts";
 
-/** Marks itemId watched, or unwatched once it is; a position is cleared either way. */
-export function ItemWatchToggle({ itemId, status }: { itemId: string; status: WatchStatus }) {
+/** Marks itemId watched, or unwatched at step 100; a position is cleared either way. */
+export function ItemWatchToggle({ itemId, step }: { itemId: string; step: WatchStep }) {
   const { api, profile } = useSession();
   return (
     <WatchToggle
-      status={status}
+      step={step}
       onToggle={(watched) =>
         ok(
           api.PUT("/profiles/{profileId}/watch-state/{itemId}", {
@@ -23,7 +23,7 @@ export function ItemWatchToggle({ itemId, status }: { itemId: string; status: Wa
 }
 
 /** Marks every title under ids watched or unwatched: a show or season id marks its episodes. */
-export function ContainerWatchToggle({ ids, status }: { ids: string[]; status: WatchStatus }) {
+export function ContainerWatchToggle({ ids, step }: { ids: string[]; step: WatchStep }) {
   const session = useSession();
-  return <WatchToggle status={status} onToggle={(watched) => markWatched(session, ids, watched)} />;
+  return <WatchToggle step={step} onToggle={(watched) => markWatched(session, ids, watched)} />;
 }

@@ -6,7 +6,6 @@ import { ok, type Schemas } from "@rabbit-ears/core";
 import { artOf } from "@rabbit-ears/core/artwork";
 import { resumeFraction } from "@rabbit-ears/core/data";
 import { hms, left, since, subtitles } from "@rabbit-ears/core/format";
-import { watchStatus } from "@rabbit-ears/core/watched";
 import { Art, MenuItem } from "@rabbit-ears/web-ui";
 import { ActionRow, PlayLink } from "../components/action-row";
 import { AddToPlaylist, AddToStation } from "../components/add-to-playlist";
@@ -98,7 +97,7 @@ export default function VideoPage() {
             play={
               <PlayLink to={`/play/${v.id}`} label={resumed ? "Resume" : "Play"} together={tg} />
             }
-            watch={<ItemWatchToggle itemId={v.id} status={watchStatus(v)} />}
+            watch={<ItemWatchToggle itemId={v.id} step={v.watchStep ?? 0} />}
             fav={<FavoriteStar kind="video" id={v.id} />}
             more={
               <MoreMenu

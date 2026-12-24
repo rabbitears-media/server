@@ -17,7 +17,7 @@ import {
 import { resumeHref } from "@rabbit-ears/core/editions";
 import { episodeSubOut, join, left, movieSub, showSub } from "@rabbit-ears/core/format";
 import { placeIn, startHref, type Container, type Progress } from "@rabbit-ears/core/progress";
-import { showStatus, watchStatus, type WatchStatus } from "@rabbit-ears/core/watched";
+import type { WatchStep } from "@rabbit-ears/core/watched";
 import { Art } from "@rabbit-ears/web-ui";
 import { PlayMark } from "../components/browse-tiles";
 import { StationTile } from "../components/station-tile";
@@ -42,7 +42,7 @@ interface Card {
   thumb?: string;
   ph: ReturnType<typeof placeholderKind>;
   done?: number;
-  status: WatchStatus;
+  step: WatchStep;
   /** Where the container it plays in has got to, as "4 of 27 in <name>". */
   span?: string;
 }
@@ -86,7 +86,7 @@ const itemCard = ({ item: i, show, watchState: w }: Entry & { item: Item }): Car
     thumb: artKey(i, true),
     ph: placeholderKind(i.kind),
     done: resumeFraction(w, (i.metadata?.runtimeMinutes ?? 0) * 60000),
-    status: watchStatus(w),
+    step: w?.watchStep ?? 0,
   };
 };
 
@@ -100,7 +100,7 @@ const videoCard = (v: Schemas["YouTubeVideo"]): Card => ({
   thumb: artOf(v.posterUrl),
   ph: "video",
   done: resumeFraction(v, v.durationMs),
-  status: watchStatus(v),
+  step: v.watchStep ?? 0,
 });
 
 /** The rows watching changes. */
@@ -237,7 +237,7 @@ function Hero({ cards }: { cards: (Card & { span?: string })[] }) {
             {rest.slice(0, 3).map((c) => (
               <Link key={c.id} className="row-link" to={c.play}>
                 <Art id={c.id} src={c.thumb} kind={c.ph} cls="thumb">
-                  <WatchDot status={c.status} />
+                  <WatchDot step={c.step} />
                 </Art>
                 <span>
                   <b>{c.head}</b>
@@ -283,7 +283,9 @@ const poster = ({ item: i, showProgress, watchState }: Entry) => (
     item={i!}
     caption={i!.kind === "movie" ? movieSub(i!) : showSub(i!, showProgress?.seasons)}
     mark={
-      <WatchDot status={i!.kind === "show" ? showStatus(showProgress) : watchStatus(watchState)} />
+      <WatchDot
+        step={i!.kind === "show" ? (showProgress?.watchStep ?? 100) : (watchState?.watchStep ?? 0)}
+      />
     }
   />
 );
@@ -302,7 +304,7 @@ function ContainerTile({ entry, k }: { entry: Entry; k: In }) {
         kind={v ? "video" : placeholderKind(i!.kind)}
         cls="w"
       >
-        <WatchDot status={watchStatus(v ?? w)} />
+        <WatchDot step={(v ?? w)?.watchStep ?? 0} />
         <PlayMark />
       </Art>
       <b>{name}</b>
@@ -320,7 +322,7 @@ function EpisodeTile({ entry }: { entry: Entry }) {
       aria-label={`Play ${title(show ?? e!)}, ${epCode(e!)} ${epTitle(e!)}`.trim()}
     >
       <Art id={e!.id} src={artKey(e!, true)} kind={placeholderKind(e!.kind)} cls="w">
-        <WatchDot status={watchStatus(watchState)} />
+        <WatchDot step={watchState?.watchStep ?? 0} />
         <PlayMark />
       </Art>
       <b>{title(e!)}</b>

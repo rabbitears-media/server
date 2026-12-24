@@ -7,14 +7,15 @@ import {
   epCode,
   epTitle,
   itemOf,
+  oneShowProgress,
   playTarget,
+  seasonStep,
   title,
   watchStates,
   type Item,
 } from "@rabbit-ears/core/data";
 import { resumeHref } from "@rabbit-ears/core/editions";
 import { join, plural, runtime } from "@rabbit-ears/core/format";
-import { countsOf, watchStatus } from "@rabbit-ears/core/watched";
 import { Art, MenuItem } from "@rabbit-ears/web-ui";
 import { ActionRow, PlayLink, PlaySpan, ShuffleButton } from "../components/action-row";
 import { AddToPlaylist, AddToStation } from "../components/add-to-playlist";
@@ -45,11 +46,15 @@ export default function SeasonPage() {
         episodesOf(session, id),
         watchStates(session, id),
       ]);
-      return { se, eps, ws, sh: await itemOf(session, se.parentId!, "show") };
+      const [sh, progress] = await Promise.all([
+        itemOf(session, se.parentId!, "show"),
+        oneShowProgress(session, se.parentId!),
+      ]);
+      return { se, eps, ws, sh, progress };
     },
     meta: { watch: (d: { se: Item; eps: Item[] }) => shownScope([d.se, ...d.eps]) },
   });
-  const { se, eps, ws, sh } = data;
+  const { se, eps, ws, sh, progress } = data;
   const target = playTarget(eps, ws);
   const next = target?.episode;
   const year = (se.metadata?.releaseDate ?? eps[0]?.metadata?.releaseDate)?.slice(0, 4);
@@ -85,7 +90,7 @@ export default function SeasonPage() {
                   .map((e) => ({ id: e.id, title: join(title(sh), epCode(e), epTitle(e)) }))}
               />
             }
-            watch={<ContainerWatchToggle ids={[se.id]} status={watchStatus(countsOf(eps, ws))} />}
+            watch={<ContainerWatchToggle ids={[se.id]} step={seasonStep(progress, se.id)} />}
             fav={<FavoriteStar kind="season" id={se.id} />}
             more={
               <MoreMenu

@@ -9,7 +9,6 @@ import { Controls, useControls, type Spec } from "../components/controls";
 import {
   ChannelTile,
   channelsQuery,
-  useStartedChannels,
   VideoList,
   type Sort,
   type VideoQuery,
@@ -102,13 +101,12 @@ function Lists({ videos }: { videos: boolean }) {
 function ChannelGrid({ sort, unwatched }: { sort: "title" | "latest"; unwatched: boolean }) {
   const { api } = useSession();
   const all = useQuery({ ...channelsQuery(api, sort), placeholderData: keepPreviousData });
-  const started = useStartedChannels().data;
   if (!all.data) return <p className="sub">Loading</p>;
   const list = all.data.filter((c) => !unwatched || c.unwatchedCount > 0);
   return list.length ? (
     <SelectList className="grid sq">
       {list.map((c) => (
-        <ChannelTile key={c.id} c={c} started={started?.has(c.id) ?? false} />
+        <ChannelTile key={c.id} c={c} />
       ))}
     </SelectList>
   ) : (

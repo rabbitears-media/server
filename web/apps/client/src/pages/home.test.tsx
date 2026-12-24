@@ -203,13 +203,13 @@ describe("Next up in a container", () => {
 });
 
 describe("Home tiles", () => {
-  const progress = (id: number, episodes: number, unwatched: number, inProgress = false) => ({
-    showId: uid(id),
-    seasons: 1,
-    episodes,
-    unwatched,
-    inProgress,
-  });
+  const progress = (
+    id: number,
+    episodes: number,
+    unwatched: number,
+    watchStep: number,
+    inProgress = false,
+  ) => ({ showId: uid(id), seasons: 1, episodes, unwatched, inProgress, watchStep });
   const timed = { parsedYear: 2026, metadata: { runtimeMinutes: 114 } };
   const rows = [
     {
@@ -219,27 +219,33 @@ describe("Home tiles", () => {
         { item: { ...item(10, "movie", { parsedTitle: "Unwatched Movie" }), ...timed } },
         {
           item: item(11, "movie", { parsedTitle: "Partial Movie" }),
-          watchState: state(11, 5000),
+          watchState: { ...state(11, 5000), watchStep: 10 },
         },
         {
           item: item(12, "movie", { parsedTitle: "Watched Movie" }),
-          watchState: state(12, 0, undefined, true),
+          watchState: { ...state(12, 0, undefined, true), watchStep: 100 },
         },
       ],
     },
     {
       kind: "recently_added",
       entries: [
-        { item: item(20, "show", { parsedTitle: "Fresh Show" }), showProgress: progress(20, 4, 4) },
+        {
+          item: item(20, "show", { parsedTitle: "Fresh Show" }),
+          showProgress: progress(20, 4, 4, 0),
+        },
         {
           item: item(21, "show", { parsedTitle: "Started Show" }),
-          showProgress: progress(21, 4, 3),
+          showProgress: progress(21, 4, 3, 25),
         },
         {
           item: item(22, "show", { parsedTitle: "Playing Show" }),
-          showProgress: progress(22, 4, 4, true),
+          showProgress: progress(22, 4, 4, 5, true),
         },
-        { item: item(23, "show", { parsedTitle: "Done Show" }), showProgress: progress(23, 4, 0) },
+        {
+          item: item(23, "show", { parsedTitle: "Done Show" }),
+          showProgress: progress(23, 4, 0, 100),
+        },
       ],
     },
     {
@@ -252,30 +258,27 @@ describe("Home tiles", () => {
         {
           item: item(32, "episode", { parsedTitle: "Second" }),
           show: item(33, "show", { parsedTitle: "Resumed Show" }),
-          watchState: state(32, 9000),
+          watchState: { ...state(32, 9000), watchStep: 15 },
         },
       ],
     },
   ];
-  const dots = (el: Element) => {
-    const d = el.querySelector(".dot");
-    return d ? (d.classList.contains("half") ? "half" : "full") : "none";
-  };
+  const dots = (el: Element) => el.querySelector(".dot")?.getAttribute("aria-label") ?? "none";
   const tile = (name: string) =>
     [...document.querySelectorAll(".poster, .wide")].find((t) => t.textContent!.includes(name))!;
 
   it("marks a movie by its watch state, a show by its progress and a Next up episode by its own", async () => {
     home(rows);
     await screen.findByRole("region", { name: "Recently added" });
-    expect(dots(tile("Unwatched Movie"))).toBe("full");
-    expect(dots(tile("Partial Movie"))).toBe("half");
+    expect(dots(tile("Unwatched Movie"))).toBe("Unwatched");
+    expect(dots(tile("Partial Movie"))).toBe("10% watched");
     expect(dots(tile("Watched Movie"))).toBe("none");
-    expect(dots(tile("Fresh Show"))).toBe("full");
-    expect(dots(tile("Started Show"))).toBe("half");
-    expect(dots(tile("Playing Show"))).toBe("half");
+    expect(dots(tile("Fresh Show"))).toBe("Unwatched");
+    expect(dots(tile("Started Show"))).toBe("25% watched");
+    expect(dots(tile("Playing Show"))).toBe("5% watched");
     expect(dots(tile("Done Show"))).toBe("none");
-    expect(dots(tile("Next Show"))).toBe("full");
-    expect(dots(tile("Resumed Show"))).toBe("half");
+    expect(dots(tile("Next Show"))).toBe("Unwatched");
+    expect(dots(tile("Resumed Show"))).toBe("15% watched");
   });
 
   it("carries no Movie or TV label, and names a Next up episode by its own name with its show beneath", async () => {

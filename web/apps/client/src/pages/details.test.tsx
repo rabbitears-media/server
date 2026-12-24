@@ -411,6 +411,19 @@ const ws = (n: number, extra = {}) => ({
   positionMs: 0,
   ...extra,
 });
+/** Signal Hour's progress: the show's step, then Season 1's and the specials'. */
+const progress = (show = 0, one = 0, specials = 100) => ({
+  showId: uid(20),
+  seasons: 2,
+  episodes: 3,
+  unwatched: 3,
+  inProgress: false,
+  watchStep: show,
+  seasonProgress: [
+    { seasonId: uid(30), episodes: 3, unwatched: 3, inProgress: false, watchStep: one },
+    { seasonId: uid(34), episodes: 0, unwatched: 0, inProgress: false, watchStep: specials },
+  ],
+});
 const tv = (states: unknown[] = [], extra: Record<string, unknown> = {}, as = me()) =>
   renderApp(
     `/show/${uid(20)}`,
@@ -430,6 +443,7 @@ const tv = (states: unknown[] = [], extra: Record<string, unknown> = {}, as = me
         );
       },
       [`GET ${P}/watch-state`]: page(states),
+      [`GET ${P}/show-progress/${uid(20)}`]: progress(),
       [`GET /items/${uid(20)}/credits`]: { cast: [], crew: [] },
       [`GET /items/${uid(20)}/allowed-for`]: { profileIds: [] },
       [`GET ${P}/occasions`]: page([]),
@@ -451,6 +465,20 @@ describe("show page", () => {
     const seasons = within(screen.getByRole("region", { name: "Seasons" })).getAllByRole("link");
     expect(seasons.map((a) => a.querySelector("b")!.textContent)).toEqual(["Season 1", "Specials"]);
     expect(seasons[0].getAttribute("href")).toBe(`/season/${uid(30)}`);
+  });
+
+  it("marks each season by its step in the show's progress", async () => {
+    tv([], { [`GET ${P}/show-progress/${uid(20)}`]: progress(40, 35) });
+    const region = await screen.findByRole("region", { name: "Seasons" });
+    const [one, specials] = within(region).getAllByRole("link");
+    expect(one.querySelector(".dot")!.getAttribute("aria-label")).toBe("35% watched");
+    expect(specials.querySelector(".dot")).toBeNull();
+    expect(screen.getByRole("button", { name: "Mark as watched" })).toBeTruthy();
+  });
+
+  it("offers to unmark a show the progress counts watched", async () => {
+    tv([], { [`GET ${P}/show-progress/${uid(20)}`]: progress(100, 100) });
+    expect(await screen.findByRole("button", { name: "Mark as unwatched" })).toBeTruthy();
   });
 
   it("resumes the episode in progress and says how much is left in it", async () => {
@@ -498,7 +526,7 @@ describe("show page", () => {
 });
 
 describe("season page", () => {
-  const open = (states: unknown[] = []) =>
+  const open = (states: unknown[] = [], extra: Record<string, unknown> = {}) =>
     renderApp(
       `/season/${uid(30)}`,
       shell({
@@ -506,8 +534,10 @@ describe("season page", () => {
         [`GET /items/${uid(20)}`]: show({ metadata: { contentRating: "TV-14" } }),
         "GET /items": page(eps),
         [`GET ${P}/watch-state`]: page(states),
+        [`GET ${P}/show-progress/${uid(20)}`]: progress(),
         [`GET ${P}/favorites`]: page([]),
         "GET /watch-together": page([]),
+        ...extra,
       }),
     );
 
@@ -526,6 +556,18 @@ describe("season page", () => {
     expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual([null, "true", null]);
     expect(rows[1].getAttribute("href")).toBe(`/episode/${uid(32)}`);
     expect(hrefOf("Play")).toBe(`/play/${uid(32)}`);
+  });
+
+  it("toggles by its own step in the show's progress", async () => {
+    const u = userEvent.setup();
+    open([], {
+      [`GET ${P}/show-progress/${uid(20)}`]: progress(95, 100),
+      [`PUT ${P}/watch-state/batch`]: {},
+    });
+    await u.click(await screen.findByRole("button", { name: "Mark as unwatched" }));
+    await waitFor(() =>
+      expect(sent(`PUT ${P}/watch-state/batch`)).toEqual([{ itemIds: [uid(30)], watched: false }]),
+    );
   });
 
   it("goes to its show from More", async () => {

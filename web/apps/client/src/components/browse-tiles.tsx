@@ -5,7 +5,6 @@ import { Link } from "react-router";
 import type { Schemas } from "@rabbit-ears/core";
 import { artOf } from "@rabbit-ears/core/artwork";
 import { plural } from "@rabbit-ears/core/format";
-import { watchStatus } from "@rabbit-ears/core/watched";
 import { Art, Icon } from "@rabbit-ears/web-ui";
 import { WatchDot } from "./tile";
 
@@ -57,15 +56,10 @@ function Poster({
 }
 
 export function CollectionTile({ c }: { c: Schemas["Collection"] }) {
-  const status = watchStatus({
-    total: c.movieCount,
-    watched: c.movieCount - c.unwatchedCount,
-    started: c.inProgress,
-  });
   return (
     <Poster to={`/collection/${c.id}`} name={c.name} lines={[plural(c.movieCount, "movie")]}>
       <Art id={c.id} src={artOf(c.posterUrl)} kind="collection" cls="p">
-        <WatchDot status={status} />
+        <WatchDot step={c.watchStep ?? 0} />
       </Art>
     </Poster>
   );

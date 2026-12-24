@@ -57,13 +57,17 @@ export function usePlaylistEntries(playlistId: string) {
       ]);
       return { entries, order };
     },
-    // Rules choose a smart playlist's rows from what is watched.
+    // Rules choose a smart playlist's rows from what is watched; the rows' marks are watched too.
     meta: {
       live: ["playlist"],
-      watch: () =>
-        qc.getQueryData<{ pl: { smart?: boolean } }>(["playlist", playlistId])?.pl.smart
-          ? "aggregate"
-          : undefined,
+      watch: () => {
+        const pl = qc.getQueryData<{ pl: { kind: string; smart?: boolean } }>([
+          "playlist",
+          playlistId,
+        ])?.pl;
+        if (pl?.kind === "music") return undefined;
+        return pl?.smart ? "aggregate" : playlistWatch(qc, playlistId);
+      },
     },
   }).data;
 }

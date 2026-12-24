@@ -15,7 +15,7 @@ import { artOf } from "@rabbit-ears/core/artwork";
 import { resumeFraction } from "@rabbit-ears/core/data";
 import { favoriteIds } from "@rabbit-ears/core/favorites";
 import { plural, videoSub } from "@rabbit-ears/core/format";
-import { watchStatus, type WatchStatus } from "@rabbit-ears/core/watched";
+import type { WatchStep } from "@rabbit-ears/core/watched";
 import { Art, messageOf, toast } from "@rabbit-ears/web-ui";
 import type { WatchScope } from "../live";
 import { useSession } from "../session";
@@ -37,32 +37,36 @@ const PAGE = 60;
 /** What watching changes in a list of videos: their own marks, and, where the list is picked or ordered by watching, which they are. */
 const videosWatch = (query: VideoQuery, shown: Video[]): WatchScope =>
   query.unwatched || query.sort === "played" ? "aggregate" : shown.map((v) => v.id);
-/** The icon-only button that marks a page's item watched, or unwatched once it is; onToggle gets the target. */
+/**
+ * The icon-only button that marks a page's item watched below step 100, or unwatched at 100;
+ * onToggle gets the target. Its watched ring takes the text color, as an unset star does.
+ */
 export function WatchToggle({
-  status,
+  step,
   onToggle,
 }: {
-  status: WatchStatus;
+  step: WatchStep;
   onToggle: (watched: boolean) => Promise<unknown>;
 }) {
   const qc = useQueryClient();
-  const label = status === "watched" ? MARK_UNWATCHED : MARK_WATCHED;
+  const watched = step >= 100;
+  const label = watched ? MARK_UNWATCHED : MARK_WATCHED;
   return (
     <button
       type="button"
-      className="btn s mark"
+      className={watched ? "btn s mark watched" : "btn s mark"}
       aria-label={label}
       title={label}
       onClick={async () => {
         try {
-          await onToggle(status !== "watched");
+          await onToggle(!watched);
           await qc.invalidateQueries();
         } catch (x) {
           toast(messageOf(x));
         }
       }}
     >
-      <WatchIcon status={status} />
+      <WatchIcon step={step} />
     </button>
   );
 }
@@ -75,7 +79,7 @@ export function VideoTile({ v, withChannel }: { v: Video; withChannel: boolean }
       {(select) => (
         <Link className="poster vid" to={`/video/${v.id}`} {...select}>
           <Art id={v.id} src={artOf(v.posterUrl)} kind="video" cls="v" exposed={f !== undefined}>
-            <WatchDot status={watchStatus(v)} />
+            <WatchDot step={v.watchStep ?? 0} />
             {f === undefined ? null : <WatchedBar fraction={f} />}
           </Art>
           <b>{v.title}</b>
@@ -86,16 +90,13 @@ export function VideoTile({ v, withChannel }: { v: Video; withChannel: boolean }
   );
 }
 
-export const channelStatus = (c: Channel, started: boolean) =>
-  watchStatus({ total: c.videoCount, watched: c.videoCount - c.unwatchedCount, started });
-
-export function ChannelTile({ c, started }: { c: Channel; started: boolean }) {
+export function ChannelTile({ c }: { c: Channel }) {
   return (
     <SelectTile id={c.id} title={c.title}>
       {(select) => (
         <Link className="poster" to={`/channel/${c.id}`} {...select}>
           <Art id={c.id} src={artOf(c.posterUrl)} kind="channel" cls="sq round">
-            <WatchDot status={channelStatus(c, started)} />
+            <WatchDot step={c.watchStep ?? 0} />
           </Art>
           <b>{c.title}</b>
           <span className="sub">{plural(c.videoCount, "video")}</span>
@@ -116,28 +117,6 @@ export const channelsQuery = (api: Api, sort: Schemas["YouTubeChannelSort"] = "t
     // Each channel's unwatched count derives from its videos.
     meta: { watch: () => "aggregate" },
   });
-
-/** Ids of the channels with a video in progress; the channel API has no such count. */
-export function useStartedChannels(enabled = true) {
-  const { api } = useSession();
-  return useQuery({
-    queryKey: ["youtube", "started"],
-    queryFn: async () =>
-      new Set(
-        (
-          await paged((offset) =>
-            ok(
-              api.GET("/youtube/videos", {
-                params: { query: { inProgress: true, limit: 200, offset } },
-              }),
-            ),
-          )
-        ).map((v) => v.channelId),
-      ),
-    enabled,
-    meta: { watch: () => "aggregate" },
-  });
-}
 
 const Empty = () => <p className="sub">No videos match.</p>;
 

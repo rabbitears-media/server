@@ -9,7 +9,7 @@ import { artKey } from "@rabbit-ears/core/artwork";
 import { inProgress, resumeFraction, title, watchState, type Item } from "@rabbit-ears/core/data";
 import { defaultEdition, preselect, resumes } from "@rabbit-ears/core/editions";
 import { left, runtime, soundType, spokenLanguage, subtitles } from "@rabbit-ears/core/format";
-import { statusesOf, watchStatus } from "@rabbit-ears/core/watched";
+import { stepsOf } from "@rabbit-ears/core/watched";
 import { Art, MenuItem } from "@rabbit-ears/web-ui";
 import { ActionRow, PlayLink } from "../components/action-row";
 import { AddToPlaylist, AddToStation } from "../components/add-to-playlist";
@@ -65,13 +65,13 @@ export default function MoviePage() {
         ),
         allowedFor(session, id),
       ]);
-      const status = await statusesOf(
+      const step = await stepsOf(
         session,
         [...rel.collections.flatMap((c) => c.items), rel.next, rel.previous].filter(
           (i): i is Item => !!i,
         ),
       );
-      return { m, fs, w, cr, rel, allowed, status };
+      return { m, fs, w, cr, rel, allowed, step };
     },
     meta: {
       watch: (d: { m: Item; rel: Schemas["ItemRelated"] }) =>
@@ -82,7 +82,7 @@ export default function MoviePage() {
         ),
     },
   });
-  const { m, fs, w, cr, rel, allowed, status } = data;
+  const { m, fs, w, cr, rel, allowed, step } = data;
   const tg = useWatchTogether(m.id);
   const eds = m.editions ?? [];
   const [editionId, setEditionId] = useState(eds.length > 1 ? preselect(eds, w)?.id : undefined);
@@ -131,7 +131,7 @@ export default function MoviePage() {
                 together={tg}
               />
             }
-            watch={<ItemWatchToggle itemId={m.id} status={watchStatus(w)} />}
+            watch={<ItemWatchToggle itemId={m.id} step={w?.watchStep ?? 0} />}
             fav={<FavoriteStar kind="movie" id={m.id} />}
             more={
               <MoreMenu
@@ -170,12 +170,7 @@ export default function MoviePage() {
           <h2 className="sec">{name}</h2>
           <div className="strip">
             {items.map((i) => (
-              <Tile
-                key={i.id}
-                item={i}
-                caption={captionOf(i)}
-                mark={<WatchDot status={status(i)} />}
-              />
+              <Tile key={i.id} item={i} caption={captionOf(i)} mark={<WatchDot step={step(i)} />} />
             ))}
           </div>
         </section>
@@ -209,9 +204,7 @@ export default function MoviePage() {
         noun="film"
         next={rel.next}
         previous={rel.previous}
-        card={(i) => (
-          <Tile item={i} caption={captionOf(i)} mark={<WatchDot status={status(i)} />} />
-        )}
+        card={(i) => <Tile item={i} caption={captionOf(i)} mark={<WatchDot step={step(i)} />} />}
       />
     </>
   );

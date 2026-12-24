@@ -6,7 +6,7 @@ import type { Schemas } from "@rabbit-ears/core";
 import { artKey, placeholderKind } from "@rabbit-ears/core/artwork";
 import { title } from "@rabbit-ears/core/data";
 import { episodeSubOut, movieSub, showSub } from "@rabbit-ears/core/format";
-import type { WatchStatus } from "@rabbit-ears/core/watched";
+import { stepLabel, watchIcon, type WatchStep } from "@rabbit-ears/core/watched";
 import { Art, Icon } from "@rabbit-ears/web-ui";
 
 type Item = Schemas["Item"];
@@ -22,27 +22,17 @@ export const captionOf = (i: Item, seasons?: number) =>
       ? episodeSubOut(i, i.showTitle)
       : showSub(i, seasons);
 
-const WATCH_ICONS = {
-  unwatched: "circle-filled",
-  partial: "contrast-filled-mirrored",
-  watched: "circle",
-} as const;
-
-/** A full dot for unwatched, a half one for partial and a ring for watched. */
-export const WatchIcon = ({ status, size = 16 }: { status: WatchStatus; size?: number }) => (
-  <Icon name={WATCH_ICONS[status]} size={size} />
+/** A step's mark: a full dot at 0, a ring with a wedge of what is left partly, a ring at 100. */
+export const WatchIcon = ({ step, size = 16 }: { step: WatchStep; size?: number }) => (
+  <Icon name={watchIcon(step)} size={size} />
 );
 
-/** The mark on a tile's art: a full dot for unwatched, a half one for partial, none once watched. */
-export function WatchDot({ status }: { status: WatchStatus }) {
-  if (status === "watched") return null;
+/** The mark on a tile's art, named by how much is watched; none once watched. */
+export function WatchDot({ step }: { step: WatchStep }) {
+  if (step >= 100) return null;
   return (
-    <span
-      className={status === "partial" ? "dot half" : "dot"}
-      role="img"
-      aria-label={status === "partial" ? "Partly watched" : "Unwatched"}
-    >
-      <WatchIcon status={status} size={10} />
+    <span className="dot" role="img" aria-label={stepLabel(step)}>
+      <WatchIcon step={step} size={10} />
     </span>
   );
 }
