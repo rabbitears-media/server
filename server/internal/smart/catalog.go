@@ -1,6 +1,9 @@
 package smart
 
-import "github.com/rabbitears-media/server/server/internal/item"
+import (
+	"github.com/rabbitears-media/server/server/internal/edition"
+	"github.com/rabbitears-media/server/server/internal/item"
+)
 
 // Field types: what operators a field takes and whether a condition carries
 // text, a number or neither.
@@ -56,7 +59,7 @@ func creditOf(a, which string) field {
 // fileOf is whether item alias a has a file not missing with a track of
 // kind matching cond.
 func fileOf(a, kind, cond string) string {
-	return `EXISTS (SELECT 1 FROM item_file x JOIN media_file f ON f.id = x.media_file_id AND f.missing_at IS NULL
+	return `EXISTS (SELECT 1 FROM ` + edition.ItemFile + ` x JOIN media_file f ON f.id = x.media_file_id AND f.missing_at IS NULL
 		JOIN track t ON t.media_file_id = f.id WHERE x.item_id = ` + a + `.id AND t.kind = '` + kind + `' AND ` + cond + `)`
 }
 
@@ -138,7 +141,7 @@ var catalog = map[string]map[string]field{
 		"album":  {typ: text, expr: `al.parsed_title`},
 		"year":   {typ: number, expr: `COALESCE(s.parsed_year, al.parsed_year)`},
 		"genre":  genreOf("al.id, ar.id"),
-		"duration": {typ: number, expr: `(SELECT f.duration_ms FROM item_file x JOIN media_file f ON f.id = x.media_file_id
+		"duration": {typ: number, expr: `(SELECT f.duration_ms FROM ` + edition.ItemFile + ` x JOIN media_file f ON f.id = x.media_file_id
 			WHERE x.item_id = s.id ORDER BY f.id LIMIT 1) / 1000`},
 		"explicit": {typ: boolean, expr: `s.explicit`},
 		// mediafile.Lossless over any audio track of the song.
@@ -156,7 +159,7 @@ var catalog = map[string]map[string]field{
 	"youtube": {
 		"title":   {typ: text, expr: titleOf("item")},
 		"channel": {typ: text, expr: titleOf("ch")},
-		"duration": {typ: number, expr: `(SELECT f.duration_ms FROM item_file x JOIN media_file f ON f.id = x.media_file_id
+		"duration": {typ: number, expr: `(SELECT f.duration_ms FROM ` + edition.ItemFile + ` x JOIN media_file f ON f.id = x.media_file_id
 			WHERE x.item_id = item.id ORDER BY f.id LIMIT 1) / 1000`},
 		"watched":    watched("item"),
 		"playCount":  playCount("item"),

@@ -21,7 +21,7 @@ func (r *Repo) Outside(root uid.ID, dir string) (int, error) {
 	var n int
 	under := dir + "/"
 	err := r.d.QueryRow(`WITH RECURSIVE t(id) AS (SELECT ?1 UNION ALL SELECT i.id FROM item i JOIN t ON i.parent_id = t.id)
-		SELECT COUNT(DISTINCT f.id) FROM item_file x JOIN media_file f ON f.id = x.media_file_id
+		SELECT COUNT(DISTINCT f.id) FROM `+edition.ItemFile+` x JOIN media_file f ON f.id = x.media_file_id
 		WHERE x.item_id IN t AND substr(f.path, 1, length(?2)) != ?2`, root, under).Scan(&n)
 	return n, db.Wrap(err)
 }
@@ -105,7 +105,7 @@ func (r *Repo) Move(f *File, path string, reread bool) (prune []uid.ID, err erro
 		case err != nil:
 			return db.Wrap(err)
 		default:
-			const titles = `SELECT DISTINCT item_id FROM item_file WHERE media_file_id = ? ORDER BY item_id`
+			const titles = `SELECT DISTINCT item_id FROM ` + edition.ItemFile + ` WHERE media_file_id = ? ORDER BY item_id`
 			own, err := ids(d, titles, f.ID)
 			if err != nil {
 				return err
@@ -119,7 +119,7 @@ func (r *Repo) Move(f *File, path string, reread bool) (prune []uid.ID, err erro
 					continue
 				}
 				var others int
-				if err := d.QueryRow(`SELECT COUNT(*) FROM item_file WHERE item_id = ? AND media_file_id != ?`, from, dup).Scan(&others); err != nil {
+				if err := d.QueryRow(`SELECT COUNT(*) FROM `+edition.ItemFile+` WHERE item_id = ? AND media_file_id != ?`, from, dup).Scan(&others); err != nil {
 					return db.Wrap(err)
 				}
 				if len(own) != len(made) || others > 0 {
@@ -141,7 +141,7 @@ func (r *Repo) Move(f *File, path string, reread bool) (prune []uid.ID, err erro
 			}
 		}
 		if _, err := d.Exec(`UPDATE item SET path = ?1, modified_at = ?4 WHERE path = ?2 AND kind IN ('song','video')
-			AND id IN (SELECT item_id FROM item_file WHERE media_file_id = ?3)`, path, f.Path, f.ID, db.Ms(t)); err != nil {
+			AND id IN (SELECT item_id FROM `+edition.ItemFile+` WHERE media_file_id = ?3)`, path, f.Path, f.ID, db.Ms(t)); err != nil {
 			return db.Wrap(err)
 		}
 		return db.ExecOne(d, `UPDATE media_file SET path = ?1, missing_at = NULL, probed_at = CASE WHEN ?2 THEN NULL ELSE probed_at END,

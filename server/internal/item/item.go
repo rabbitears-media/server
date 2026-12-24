@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/db"
+	"github.com/rabbitears-media/server/server/internal/edition"
 	"github.com/rabbitears-media/server/server/internal/mediafile"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
@@ -202,7 +203,7 @@ var where = `(?1 IS NULL OR library_id = ?1) AND (?2 = '' OR kind = ?2) AND (?3 
 	AND (?12 IS NULL OR EXISTS (SELECT 1 FROM item_genre_shown g WHERE g.item_id = item.id AND g.genre_id = ?12))
 	AND (?13 IS NULL OR EXISTS (SELECT 1 FROM credit_shown c WHERE c.item_id = item.id AND c.person_id = ?13))
 	AND (?14 = 0 OR kind IN ('movie','show','season','episode'))
-	AND (?15 = 0 OR EXISTS (SELECT 1 FROM item_file f JOIN track t ON t.media_file_id = f.media_file_id
+	AND (?15 = 0 OR EXISTS (SELECT 1 FROM ` + edition.ItemFile + ` f JOIN track t ON t.media_file_id = f.media_file_id
 		WHERE t.kind = 'video' AND (t.width >= 3200 OR t.height >= 2000) AND (f.item_id = item.id
 			OR f.item_id IN (SELECT e.id FROM item e WHERE e.parent_id = item.id
 				OR e.parent_id IN (SELECT s.id FROM item s WHERE s.parent_id = item.id)))))
@@ -406,8 +407,8 @@ func (r *Repo) SetParent(id, parentID uid.ID) error {
 func (r *Repo) Delete(id uid.ID) error {
 	return mediafile.DeleteMade(r.d, func() error { return db.ExecOne(r.d, `DELETE FROM item WHERE id = ?`, id) },
 		`WITH RECURSIVE t(id) AS (SELECT ? UNION ALL SELECT i.id FROM item i JOIN t ON i.parent_id = t.id)
-		SELECT x.media_file_id FROM item_file x WHERE x.item_id IN t
-			AND NOT EXISTS (SELECT 1 FROM item_file y WHERE y.media_file_id = x.media_file_id AND y.item_id NOT IN t)`, id)
+		SELECT x.media_file_id FROM `+edition.ItemFile+` x WHERE x.item_id IN t
+			AND NOT EXISTS (SELECT 1 FROM `+edition.ItemFile+` y WHERE y.media_file_id = x.media_file_id AND y.item_id NOT IN t)`, id)
 }
 
 func (r *Repo) query(q string, args ...any) ([]*Item, error) {
@@ -520,7 +521,7 @@ func (r *Repo) Movie(libraryID uid.ID, title string, year int) (*Item, error) {
 // a file directly in dir.
 func (r *Repo) MovieInFolder(libraryID uid.ID, dir string) (*Item, error) {
 	return scan(r.d.QueryRow(`SELECT `+cols+` FROM item WHERE library_id = ?1 AND kind = 'movie' AND id IN (
-		SELECT x.item_id FROM item_file x JOIN media_file f ON f.id = x.media_file_id
+		SELECT x.item_id FROM `+edition.ItemFile+` x JOIN media_file f ON f.id = x.media_file_id
 		WHERE substr(f.path, 1, length(?2)) = ?2 AND instr(substr(f.path, length(?2) + 1), '/') = 0) ORDER BY id LIMIT 1`,
 		libraryID, strings.TrimSuffix(dir, "/")+"/"))
 }
@@ -545,8 +546,8 @@ func (r *Repo) MovieDuplicates(libraryID uid.ID) ([][2]uid.ID, error) {
 // disc, track and title, ignoring case; a song with more such is left out.
 func (r *Repo) SongTwins(libraryID uid.ID) ([][2]uid.ID, error) {
 	rows, err := r.d.Query(`WITH s AS (SELECT i.id, i.parent_id, i.disc_number, i.track_number, i.parsed_title,
-			EXISTS (SELECT 1 FROM item_file x JOIN media_file f ON f.id = x.media_file_id WHERE x.item_id = i.id AND f.missing_at IS NULL) AS live
-			FROM item i WHERE i.library_id = ? AND i.kind = 'song' AND EXISTS (SELECT 1 FROM item_file x WHERE x.item_id = i.id))
+			EXISTS (SELECT 1 FROM `+edition.ItemFile+` x JOIN media_file f ON f.id = x.media_file_id WHERE x.item_id = i.id AND f.missing_at IS NULL) AS live
+			FROM item i WHERE i.library_id = ? AND i.kind = 'song' AND EXISTS (SELECT 1 FROM `+edition.ItemFile+` x WHERE x.item_id = i.id))
 		SELECT MIN(l.id), g.id FROM s g JOIN s l ON l.live AND l.parent_id = g.parent_id AND l.disc_number IS g.disc_number
 			AND l.track_number = g.track_number AND l.parsed_title = g.parsed_title COLLATE NOCASE
 		WHERE NOT g.live GROUP BY g.id HAVING COUNT(*) = 1 ORDER BY g.id`, libraryID)

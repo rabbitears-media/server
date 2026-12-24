@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/db"
+	"github.com/rabbitears-media/server/server/internal/edition"
 	"github.com/rabbitears-media/server/server/internal/mediafile"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
@@ -192,7 +193,7 @@ func AlbumSongsOf(al, clean string) string {
 // AlbumDurationOf is the length of every file of album al's songs, only
 // those not explicit while clean holds.
 func AlbumDurationOf(al, clean string) string {
-	return `(SELECT COALESCE(SUM(f.duration_ms), 0) FROM item s JOIN item_file x ON x.item_id = s.id JOIN media_file f ON f.id = x.media_file_id
+	return `(SELECT COALESCE(SUM(f.duration_ms), 0) FROM item s JOIN ` + edition.ItemFile + ` x ON x.item_id = s.id JOIN media_file f ON f.id = x.media_file_id
 		WHERE s.parent_id = ` + al + `.id AND ` + counted("s", clean) + `)`
 }
 
@@ -200,7 +201,7 @@ func AlbumDurationOf(al, clean string) string {
 // audio track.
 func AlbumLosslessOf(al string) string {
 	return `(EXISTS (SELECT 1 FROM item s WHERE s.parent_id = ` + al + `.id) AND NOT EXISTS (SELECT 1 FROM item s WHERE s.parent_id = ` + al + `.id
-		AND NOT EXISTS (SELECT 1 FROM item_file x JOIN track t ON t.media_file_id = x.media_file_id
+		AND NOT EXISTS (SELECT 1 FROM ` + edition.ItemFile + ` x JOIN track t ON t.media_file_id = x.media_file_id
 			WHERE x.item_id = s.id AND t.kind = 'audio' AND ` + losslessTrack + `)))`
 }
 
@@ -246,9 +247,9 @@ type SongView struct {
 // SongColumns are what SongView adds to a song, over SongRows.
 var SongColumns = `al.parsed_title AS album_title, al.parent_id AS album_artist_id, COALESCE(s.artist_id, al.parent_id) AS performer_id,
 	COALESCE(pa.parsed_title, ar.parsed_title) AS artist_name,
-	(SELECT f.duration_ms FROM item_file x JOIN media_file f ON f.id = x.media_file_id WHERE x.item_id = s.id ORDER BY f.id LIMIT 1) AS duration_ms,
+	(SELECT f.duration_ms FROM ` + edition.ItemFile + ` x JOIN media_file f ON f.id = x.media_file_id WHERE x.item_id = s.id ORDER BY f.id LIMIT 1) AS duration_ms,
 	COALESCE(s.parsed_year, al.parsed_year) AS year,
-	(SELECT t.codec FROM item_file x JOIN track t ON t.media_file_id = x.media_file_id WHERE x.item_id = s.id AND t.kind = 'audio'
+	(SELECT t.codec FROM ` + edition.ItemFile + ` x JOIN track t ON t.media_file_id = x.media_file_id WHERE x.item_id = s.id AND t.kind = 'audio'
 		ORDER BY x.media_file_id, t.stream_index LIMIT 1) AS codec, ` + mediafile.UnavailableOf("s.id") + ` AS unavailable`
 
 // Songs pages songs. With AlbumID and no sort they come in disc then track

@@ -105,7 +105,7 @@ func New(d db.DBTX) *Repo { return &Repo{d} }
 func now() time.Time { return db.Now() }
 
 // fcols reads a file aliased f.
-const fcols = `f.id, (SELECT MIN(x.item_id) FROM item_file x WHERE x.media_file_id = f.id), f.path, f.size_bytes, f.file_modified_at,
+const fcols = `f.id, (SELECT MIN(x.item_id) FROM ` + edition.ItemFile + ` x WHERE x.media_file_id = f.id), f.path, f.size_bytes, f.file_modified_at,
 	f.container, f.duration_ms, f.bitrate, f.probed_at, f.missing_at, f.probe_failed_at, f.probe_error, f.fingerprint, f.created_at, f.modified_at`
 
 func scanFile(s db.Scanner) (*File, error) {
@@ -153,7 +153,7 @@ func belong(d db.DBTX, f *File) error {
 		return nil
 	}
 	var n int
-	if err := d.QueryRow(`SELECT COUNT(*) FROM item_file WHERE media_file_id = ? AND item_id = ?`, f.ID, f.ItemID).Scan(&n); err != nil || n > 0 {
+	if err := d.QueryRow(`SELECT COUNT(*) FROM `+edition.ItemFile+` WHERE media_file_id = ? AND item_id = ?`, f.ID, f.ItemID).Scan(&n); err != nil || n > 0 {
 		return db.Wrap(err)
 	}
 	if _, err := edition.New(d).Place(f.ID, *f.ItemID, "", f.DurationMs, false); err != nil {
@@ -182,7 +182,7 @@ func (r *Repo) files(q string, args ...any) ([]*File, error) {
 // FilesForItem lists an item's files across its editions, largest first
 // (the likeliest original).
 func (r *Repo) FilesForItem(itemID uid.ID) ([]*File, error) {
-	return r.files(`SELECT `+fcols+` FROM media_file f WHERE EXISTS (SELECT 1 FROM item_file x WHERE x.media_file_id = f.id AND x.item_id = ?)
+	return r.files(`SELECT `+fcols+` FROM media_file f WHERE EXISTS (SELECT 1 FROM `+edition.ItemFile+` x WHERE x.media_file_id = f.id AND x.item_id = ?)
 		ORDER BY f.size_bytes DESC, f.id`, itemID)
 }
 
@@ -194,7 +194,7 @@ func (r *Repo) FilesForEdition(editionID uid.ID) ([]*File, error) {
 
 // inLibrary keeps files f of an item of library ?, found from the library's
 // items.
-const inLibrary = `f.id IN (SELECT x.media_file_id FROM item i JOIN item_file x ON x.item_id = i.id WHERE i.library_id = ?)`
+const inLibrary = `f.id IN (SELECT x.media_file_id FROM item i JOIN ` + edition.ItemFile + ` x ON x.item_id = i.id WHERE i.library_id = ?)`
 
 // FilesInLibrary lists every file under a library.
 func (r *Repo) FilesInLibrary(libraryID uid.ID) ([]*File, error) {
@@ -237,7 +237,7 @@ func (w withTail) Scan(dst ...any) error { return w.s.Scan(append(dst, w.tail...
 func (r *Repo) Problems(problem string, libraryID *uid.ID) ([]*Located, error) {
 	rows, err := r.d.Query(`SELECT `+fcols+`, i.library_id,
 		COALESCE((SELECT m.title FROM item_shown m WHERE m.item_id = i.id), i.parsed_title, '') FROM media_file f
-		LEFT JOIN item i ON i.id = (SELECT MIN(x.item_id) FROM item_file x WHERE x.media_file_id = f.id)
+		LEFT JOIN item i ON i.id = (SELECT MIN(x.item_id) FROM `+edition.ItemFile+` x WHERE x.media_file_id = f.id)
 		WHERE `+problems[problem]+` AND (?1 IS NULL OR i.library_id = ?1) ORDER BY f.path`, libraryID)
 	return db.Collect(rows, err, func(s db.Scanner) (*Located, error) {
 		var l Located
@@ -346,7 +346,7 @@ func (r *Repo) putKeyframes(fileID uid.ID, modifiedAt time.Time, failed bool, at
 // UnavailableOf is the SQL for whether the item whose id is the expression
 // it has files, every one of them marked missing.
 func UnavailableOf(it string) string {
-	return `(SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(uf.missing_at) FROM item_file ux
+	return `(SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(uf.missing_at) FROM ` + edition.ItemFile + ` ux
 		JOIN media_file uf ON uf.id = ux.media_file_id WHERE ux.item_id = ` + it + `)`
 }
 

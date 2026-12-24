@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/db"
+	"github.com/rabbitears-media/server/server/internal/edition"
 	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/mediafile"
 	"github.com/rabbitears-media/server/server/internal/uid"
@@ -160,8 +161,8 @@ func (r *Repo) Videos(f VideoFilter) ([]*VideoView, error) {
 	}
 	rows, err := r.d.Query(`SELECT v.id, v.library_id, v.parent_id, c.parsed_title, v.parsed_title, (SELECT ms.overview FROM item_shown ms WHERE ms.item_id = v.id),
 			m.published_at, (SELECT ms.external_id FROM item_shown ms WHERE ms.item_id = v.id),
-			v.added_at, (SELECT f.duration_ms FROM item_file x JOIN media_file f ON f.id = x.media_file_id WHERE x.item_id = v.id ORDER BY f.id LIMIT 1) AS dur,
-			(SELECT t.height FROM item_file x JOIN track t ON t.media_file_id = x.media_file_id WHERE x.item_id = v.id AND t.kind = 'video'
+			v.added_at, (SELECT f.duration_ms FROM `+edition.ItemFile+` x JOIN media_file f ON f.id = x.media_file_id WHERE x.item_id = v.id ORDER BY f.id LIMIT 1) AS dur,
+			(SELECT t.height FROM `+edition.ItemFile+` x JOIN track t ON t.media_file_id = x.media_file_id WHERE x.item_id = v.id AND t.kind = 'video'
 				ORDER BY x.media_file_id, t.stream_index LIMIT 1),
 			COALESCE(w.watched, 0), COALESCE(w.position_ms, 0), w.last_played_at, `+mediafile.UnavailableOf("v.id")+`,
 			`+posterURL("v")+`, `+posterURL("c")+`

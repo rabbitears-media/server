@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/db"
+	"github.com/rabbitears-media/server/server/internal/edition"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
 
@@ -84,13 +85,13 @@ func (r *Repo) MatchByHand(m *Metadata, now time.Time) (rematched bool, err erro
 func (r *Repo) HomeOf(fileID uid.ID, kind string) (*Item, error) {
 	return scan(r.d.QueryRow(`SELECT `+cols+` FROM item WHERE kind = ?2 AND id IN (
 		SELECT COALESCE((SELECT p.parent_id FROM item p WHERE p.id = i.parent_id), i.parent_id)
-		FROM item_file x JOIN item i ON i.id = x.item_id WHERE x.media_file_id = ?1) ORDER BY id LIMIT 1`, fileID, kind))
+		FROM `+edition.ItemFile+` x JOIN item i ON i.id = x.item_id WHERE x.media_file_id = ?1) ORDER BY id LIMIT 1`, fileID, kind))
 }
 
 // EpisodePaths lists the paths of the files on disk of a show's episodes.
 func (r *Repo) EpisodePaths(showID uid.ID) ([]string, error) {
 	rows, err := r.d.Query(`SELECT DISTINCT f.path FROM item s JOIN item e ON e.parent_id = s.id
-		JOIN item_file x ON x.item_id = e.id JOIN media_file f ON f.id = x.media_file_id
+		JOIN `+edition.ItemFile+` x ON x.item_id = e.id JOIN media_file f ON f.id = x.media_file_id
 		WHERE s.parent_id = ? AND f.missing_at IS NULL ORDER BY f.path`, showID)
 	return db.Collect(rows, err, db.Column[string])
 }

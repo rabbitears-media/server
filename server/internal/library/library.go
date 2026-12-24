@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/db"
+	"github.com/rabbitears-media/server/server/internal/edition"
 	"github.com/rabbitears-media/server/server/internal/mediafile"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
@@ -103,7 +104,7 @@ func (r *Repo) Update(l *Library, by *uid.ID) error {
 // made from its files.
 func (r *Repo) Delete(id uid.ID) error {
 	return mediafile.DeleteMade(r.d, func() error { return db.ExecOne(r.d, `DELETE FROM library WHERE id = ?`, id) },
-		`SELECT x.media_file_id FROM item_file x JOIN item i ON i.id = x.item_id WHERE i.library_id = ?`, id)
+		`SELECT x.media_file_id FROM `+edition.ItemFile+` x JOIN item i ON i.id = x.item_id WHERE i.library_id = ?`, id)
 }
 
 // MarkScanned records the completion instant of a scan.

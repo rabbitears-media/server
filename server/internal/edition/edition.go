@@ -69,6 +69,10 @@ func (c Copy) Quality() string {
 	return ""
 }
 
+// ItemFile is the SQL of a table of each title's files, (item_id,
+// edition_id, media_file_id): every file of each of its editions.
+const ItemFile = `(SELECT e.item_id, ef.edition_id, ef.media_file_id FROM edition e JOIN edition_file ef ON ef.edition_id = e.id)`
+
 // DefaultOf is the SQL for the default edition of the item whose id is the
 // expression it; NULL when no edition of it has a file. It agrees with
 // Edition.Default.
@@ -202,13 +206,13 @@ func (r *Repo) Default(itemID uid.ID) (*Edition, error) {
 // Of returns the edition of the item that holds the file, or db.ErrNotFound.
 func (r *Repo) Of(itemID, fileID uid.ID) (uid.ID, error) {
 	var id uid.ID
-	err := r.d.QueryRow(`SELECT edition_id FROM item_file WHERE item_id = ? AND media_file_id = ?`, itemID, fileID).Scan(&id)
+	err := r.d.QueryRow(`SELECT edition_id FROM `+ItemFile+` WHERE item_id = ? AND media_file_id = ?`, itemID, fileID).Scan(&id)
 	return id, db.Wrap(err)
 }
 
 // ItemIDs lists the titles a file belongs to, in id order.
 func (r *Repo) ItemIDs(fileID uid.ID) ([]uid.ID, error) {
-	rows, err := r.d.Query(`SELECT DISTINCT item_id FROM item_file WHERE media_file_id = ? ORDER BY item_id`, fileID)
+	rows, err := r.d.Query(`SELECT DISTINCT item_id FROM `+ItemFile+` WHERE media_file_id = ? ORDER BY item_id`, fileID)
 	return db.Collect(rows, err, db.Column[uid.ID])
 }
 
