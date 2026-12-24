@@ -44,8 +44,8 @@ func New(d db.DBTX) *Repo { return &Repo{d} }
 // and of kind ?5 when set), by the links the metadata settings show; an
 // adult with neither sees every genre, unused ones too, but TMDB's while the
 // settings use no remote data.
-var seen = `((?1 IS NULL AND ?5 IS NULL AND ?6 = 0 AND (genre.tmdb_id IS NULL OR (SELECT use_remote FROM metadata_setting)))
-	OR EXISTS (SELECT 1 FROM item_genre_shown ig JOIN item ON item.id = ig.item_id
+var seen = `((?1 IS NULL AND ?5 IS NULL AND ?6 = 0 AND (genre.tmdb_id IS NULL OR ` + item.UsesRemoteSQL + `))
+	OR EXISTS (SELECT 1 FROM shown_genre ig JOIN item ON item.id = ig.item_id
 	WHERE ig.genre_id = genre.id AND (?1 IS NULL OR item.library_id = ?1) AND (?5 IS NULL OR item.kind = ?5) AND ` + item.VisibleWhere + `))`
 
 const cols = `id, name, tmdb_id, created_at, modified_at`
@@ -96,7 +96,19 @@ func (r *Repo) Update(g *Genre) error {
 }
 
 // Delete removes a genre and its item links.
-func (r *Repo) Delete(id uid.ID) error { return db.ExecOne(r.d, `DELETE FROM genre WHERE id = ?`, id) }
+func (r *Repo) Delete(id uid.ID) error {
+	return db.InTx(r.d, func(tx db.DBTX) error {
+		rows, err := tx.Query(`SELECT DISTINCT item_id FROM item_genre WHERE genre_id = ?`, id)
+		carriers, err := db.Collect(rows, err, db.Column[uid.ID])
+		if err != nil {
+			return err
+		}
+		if err := db.ExecOne(tx, `DELETE FROM genre WHERE id = ?`, id); err != nil {
+			return err
+		}
+		return item.RefreshShown(tx, carriers...)
+	})
+}
 
 func (r *Repo) query(q string, args ...any) ([]*Genre, error) {
 	rows, err := r.d.Query(q, args...)
@@ -119,7 +131,7 @@ func (r *Repo) Seen(id uid.ID, a item.Audience) (bool, error) {
 
 // ForItem lists the genres an item shows under the metadata settings by name.
 func (r *Repo) ForItem(itemID uid.ID) ([]*Genre, error) {
-	return r.query(`SELECT `+gcols+` FROM genre g JOIN item_genre_shown ig ON ig.genre_id = g.id WHERE ig.item_id = ? ORDER BY g.name`,
+	return r.query(`SELECT `+gcols+` FROM genre g JOIN shown_genre ig ON ig.genre_id = g.id WHERE ig.item_id = ? ORDER BY g.name`,
 		itemID)
 }
 
@@ -137,7 +149,7 @@ func (r *Repo) ForItems(ids []uid.ID) (map[uid.ID][]*Genre, error) {
 		return out, nil
 	}
 	in, args := db.In(ids)
-	rows, err := r.d.Query(`SELECT ig.item_id, `+gcols+` FROM genre g JOIN item_genre_shown ig ON ig.genre_id = g.id
+	rows, err := r.d.Query(`SELECT ig.item_id, `+gcols+` FROM genre g JOIN shown_genre ig ON ig.genre_id = g.id
 		WHERE ig.item_id IN `+in+` ORDER BY g.name`, args...)
 	if err != nil {
 		return nil, db.Wrap(err)
@@ -179,6 +191,6 @@ func (r *Repo) SetForItem(itemID uid.ID, source string, gs []Genre) error {
 				return db.Wrap(err)
 			}
 		}
-		return nil
+		return item.RefreshShown(tx, itemID)
 	})
 }

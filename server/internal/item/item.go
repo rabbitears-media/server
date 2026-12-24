@@ -4,7 +4,7 @@
 // and sidecars say and what a provider says live in two Metadata rows, local
 // and remote, so a rescan never overwrites a match and a match never hides
 // what the files said; the metadata settings pick between them per field
-// when read.
+// into the shown tables (shown.go).
 package item
 
 import (
@@ -65,8 +65,8 @@ type Item struct {
 	ArtistID *uid.ID
 	// SortTitle is what titles sort and file letters by. Music's is the
 	// title without a leading "The ", empty sorting by ParsedTitle; a movie's
-	// or show's is the title it shows less one leading article, which the
-	// database keeps (item_sort) and Create and Update read back.
+	// or show's is the title it shows less one leading article (SortTitleOf),
+	// which Create, Update and RefreshShown keep.
 	SortTitle string
 	// MarkedFor is who an adult marked a movie, show or channel for:
 	// ForAdults, ForEveryone or ForKids. Empty leaves a movie or show to
@@ -199,9 +199,9 @@ type Filter struct {
 // where binds a Filter as ?1 to ?3 and ?11 to ?17, around VisibleWhere.
 var where = `(?1 IS NULL OR library_id = ?1) AND (?2 = '' OR kind = ?2) AND (?3 IS NULL OR parent_id = ?3) AND ` + VisibleWhere + `
 	AND (?11 = '' OR (kind IN ('movie','show') AND instr(lower(parsed_title), lower(?11)) > 0)
-		OR (kind IN ('movie','show','episode') AND instr(lower((SELECT m.title FROM item_shown m WHERE m.item_id = item.id)), lower(?11)) > 0))
-	AND (?12 IS NULL OR EXISTS (SELECT 1 FROM item_genre_shown g WHERE g.item_id = item.id AND g.genre_id = ?12))
-	AND (?13 IS NULL OR EXISTS (SELECT 1 FROM credit_shown c WHERE c.item_id = item.id AND c.person_id = ?13))
+		OR (kind IN ('movie','show','episode') AND instr(lower((SELECT m.title FROM shown_metadata m WHERE m.item_id = item.id)), lower(?11)) > 0))
+	AND (?12 IS NULL OR EXISTS (SELECT 1 FROM shown_genre g WHERE g.item_id = item.id AND g.genre_id = ?12))
+	AND (?13 IS NULL OR EXISTS (SELECT 1 FROM credit c JOIN shown_credit cs ON cs.credit_id = c.id WHERE c.item_id = item.id AND c.person_id = ?13))
 	AND (?14 = 0 OR kind IN ('movie','show','season','episode'))
 	AND (?15 = 0 OR EXISTS (SELECT 1 FROM ` + edition.ItemFile + ` f JOIN track t ON t.media_file_id = f.media_file_id
 		WHERE t.kind = 'video' AND (t.width >= 3200 OR t.height >= 2000) AND (f.item_id = item.id
@@ -243,9 +243,8 @@ func rootOf(t string) string {
 	return `COALESCE((SELECT vp.parent_id FROM item vp WHERE vp.id = ` + t + `.parent_id), ` + t + `.parent_id, ` + t + `.id)`
 }
 
-// shownRating is the rating the item aliased vr shows. It reads item_shown
-// by key; a LEFT JOIN onto it builds the whole view.
-const shownRating = `(SELECT vm.content_rating FROM item_shown vm WHERE vm.item_id = vr.id)`
+// shownRating is the rating the item aliased vr shows.
+const shownRating = `(SELECT vm.content_rating FROM shown_metadata vm WHERE vm.item_id = vr.id)`
 
 // KidsContentOf is whether t's root is kids' content, as IsKidsContent
 // says.
@@ -351,24 +350,14 @@ func (r *Repo) Create(it *Item) error {
 	}
 	now := db.Now()
 	it.AddedAt, it.CreatedAt, it.ModifiedAt = now, now, now
+	// A new item has no metadata yet, so it shows its parsed title.
+	if it.Kind == Movie || it.Kind == Show {
+		it.SortTitle = SortTitleOf(it.ParsedTitle)
+	}
 	_, err := r.d.Exec(`INSERT INTO item (`+cols+`)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, it.ID, it.LibraryID, it.ParentID, it.Kind, db.NullStr(it.Path), it.ParsedTitle,
 		it.ParsedYear, it.SeasonNumber, it.EpisodeNumber, it.DiscNumber, it.TrackNumber,
 		it.ArtistID, db.NullStr(it.SortTitle), db.NullStr(it.MarkedFor), it.Explicit, db.Ms(now), db.Ms(now), db.Ms(now))
-	if err != nil {
-		return db.Wrap(err)
-	}
-	return r.readSortTitle(it)
-}
-
-// readSortTitle reads back the sort title the database gave a movie or show.
-func (r *Repo) readSortTitle(it *Item) error {
-	if it.Kind != Movie && it.Kind != Show {
-		return nil
-	}
-	var s sql.NullString
-	err := r.d.QueryRow(`SELECT sort_title FROM item WHERE id = ?`, it.ID).Scan(&s)
-	it.SortTitle = s.String
 	return db.Wrap(err)
 }
 
@@ -378,18 +367,32 @@ func (r *Repo) Get(id uid.ID) (*Item, error) {
 }
 
 // Update writes the file-derived fields of it; a movie's or show's sort
-// title is the database's.
+// title follows the title it shows.
 func (r *Repo) Update(it *Item) error {
 	it.ModifiedAt = db.Now()
-	if err := db.ExecOne(r.d, `UPDATE item SET path=?, parsed_title=?, parsed_year=?, season_number=?, episode_number=?,
-		disc_number=?, track_number=?, artist_id=?, sort_title=CASE WHEN kind IN ('movie','show') THEN sort_title ELSE ? END, explicit=?,
-		modified_at=? WHERE id=?`,
-		db.NullStr(it.Path), it.ParsedTitle, it.ParsedYear, it.SeasonNumber, it.EpisodeNumber,
-		it.DiscNumber, it.TrackNumber, it.ArtistID, db.NullStr(it.SortTitle), it.Explicit, db.Ms(it.ModifiedAt), it.ID); err != nil {
-		return err
-	}
-	return r.readSortTitle(it)
+	return db.InTx(r.d, func(tx db.DBTX) error {
+		if err := db.ExecOne(tx, `UPDATE item SET path=?, parsed_title=?, parsed_year=?, season_number=?, episode_number=?,
+			disc_number=?, track_number=?, artist_id=?, sort_title=CASE WHEN kind IN ('movie','show') THEN sort_title ELSE ? END, explicit=?,
+			modified_at=? WHERE id=?`,
+			db.NullStr(it.Path), it.ParsedTitle, it.ParsedYear, it.SeasonNumber, it.EpisodeNumber,
+			it.DiscNumber, it.TrackNumber, it.ArtistID, db.NullStr(it.SortTitle), it.Explicit, db.Ms(it.ModifiedAt), it.ID); err != nil {
+			return err
+		}
+		if it.Kind != Movie && it.Kind != Show {
+			return nil
+		}
+		if err := refreshSortTitles(tx, Setting{}, idIs, []any{it.ID}); err != nil {
+			return err
+		}
+		var s sql.NullString
+		err := tx.QueryRow(`SELECT sort_title FROM item WHERE id = ?`, it.ID).Scan(&s)
+		it.SortTitle = s.String
+		return db.Wrap(err)
+	})
 }
+
+// idIs selects the one id bound as the query's only argument.
+func idIs(col string) string { return col + ` = ?` }
 
 // SetAudience writes an item's MarkedFor; empty clears it.
 func (r *Repo) SetAudience(id uid.ID, markedFor string) error {
@@ -427,7 +430,7 @@ func (r *Repo) List(f Filter) ([]*Item, error) {
 	by := ``
 	if f.BestFirst {
 		by = `NOT (instr(lower(parsed_title), lower(?11)) = 1
-			OR instr(lower(COALESCE((SELECT m.title FROM item_shown m WHERE m.item_id = item.id), '')), lower(?11)) = 1), `
+			OR instr(lower(COALESCE((SELECT m.title FROM shown_metadata m WHERE m.item_id = item.id), '')), lower(?11)) = 1), `
 	}
 	order := `CASE WHEN kind IN ('movie','show') THEN sort_title ELSE parsed_title END COLLATE NOCASE, season_number, episode_number, id`
 	if f.Newest {
@@ -501,7 +504,7 @@ func (r *Repo) CountUnmatched(libraryID uid.ID) (int, error) {
 	var n int
 	err := r.d.QueryRow(`SELECT COUNT(*) FROM item i LEFT JOIN item_metadata m ON m.item_id = i.id AND m.source = 'remote'
 		WHERE i.library_id = ? AND i.kind IN ('movie','show') AND (m.item_id IS NULL OR m.status != 'matched')
-		AND (SELECT use_remote FROM metadata_setting)`, libraryID).Scan(&n)
+		AND `+UsesRemoteSQL, libraryID).Scan(&n)
 	return n, db.Wrap(err)
 }
 
@@ -666,7 +669,7 @@ func (r *Repo) put(source string, m *Metadata) error {
 	if m.Status == "" {
 		m.Status = Unmatched
 	}
-	_, err := r.d.Exec(`INSERT INTO item_metadata (item_id, source, provider, provider_id, status, title, overview, release_date, runtime_minutes,
+	return r.changeMetadata([]uid.ID{m.ItemID}, `INSERT INTO item_metadata (item_id, source, provider, provider_id, status, title, overview, release_date, runtime_minutes,
 			content_rating, poster_path, backdrop_path, external_id, fetched_at, retry_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(item_id, source) DO UPDATE SET provider=excluded.provider, provider_id=excluded.provider_id, status=excluded.status,
 			title=excluded.title, overview=excluded.overview, release_date=excluded.release_date, runtime_minutes=excluded.runtime_minutes,
@@ -675,14 +678,24 @@ func (r *Repo) put(source string, m *Metadata) error {
 		m.ItemID, source, m.Provider, m.ProviderID, m.Status, db.NullStr(m.Title), db.NullStr(m.Overview), db.NullStr(m.ReleaseDate),
 		m.RuntimeMinutes, db.NullStr(m.ContentRating), db.NullStr(db.DataRel(m.PosterPath)), db.NullStr(db.DataRel(m.BackdropPath)),
 		db.NullStr(m.ExternalID), db.NullMs(m.FetchedAt), db.NullMs(m.RetryAt))
-	return db.Wrap(err)
+}
+
+// changeMetadata runs a write to the metadata rows of ids, and rewrites
+// what they show, in one transaction.
+func (r *Repo) changeMetadata(ids []uid.ID, q string, args ...any) error {
+	return db.InTx(r.d, func(tx db.DBTX) error {
+		if _, err := tx.Exec(q, args...); err != nil {
+			return db.Wrap(err)
+		}
+		return RefreshShown(tx, ids...)
+	})
 }
 
 const mcols = `item_id, provider, provider_id, status, title, overview, release_date, runtime_minutes, content_rating, poster_path, backdrop_path,
 	external_id, fetched_at, retry_at`
 
-// shown reads item_shown, which applies the metadata settings.
-const shown = `SELECT ` + mcols + `, poster_from, backdrop_from FROM item_shown`
+// shown reads what items show under the metadata settings.
+const shown = `SELECT ` + mcols + `, poster_from, backdrop_from FROM shown_metadata`
 
 func scanMeta(s db.Scanner, from ...any) (*Metadata, error) {
 	var m Metadata
@@ -766,7 +779,7 @@ func (r *Repo) ShowsOf(ids []uid.ID) (map[uid.ID]ShowRef, error) {
 	rows, err := r.d.Query(`SELECT c.id, sh.id, COALESCE(NULLIF(md.title, ''), sh.parsed_title)
 		FROM item c JOIN item p ON p.id = c.parent_id
 		JOIN item sh ON sh.id = CASE c.kind WHEN 'season' THEN p.id ELSE p.parent_id END
-		LEFT JOIN item_shown md ON md.item_id = sh.id
+		LEFT JOIN shown_metadata md ON md.item_id = sh.id
 		WHERE c.kind IN ('season','episode') AND c.id IN `+in, args...)
 	if err != nil {
 		return nil, db.Wrap(err)
@@ -785,7 +798,12 @@ func (r *Repo) ShowsOf(ids []uid.ID) (map[uid.ID]ShowRef, error) {
 
 // DeleteMetadata drops an item's remote row; its local row stays.
 func (r *Repo) DeleteMetadata(itemID uid.ID) error {
-	return db.ExecOne(r.d, `DELETE FROM item_metadata WHERE item_id = ? AND source = 'remote'`, itemID)
+	return db.InTx(r.d, func(tx db.DBTX) error {
+		if err := db.ExecOne(tx, `DELETE FROM item_metadata WHERE item_id = ? AND source = 'remote'`, itemID); err != nil {
+			return err
+		}
+		return RefreshShown(tx, itemID)
+	})
 }
 
 // DeleteLocal drops the local rows of these items, so the local metadata
@@ -795,8 +813,7 @@ func (r *Repo) DeleteLocal(ids []uid.ID) error {
 		return nil
 	}
 	in, args := db.In(ids)
-	_, err := r.d.Exec(`DELETE FROM item_metadata WHERE source = 'local' AND item_id IN `+in, args...)
-	return db.Wrap(err)
+	return r.changeMetadata(ids, `DELETE FROM item_metadata WHERE source = 'local' AND item_id IN `+in, args...)
 }
 
 // DueForRetry lists items whose provider fetch should be retried by now.
@@ -809,12 +826,19 @@ func (r *Repo) DueForRetry(now time.Time, limit int) ([]*Metadata, error) {
 // MarkAllDue makes every movie, show and album with a remote row due for
 // a re-fetch at at, returning how many. Episodes are filled by their show,
 // album artists by their albums.
-func (r *Repo) MarkAllDue(at time.Time) (int64, error) {
-	res, err := r.d.Exec(`UPDATE item_metadata SET retry_at = ? WHERE source = 'remote' AND item_id IN (SELECT id FROM item WHERE kind IN (?, ?, ?))`, db.Ms(at), Movie, Show, Album)
-	if err != nil {
-		return 0, db.Wrap(err)
-	}
-	return res.RowsAffected()
+func (r *Repo) MarkAllDue(at time.Time) (n int64, err error) {
+	err = db.InTx(r.d, func(tx db.DBTX) error {
+		res, err := tx.Exec(`UPDATE item_metadata SET retry_at = ? WHERE source = 'remote' AND item_id IN (SELECT id FROM item WHERE kind IN (?, ?, ?))`,
+			db.Ms(at), Movie, Show, Album)
+		if err != nil {
+			return db.Wrap(err)
+		}
+		if n, err = res.RowsAffected(); err != nil {
+			return err
+		}
+		return RefreshAllShown(tx)
+	})
+	return n, err
 }
 
 // WithoutMetadata lists movies and shows of a library that have no remote

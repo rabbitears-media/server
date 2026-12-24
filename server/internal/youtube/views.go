@@ -47,8 +47,7 @@ type ChannelView struct {
 // posterURL is item t's poster URL, "" for none.
 func posterURL(t string) string { return `COALESCE(` + item.URLOf(item.PosterOf(t, "0")) + `, '')` }
 
-// Channels pages channels, reading item_shown by key; a LEFT JOIN onto it
-// builds the whole view.
+// Channels pages channels.
 func (r *Repo) Channels(f ChannelFilter) ([]*ChannelView, error) {
 	by := `c.parsed_title COLLATE NOCASE, c.id`
 	switch f.Sort {
@@ -57,8 +56,8 @@ func (r *Repo) Channels(f ChannelFilter) ([]*ChannelView, error) {
 	case "best":
 		by = `instr(lower(c.parsed_title), lower(?3)) != 1, ` + by
 	}
-	rows, err := r.d.Query(`SELECT c.id, c.library_id, c.parsed_title, (SELECT m.overview FROM item_shown m WHERE m.item_id = c.id),
-			(SELECT m.external_id FROM item_shown m WHERE m.item_id = c.id), COALESCE(c.audience, ''), c.added_at,
+	rows, err := r.d.Query(`SELECT c.id, c.library_id, c.parsed_title, (SELECT m.overview FROM shown_metadata m WHERE m.item_id = c.id),
+			(SELECT m.external_id FROM shown_metadata m WHERE m.item_id = c.id), COALESCE(c.audience, ''), c.added_at,
 			(SELECT COUNT(*) FROM item v WHERE v.parent_id = c.id),
 			(SELECT COUNT(*) FROM item v WHERE v.parent_id = c.id
 				AND NOT EXISTS (SELECT 1 FROM watch_state w WHERE w.item_id = v.id AND w.account_id = ?4 AND w.watched = 1)),
@@ -145,7 +144,7 @@ func (r *Repo) VideoNeighbors(id uid.ID, a item.Audience) (prev, next *uid.ID, e
 	return item.New(r.d).Neighbors(channelVideos, publishOrder, id, a)
 }
 
-// Videos pages videos, reading item_shown by key as Channels does.
+// Videos pages videos.
 func (r *Repo) Videos(f VideoFilter) ([]*VideoView, error) {
 	by := map[string]string{
 		"newest":  newest,
@@ -159,8 +158,8 @@ func (r *Repo) Videos(f VideoFilter) ([]*VideoView, error) {
 	if by == "" {
 		by = newest
 	}
-	rows, err := r.d.Query(`SELECT v.id, v.library_id, v.parent_id, c.parsed_title, v.parsed_title, (SELECT ms.overview FROM item_shown ms WHERE ms.item_id = v.id),
-			m.published_at, (SELECT ms.external_id FROM item_shown ms WHERE ms.item_id = v.id),
+	rows, err := r.d.Query(`SELECT v.id, v.library_id, v.parent_id, c.parsed_title, v.parsed_title, (SELECT ms.overview FROM shown_metadata ms WHERE ms.item_id = v.id),
+			m.published_at, (SELECT ms.external_id FROM shown_metadata ms WHERE ms.item_id = v.id),
 			v.added_at, (SELECT f.duration_ms FROM `+edition.ItemFile+` x JOIN media_file f ON f.id = x.media_file_id WHERE x.item_id = v.id ORDER BY f.id LIMIT 1) AS dur,
 			(SELECT t.height FROM `+edition.ItemFile+` x JOIN track t ON t.media_file_id = x.media_file_id WHERE x.item_id = v.id AND t.kind = 'video'
 				ORDER BY x.media_file_id, t.stream_index LIMIT 1),

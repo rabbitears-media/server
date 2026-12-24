@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/rabbitears-media/server/server/internal/db"
+	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/replica"
 )
 
@@ -121,13 +122,23 @@ func OpenPreferLocal(t *testing.T) *sql.DB {
 }
 
 // Sources makes the server row if there is none and sets its metadata
-// settings.
+// settings, and what every item shows under them.
 func Sources(t *testing.T, d *sql.DB, source, mode string) {
 	t.Helper()
 	if _, err := d.Exec(`INSERT OR IGNORE INTO server_info (id, name, created_at, modified_at) VALUES (1, 'Test', 0, 0)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Exec(`UPDATE server_info SET metadata_source = ?, metadata_mode = ? WHERE id = 1`, source, mode); err != nil {
+		t.Fatal(err)
+	}
+	Reshow(t, d)
+}
+
+// Reshow rewrites what every item shows, for a test that wrote metadata,
+// genres, credits or keywords in SQL of its own.
+func Reshow(t *testing.T, d db.DBTX) {
+	t.Helper()
+	if err := item.RefreshAllShown(d); err != nil {
 		t.Fatal(err)
 	}
 }

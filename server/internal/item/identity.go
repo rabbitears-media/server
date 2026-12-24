@@ -99,9 +99,18 @@ func (r *Repo) EpisodePaths(showID uid.ID) ([]string, error) {
 // DeleteEpisodeMetadata drops the remote rows of a show's episodes, which
 // describe the episodes of the title the show was matched to.
 func (r *Repo) DeleteEpisodeMetadata(showID uid.ID) error {
-	_, err := r.d.Exec(`DELETE FROM item_metadata WHERE source = 'remote' AND item_id IN (
-		SELECT e.id FROM item s JOIN item e ON e.parent_id = s.id WHERE s.parent_id = ?)`, showID)
-	return db.Wrap(err)
+	return db.InTx(r.d, func(tx db.DBTX) error {
+		rows, err := tx.Query(`SELECT e.id FROM item s JOIN item e ON e.parent_id = s.id WHERE s.parent_id = ?`, showID)
+		episodes, err := db.Collect(rows, err, db.Column[uid.ID])
+		if err != nil || len(episodes) == 0 {
+			return err
+		}
+		in, args := db.In(episodes)
+		if _, err := tx.Exec(`DELETE FROM item_metadata WHERE source = 'remote' AND item_id IN `+in, args...); err != nil {
+			return db.Wrap(err)
+		}
+		return RefreshShown(tx, episodes...)
+	})
 }
 
 // SongRelease is a song's path with the MusicBrainz release and release

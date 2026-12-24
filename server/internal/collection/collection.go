@@ -54,10 +54,9 @@ var art = `COALESCE(` + item.URLOf(ArtOf("c", item.VisibleWhere, false)) + `, ''
 
 // Date and Title order a collection's movies, over a table named item: by
 // release date, a bare parsed year before the full dates of that year,
-// undated (NULL) last; then by sort title. Date reads item_shown by key; a
-// LEFT JOIN onto it builds the whole view.
+// undated (NULL) last; then by sort title.
 const (
-	Date  = `COALESCE((SELECT md.release_date FROM item_shown md WHERE md.item_id = item.id), CAST(item.parsed_year AS TEXT))`
+	Date  = `COALESCE((SELECT md.release_date FROM shown_metadata md WHERE md.item_id = item.id), CAST(item.parsed_year AS TEXT))`
 	Title = `item.sort_title`
 )
 
@@ -116,7 +115,7 @@ var visibleCount = `(SELECT COUNT(*) FROM collection_movie cm JOIN item ON item.
 // audience at ?6 to ?10 may see: while the metadata settings use remote
 // data, those holding at least two movies, and for a kid or an adult hiding
 // kids' content only those holding a movie it may see.
-var Visible = `(SELECT use_remote FROM metadata_setting) AND (SELECT COUNT(*) FROM collection_movie n WHERE n.collection_id = c.id) >= 2
+var Visible = item.UsesRemoteSQL + ` AND (SELECT COUNT(*) FROM collection_movie n WHERE n.collection_id = c.id) >= 2
 	AND (?6 = 0 OR ` + visibleCount + ` > 0)`
 
 // seen is Visible, with ?2 narrowing to one collection and ?5 to those
@@ -198,7 +197,7 @@ func (r *Repo) ForMovie(movieID uid.ID, a item.Audience) ([]*View, error) {
 // Order.
 const franchise = `FROM collection_movie cm JOIN item ON item.id = cm.item_id
 		WHERE cm.collection_id = (SELECT x.collection_id FROM collection_movie x
-			WHERE x.item_id = ?1 AND (SELECT use_remote FROM metadata_setting))`
+			WHERE x.item_id = ?1 AND ` + item.UsesRemoteSQL + `)`
 
 // NextMovie is, as item.Repo.Next finds it, the movie after id in its
 // collection; nil for a movie in none.

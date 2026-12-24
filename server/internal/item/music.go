@@ -69,7 +69,7 @@ func counted(s, clean string) string { return `(` + clean + ` = 0 OR ` + cleanSo
 // genre (on a or on g, its album), letter, query, ids and Clean.
 func common(f MusicFilter, a, g string) string {
 	w := `(?1 IS NULL OR ` + a + `.library_id = ?1) AND (?11 = 0 OR ` + CleanOf(a) + `)
-		AND (?4 IS NULL OR EXISTS (SELECT 1 FROM item_genre_shown ig WHERE ig.item_id IN (` + a + `.id, ` + g + `.id) AND ig.genre_id = ?4))
+		AND (?4 IS NULL OR EXISTS (SELECT 1 FROM shown_genre ig WHERE ig.item_id IN (` + a + `.id, ` + g + `.id) AND ig.genre_id = ?4))
 		AND (?5 = '' OR ` + letterOf(a) + ` = ?5)
 		AND (?6 = '' OR instr(lower(` + a + `.parsed_title), lower(?6)) > 0)`
 	if len(f.IDs) > 0 {

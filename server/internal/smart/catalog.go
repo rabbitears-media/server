@@ -28,9 +28,9 @@ type field struct {
 // daysSince is the whole days from the Unix ms instant at to now.
 func daysSince(at string) string { return `(?2 - ` + at + `) / 86400000` }
 
-// shown is column col of item_shown for item alias a.
+// shown is column col of shown_metadata for item alias a.
 func shown(col, a string) string {
-	return `(SELECT m.` + col + ` FROM item_shown m WHERE m.item_id = ` + a + `.id)`
+	return `(SELECT m.` + col + ` FROM shown_metadata m WHERE m.item_id = ` + a + `.id)`
 }
 
 // titleOf is the title item alias a shows: its metadata's, else the parsed one.
@@ -48,11 +48,11 @@ func runtimeOf(a string) string {
 
 // genreOf is the genres the items in set (an SQL list) show.
 func genreOf(set string) field {
-	return field{typ: text, from: `FROM item_genre_shown g JOIN genre n ON n.id = g.genre_id WHERE g.item_id IN (` + set + `)`, expr: `n.name`}
+	return field{typ: text, from: `FROM shown_genre g JOIN genre n ON n.id = g.genre_id WHERE g.item_id IN (` + set + `)`, expr: `n.name`}
 }
 
 func creditOf(a, which string) field {
-	return field{typ: text, from: `FROM credit_shown c JOIN person p ON p.id = c.person_id WHERE c.item_id = ` + a + `.id AND ` + which,
+	return field{typ: text, from: `FROM credit c JOIN shown_credit cs ON cs.credit_id = c.id JOIN person p ON p.id = c.person_id WHERE c.item_id = ` + a + `.id AND ` + which,
 		expr: `p.name`}
 }
 
@@ -80,8 +80,8 @@ func playCount(a string) field {
 // counting from its last day.
 const released = `(SELECT CAST(julianday(?2 / 1000, 'unixepoch')
 		- julianday(CASE length(r) WHEN 4 THEN r || '-12-31' WHEN 7 THEN date(r || '-01', '+1 month', '-1 day') ELSE r END) AS INTEGER)
-	FROM (SELECT COALESCE(NULLIF((SELECT m.release_date FROM item_shown m WHERE m.item_id = s.id), ''),
-		NULLIF((SELECT m.release_date FROM item_shown m WHERE m.item_id = al.id), ''),
+	FROM (SELECT COALESCE(NULLIF((SELECT m.release_date FROM shown_metadata m WHERE m.item_id = s.id), ''),
+		NULLIF((SELECT m.release_date FROM shown_metadata m WHERE m.item_id = al.id), ''),
 		CAST(COALESCE(s.parsed_year, al.parsed_year) AS TEXT)) AS r))`
 
 // favorite is whether the owner starred any item of set (an SQL list).

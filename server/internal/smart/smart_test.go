@@ -94,11 +94,14 @@ func open(t *testing.T) *sql.DB {
 	return d
 }
 
+// exec runs q, then rewrites what every item shows, as the repositories do
+// after the metadata writes q may make.
 func exec(t *testing.T, d *sql.DB, q string, args ...any) {
 	t.Helper()
 	if _, err := d.Exec(q, args...); err != nil {
 		t.Fatalf("%s: %v", q, err)
 	}
+	dbtest.Reshow(t, d)
 }
 
 func num(n int64) *int64 { return &n }

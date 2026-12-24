@@ -16,6 +16,7 @@ import (
 
 	"github.com/rabbitears-media/server/server/internal/account"
 	"github.com/rabbitears-media/server/server/internal/db/dbtest"
+	"github.com/rabbitears-media/server/server/internal/homerow"
 	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/replica"
 	"github.com/rabbitears-media/server/server/internal/serverinfo"
@@ -312,6 +313,104 @@ func TestSnapshotViewsAnswer(t *testing.T) {
 	}
 }
 
+// Every view a released client reads, by name and column, as the server
+// shipped them before it stored what each shows.
+var releasedViews = map[string][]string{
+	"item_file":        {"item_id", "edition_id", "media_file_id"},
+	"metadata_setting": {"local_first", "use_local", "use_remote"},
+	"item_shown": {"item_id", "provider", "provider_id", "status", "title", "overview", "release_date", "runtime_minutes",
+		"content_rating", "poster_path", "backdrop_path", "external_id", "fetched_at", "retry_at", "poster_from", "backdrop_from"},
+	"item_genre_shown":   {"item_id", "genre_id"},
+	"credit_shown":       {"id", "item_id", "person_id", "kind", "character", "job", "department", "position"},
+	"item_keyword_shown": {"item_id", "keyword_id"},
+	"membership":         {"account_id", "household_id"},
+	"playlist_reach":     {"playlist_id", "account_id", "access"},
+	"profile_home_row":   {"account_id", "kind", "position", "enabled"},
+	"profile_audience":   {"account_id", "mode", "browse_mode", "allow_list", "movie", "tv"},
+	"profile_item":       {"account_id", "item_id"}, "profile_item_open": {"account_id", "item_id"},
+	"profile_art":            {"account_id", "item_id", "poster_url", "backdrop_url"},
+	"profile_collection_art": {"account_id", "collection_id", "poster_url", "backdrop_url"},
+	"kids_item":              {"item_id"}, "occasion_member": {"occasion_id", "item_id"},
+	"playlist_row":     {"playlist_id", "seq", "entry_id", "item_id", "edition_id", "runtime_ms"},
+	"profile_playlist": {"account_id", "playlist_id"}, "profile_station": {"account_id", "station_id"},
+	"music_artist": {"item_id", "clean", "album_count", "song_count", "clean_album_count", "clean_song_count"},
+	"music_album": {"item_id", "artist_name", "clean", "song_count", "duration_ms", "clean_song_count", "clean_duration_ms",
+		"lossless"},
+	"music_song": {"item_id", "album_title", "album_artist_id", "performer_id", "artist_name", "duration_ms", "year", "codec",
+		"unavailable", "clean"},
+}
+
+// A snapshot keeps every view a released client reads, and under every
+// metadata setting the deprecated ones answer as what replaces them does.
+func TestSnapshotKeepsTheViewsClientsRead(t *testing.T) {
+	d := twoHouseholds(t)
+	mustExec(t, d, art)
+	s := syncOf(t, d)
+	answered := map[string]bool{}
+	for _, set := range [][2]string{{"local", "only"}, {"local", "preferred"}, {"remote", "only"}, {"remote", "preferred"}} {
+		dbtest.Sources(t, d, set[0], set[1])
+		r, _ := snapshotOf(t, s, uid.N(201))
+		for name, cols := range releasedViews {
+			got := strs(t, r, `SELECT name FROM pragma_table_info(?)`, name)
+			if !slices.Equal(got, cols) {
+				t.Errorf("%v: view %s has columns %v, want %v", set, name, got, cols)
+			}
+		}
+		same := func(what, view, table string) {
+			t.Helper()
+			got, want := strs(t, r, view), strs(t, r, table)
+			slices.Sort(got)
+			slices.Sort(want)
+			answered[what] = answered[what] || len(want) > 0
+			if !slices.Equal(got, want) {
+				t.Errorf("%v: %s\n%q\nwant\n%q", set, what, got, want)
+			}
+		}
+		shown := `quote(item_id) || quote(provider) || quote(provider_id) || quote(status) || quote(title) || quote(overview) ||
+			quote(release_date) || quote(runtime_minutes) || quote(content_rating) || quote(poster_path) || quote(backdrop_path) ||
+			quote(external_id) || quote(poster_from) || quote(backdrop_from)`
+		same("item_shown", `SELECT `+shown+` FROM item_shown`, `SELECT `+shown+` FROM shown_metadata`)
+		same("item_genre_shown", `SELECT quote(item_id) || quote(genre_id) FROM item_genre_shown`,
+			`SELECT quote(item_id) || quote(genre_id) FROM shown_genre`)
+		same("item_keyword_shown", `SELECT quote(item_id) || quote(keyword_id) FROM item_keyword_shown`,
+			`SELECT quote(item_id) || quote(keyword_id) FROM shown_keyword`)
+		same("item_file", `SELECT quote(item_id) || quote(edition_id) || quote(media_file_id) FROM item_file`,
+			`SELECT quote(e.item_id) || quote(ef.edition_id) || quote(ef.media_file_id) FROM edition e JOIN edition_file ef ON ef.edition_id = e.id`)
+		same("metadata_setting", `SELECT use_remote FROM metadata_setting`, `SELECT `+fmt.Sprint(item.Setting{Source: set[0], Mode: set[1]}.UsesRemote()))
+		if set[0] == "local" && set[1] == "only" {
+			if n := count(t, r, `SELECT count(*) FROM credit_shown`) + count(t, r, `SELECT count(*) FROM shown_credit`); n != 0 {
+				t.Errorf("%v: %d credits shown", set, n)
+			}
+		} else {
+			same("credit_shown", `SELECT quote(id) FROM credit_shown`, `SELECT quote(credit_id) FROM shown_credit`)
+		}
+		for _, a := range strs(t, r, `SELECT DISTINCT quote(account_id) FROM profile_home_row`) {
+			var id uid.ID
+			if err := r.QueryRow(`SELECT account_id FROM profile_home_row WHERE quote(account_id) = ?`, a).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := homerow.New(d).List(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want []string
+			for _, h := range rows {
+				want = append(want, fmt.Sprint(h.Kind, ":", h.Enabled))
+			}
+			got := inOrder(t, r, `SELECT kind || ':' || CASE WHEN enabled THEN 'true' ELSE 'false' END FROM profile_home_row
+				WHERE account_id = ? ORDER BY position`, id)
+			if !slices.Equal(got, want) {
+				t.Errorf("%v: profile_home_row of %s %q, the server %q", set, a, got, want)
+			}
+		}
+	}
+	for _, what := range []string{"item_shown", "item_genre_shown", "item_keyword_shown", "item_file", "credit_shown"} {
+		if !answered[what] {
+			t.Errorf("the fixture shows no %s", what)
+		}
+	}
+}
+
 // A snapshot is built once for a household while nothing it holds
 // changes, whoever asks and however many at once; a change it holds makes
 // the next ask build anew and drops the older file.
@@ -489,8 +588,8 @@ func TestShownAudienceSQLAgreesWithTheFunction(t *testing.T) {
 }
 
 // The column reaches a snapshot, and an incremental pass re-sends the item
-// when its audience, its rating or the metadata setting that picks the
-// rating changes.
+// when its audience or its rating changes; a change of the metadata setting
+// that picks the rating makes clients snapshot.
 func TestShownAudienceReachesReplicas(t *testing.T) {
 	d := twoHouseholds(t)
 	mustExec(t, d, `UPDATE item SET audience = 'everyone' WHERE id = uid(54)`)
@@ -526,7 +625,15 @@ func TestShownAudienceReachesReplicas(t *testing.T) {
 	resent(`DELETE FROM item_metadata WHERE item_id = uid(1)`, " adults")
 	resent(`INSERT INTO item_metadata (item_id, source, content_rating) VALUES (uid(1), 'local', 'G')`, " kids")
 	mustExec(t, d, `INSERT INTO server_info (id, name, created_at, modified_at) VALUES (1, 'S', 0, 0) ON CONFLICT DO NOTHING`)
-	resent(`UPDATE server_info SET metadata_source = 'remote', metadata_mode = 'only'`, " adults")
+	v, _ := clock(t, d)
+	mustExec(t, d, `UPDATE server_info SET metadata_source = 'remote', metadata_mode = 'only'`)
+	if p := changes(t, s, uid.N(201), &v, "", 100); p.Mode != replica.Snapshot {
+		t.Errorf("after a settings change: %s", p.Mode)
+	}
+	r, _ = snapshotOf(t, s, uid.N(201))
+	if got := strs(t, r, `SELECT shown_audience FROM item WHERE id = uid(1)`); !slices.Equal(got, []string{"adults"}) {
+		t.Errorf("after a settings change: %v", got)
+	}
 }
 
 // gunzipped reads the gzip file whole.

@@ -49,7 +49,7 @@ func StoreRef(p string) string {
 func level(id, col, size string) string {
 	p := `m.` + col + `_path`
 	return `(SELECT CASE WHEN COALESCE(` + p + `, '') = '' THEN NULL WHEN m.` + col + `_from = 'tmdb' THEN '` + size + `' || ` + p + `
-		ELSE ` + StoreRef(p) + ` END FROM item_shown m WHERE m.item_id = ` + id + `)`
+		ELSE ` + StoreRef(p) + ` END FROM shown_metadata m WHERE m.item_id = ` + id + `)`
 }
 
 // chain is item t's image col: its own, else its parent's, else its

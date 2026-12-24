@@ -513,6 +513,14 @@ func TestSortTitlesReachReplicas(t *testing.T) {
 	if err := db.MigrateTo(d, 1); err != nil {
 		t.Fatal(err)
 	}
+	// raw writes without rewriting what items show, whose tables a later
+	// migration makes.
+	raw := func(q string) {
+		t.Helper()
+		if _, err := d.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
 	// The first schema's account has no skip amounts and its items no
 	// audience, so no trigger of that release reads them; nor did one re-send
 	// rows leaving a household's scope, which reads later tables.
@@ -530,12 +538,12 @@ func TestSortTitlesReachReplicas(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	mustExec(t, d, `UPDATE sync_clock SET release = '0.22.0'`)
-	mustExec(t, d, `INSERT INTO server_info (id, name, metadata_source, metadata_mode, created_at, modified_at) VALUES (1, 'S', 'local', 'preferred', 0, 0)`)
+	raw(`UPDATE sync_clock SET release = '0.22.0'`)
+	raw(`INSERT INTO server_info (id, name, metadata_source, metadata_mode, created_at, modified_at) VALUES (1, 'S', 'local', 'preferred', 0, 0)`)
 	// The fixture's items as that schema marked them.
-	mustExec(t, d, strings.NewReplacer("sort_title, audience,", "sort_title, kids_content,", "'kids'", "1", "'everyone'", "0", "'adults'", "0").Replace(fixture))
-	mustExec(t, d, elsewhere)
-	mustExec(t, d, `UPDATE item SET parsed_title = 'The G Movie' WHERE id = uid(1)`)
+	raw(strings.NewReplacer("sort_title, audience,", "sort_title, kids_content,", "'kids'", "1", "'everyone'", "0", "'adults'", "0").Replace(fixture))
+	raw(elsewhere)
+	raw(`UPDATE item SET parsed_title = 'The G Movie' WHERE id = uid(1)`)
 	held, _ := clock(t, d)
 	if err := replica.Migrate(d, "0.23.0"); err != nil {
 		t.Fatal(err)
@@ -562,13 +570,13 @@ func TestSortTitlesReachReplicas(t *testing.T) {
 // pass ends inside a version and skips the rest of it.
 func TestRereadsGiveEachRowItsOwnVersion(t *testing.T) {
 	d := seeded(t)
-	mustExec(t, d, `INSERT INTO server_info (id, name, metadata_source, metadata_mode, created_at, modified_at) VALUES (1, 'S', 'local', 'preferred', 0, 0)`)
+	mustExec(t, d, `INSERT INTO favorite (account_id, item_id, created_at) VALUES (uid(2), uid(1), 0), (uid(2), uid(2), 0)`)
 	v0, _ := clock(t, d)
-	mustExec(t, d, `UPDATE server_info SET metadata_source = 'remote'`)
+	mustExec(t, d, `INSERT INTO household_member (household_id, account_id, created_at) VALUES (uid(1), uid(2), 0)`)
 	v1, _ := clock(t, d)
-	got := strs(t, d, `SELECT sync_version FROM item WHERE id IN (uid(1), uid(2)) ORDER BY sync_version`)
-	if len(got) != 2 || got[0] == got[1] || stamp(t, d, `SELECT min(sync_version) FROM item`) <= v0 ||
-		stamp(t, d, `SELECT max(sync_version) FROM item`) > v1 {
-		t.Errorf("movies re-sent at %v, clock %d to %d", got, v0, v1)
+	got := strs(t, d, `SELECT sync_version FROM favorite WHERE account_id = uid(2) ORDER BY sync_version`)
+	if len(got) != 2 || got[0] == got[1] || stamp(t, d, `SELECT min(sync_version) FROM favorite`) <= v0 ||
+		stamp(t, d, `SELECT max(sync_version) FROM favorite`) > v1 {
+		t.Errorf("favorites re-sent at %v, clock %d to %d", got, v0, v1)
 	}
 }

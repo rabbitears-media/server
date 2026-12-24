@@ -231,11 +231,14 @@ func TestScopesCompile(t *testing.T) {
 	}
 }
 
+// mustExec runs q on the server's database d, then rewrites what every item
+// shows, as the repositories do after the metadata writes q may make.
 func mustExec(t *testing.T, d db.DBTX, q string, args ...any) {
 	t.Helper()
 	if _, err := d.Exec(q, args...); err != nil {
 		t.Fatalf("%s: %v", q, err)
 	}
+	dbtest.Reshow(t, d)
 }
 
 // A reread's triggers are named by its source and table, and those of

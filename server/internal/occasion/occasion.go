@@ -363,7 +363,7 @@ func (r *Repo) Keyworded(occasionID uid.ID, ids []uid.ID) (map[uid.ID]bool, erro
 		return out, nil
 	}
 	in, args := db.In(ids)
-	rows, err := r.d.Query(`SELECT DISTINCT ik.item_id FROM item_keyword_shown ik JOIN occasion_keyword ok ON ok.keyword_id = ik.keyword_id
+	rows, err := r.d.Query(`SELECT DISTINCT ik.item_id FROM shown_keyword ik JOIN occasion_keyword ok ON ok.keyword_id = ik.keyword_id
 		WHERE ok.occasion_id = ? AND ik.item_id IN `+in, append([]any{occasionID}, args...)...)
 	keyworded, err := db.Collect(rows, err, db.Column[uid.ID])
 	if err != nil {

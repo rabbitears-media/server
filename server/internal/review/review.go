@@ -89,7 +89,7 @@ type Repo struct{ d db.DBTX }
 func New(d db.DBTX) *Repo { return &Repo{d} }
 
 const cols = `r.id, r.library_id, r.item_id, r.path, r.reason, r.raised_at, r.dismissed_at, COALESCE(i.kind, ''),
-	COALESCE((SELECT m.title FROM item_shown m WHERE m.item_id = i.id), i.parsed_title, ''), r.created_at, r.modified_at`
+	COALESCE((SELECT m.title FROM shown_metadata m WHERE m.item_id = i.id), i.parsed_title, ''), r.created_at, r.modified_at`
 
 const from = ` FROM identity_review r LEFT JOIN item i ON i.id = r.item_id `
 

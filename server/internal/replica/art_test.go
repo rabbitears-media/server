@@ -2,6 +2,7 @@ package replica_test
 
 import (
 	"database/sql"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,7 +32,8 @@ INSERT INTO collection_movie (collection_id, item_id) VALUES (uid(450), uid(1)),
 `
 
 // The replica's art views answer every profile as the server's responses
-// do, and a show's new poster reaches clients as its one metadata row.
+// do, and a show's new poster reaches clients as its metadata row and the
+// row it shows.
 func TestArtViewsAnswerAsTheServer(t *testing.T) {
 	d := twoHouseholds(t)
 	dbtest.Sources(t, d, "remote", "preferred")
@@ -106,7 +108,9 @@ func TestArtViewsAnswerAsTheServer(t *testing.T) {
 	v, _ := clock(t, d)
 	mustExec(t, d, `UPDATE item_metadata SET poster_path = 'thumbnails/local/cc10.jpg' WHERE item_id = uid(10)`)
 	got, _ := pass(t, s, uid.N(201), v, 100, nil)
-	if len(got) != 1 || !strings.HasPrefix(got[0], "item_metadata:") || !strings.Contains(got[0], "local/cc10.jpg") {
+	slices.Sort(got)
+	if len(got) != 2 || !strings.HasPrefix(got[0], "item_metadata:") || !strings.HasPrefix(got[1], "shown_metadata:") ||
+		!strings.Contains(got[0], "local/cc10.jpg") || !strings.Contains(got[1], "local/cc10.jpg") {
 		t.Errorf("a show's new poster moves %v", got)
 	}
 }

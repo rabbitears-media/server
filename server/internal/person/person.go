@@ -59,8 +59,8 @@ func New(d db.DBTX) *Repo { return &Repo{d} }
 // seen holds a person to those credited on an item the audience sees; an
 // adult sees everyone, but no one from TMDB while the metadata settings use
 // no remote data, which credits come from.
-var seen = `(?6 = 0 AND (person.tmdb_id IS NULL OR (SELECT use_remote FROM metadata_setting))
-	OR EXISTS (SELECT 1 FROM credit_shown c JOIN item ON item.id = c.item_id WHERE c.person_id = person.id AND ` + item.VisibleWhere + `))`
+var seen = `(?6 = 0 AND (person.tmdb_id IS NULL OR ` + item.UsesRemoteSQL + `)
+	OR EXISTS (SELECT 1 FROM credit c JOIN shown_credit cs ON cs.credit_id = c.id JOIN item ON item.id = c.item_id WHERE c.person_id = person.id AND ` + item.VisibleWhere + `))`
 
 const cols = `id, tmdb_id, name, profile_path, created_at, modified_at`
 
@@ -137,7 +137,7 @@ func (r *Repo) Seen(id uid.ID, a item.Audience) (bool, error) {
 // the metadata settings use no remote data.
 func (r *Repo) Credits(itemID uid.ID) ([]*Credit, error) {
 	rows, err := r.d.Query(`SELECT c.person_id, p.name, p.profile_path, c.kind, c.character, c.job, c.department, c.position
-		FROM credit_shown c JOIN person p ON p.id = c.person_id WHERE c.item_id = ? ORDER BY c.kind, c.position`, itemID)
+		FROM credit c JOIN shown_credit cs ON cs.credit_id = c.id JOIN person p ON p.id = c.person_id WHERE c.item_id = ? ORDER BY c.kind, c.position`, itemID)
 	return db.Collect(rows, err, func(s db.Scanner) (*Credit, error) {
 		var c Credit
 		var profile, character, job, dept sql.NullString
@@ -166,6 +166,6 @@ func (r *Repo) SetCredits(itemID uid.ID, cs []Credit) error {
 			}
 			next[c.Kind]++
 		}
-		return nil
+		return item.RefreshShown(tx, itemID)
 	})
 }

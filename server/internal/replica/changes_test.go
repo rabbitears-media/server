@@ -183,6 +183,7 @@ func TestChangesPageAPass(t *testing.T) {
 	want := []string{
 		"item:[" + u(1) + "]", "item:[" + u(2) + "]", "watch_state:[" + u(103) + " " + u(3) + "]", "playlist:[" + u(501) + "]",
 		"account_allow:[" + u(106) + " " + u(4) + "]=deleted", "item_genre:[" + u(1) + " " + u(1) + " local]=deleted",
+		"shown_genre:[" + u(1) + " " + u(1) + "]=deleted",
 	}
 	now, _ := clock(t, d)
 	var to int64

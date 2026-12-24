@@ -236,7 +236,7 @@ func (w withTail) Scan(dst ...any) error { return w.s.Scan(append(dst, w.tail...
 // unless libraryID is nil.
 func (r *Repo) Problems(problem string, libraryID *uid.ID) ([]*Located, error) {
 	rows, err := r.d.Query(`SELECT `+fcols+`, i.library_id,
-		COALESCE((SELECT m.title FROM item_shown m WHERE m.item_id = i.id), i.parsed_title, '') FROM media_file f
+		COALESCE((SELECT m.title FROM shown_metadata m WHERE m.item_id = i.id), i.parsed_title, '') FROM media_file f
 		LEFT JOIN item i ON i.id = (SELECT MIN(x.item_id) FROM `+edition.ItemFile+` x WHERE x.media_file_id = f.id)
 		WHERE `+problems[problem]+` AND (?1 IS NULL OR i.library_id = ?1) ORDER BY f.path`, libraryID)
 	return db.Collect(rows, err, func(s db.Scanner) (*Located, error) {

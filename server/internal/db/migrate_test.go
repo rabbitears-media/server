@@ -126,7 +126,7 @@ var (
 		"occasion_date", "song_release", "favorite", "favorite_collection", "favorite_playlist", "friendship", "friend_request_decline", "profile_offer_decline", "keyframe_probe", "keyframe",
 		"client_log_entry", "log_part", "play", "default_playlist_given", "home_row", "account_visible",
 		"playlist_progress", "collection_progress", "identity_evidence_country", "media_request_season", "media_request_requester",
-		"webhook_kind", "extension_nav", "extension_credit"}
+		"webhook_kind", "extension_nav", "extension_credit", "shown_metadata", "shown_genre", "shown_credit", "shown_keyword"}
 	bookTables = []string{"server_info", "sync_clock",
 		"sync_tombstone", "sync_action", "schema_migration", "sync_scope"}
 	syncedTables = []string{"account", "account_allow", "adult_link", "chapter", "collection",
@@ -136,7 +136,7 @@ var (
 		"playlist", "playlist_entry", "playlist_household_share", "playlist_share", "profile_offer", "profile_offer_decline",
 		"server_info", "station", "station_day", "station_loop", "station_program", "station_time", "track",
 		"watch_state", "friendship", "friend_request", "friend_request_decline", "smart_list", "home_row", "account_visible",
-		"playlist_progress", "collection_progress"}
+		"playlist_progress", "collection_progress", "shown_metadata", "shown_genre", "shown_credit", "shown_keyword"}
 	// Id columns without a foreign key, and BLOB columns that are not ids.
 	unkeyedIDs = []string{"server_info.server_id", "log_entry.session_id", "log_entry.item_id", "log_part.ref_id", "station_loop.entry_id",
 		"station_loop.item_id", "conversion.audio_track_id", "conversion.burn_track_id", "sync_action.uuid"}
@@ -144,7 +144,8 @@ var (
 	// Columns named like ids that hold something else.
 	notIDs = map[string]string{"genre.tmdb_id": "INTEGER", "person.tmdb_id": "INTEGER",
 		"collection.tmdb_id": "INTEGER", "item_metadata.provider_id": "INTEGER",
-		"item_keyword.keyword_id": "INTEGER", "occasion_keyword.keyword_id": "INTEGER",
+		"item_keyword.keyword_id": "INTEGER", "shown_metadata.provider_id": "INTEGER", "shown_metadata.external_id": "TEXT",
+		"shown_keyword.keyword_id": "INTEGER", "occasion_keyword.keyword_id": "INTEGER",
 		"sso_provider.client_id": "TEXT", "item_metadata.external_id": "TEXT",
 		"identity_evidence.external_id": "TEXT", "song_release.release_id": "TEXT",
 		"song_release.release_group_id": "TEXT", "server_info.id": "INTEGER",
@@ -307,14 +308,14 @@ func TestBaselineFollowsTheTableRules(t *testing.T) {
 			t.Errorf("index %s_sync missing", tb)
 		}
 	}
-	if got := names(t, d, "view"); !slices.Equal(got, []string{"account_visible_rule", "credit_shown", "item_file", "item_genre_shown",
-		"item_keyword_shown", "item_shown", "item_sort", "membership", "metadata_setting", "playlist_reach", "profile_home_row"}) {
+	// Only visibility rules are views; everything else the server derives is
+	// Go's to compute or store.
+	if got := names(t, d, "view"); !slices.Equal(got, []string{"account_visible_rule", "membership", "playlist_reach"}) {
 		t.Errorf("views %v", got)
 	}
 	// Sync triggers are installed by internal/replica, never by a migration.
 	if got := names(t, d, "trigger"); !slices.Equal(got, []string{"collection_tmdb_empty", "edition_file_orphan",
-		"item_sort_insert", "item_sort_metadata_delete", "item_sort_metadata_insert", "item_sort_metadata_update",
-		"item_sort_setting_update", "item_sort_update", "play_forgotten", "smart_account_insert", "smart_credit_delete", "smart_credit_insert", "smart_credit_update",
+		"play_forgotten", "smart_account_insert", "smart_credit_delete", "smart_credit_insert", "smart_credit_update",
 		"smart_edition_delete", "smart_edition_file_delete", "smart_edition_file_insert", "smart_edition_insert",
 		"smart_edition_update", "smart_favorite_delete", "smart_favorite_insert", "smart_genre_update", "smart_item_delete",
 		"smart_item_genre_delete", "smart_item_genre_insert", "smart_item_genre_update", "smart_item_insert", "smart_item_update",

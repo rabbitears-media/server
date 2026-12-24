@@ -771,7 +771,7 @@ func rankAt(d db.DBTX, playlistID uid.ID, except *uid.ID, at *int) (string, erro
 // kids' filters read them, from a movie itself or an episode's show; ""
 // stands for a row without one.
 func (r *Repo) Ratings(playlistID uid.ID) ([]string, error) {
-	rows, err := r.d.Query(expansion+`SELECT DISTINCT COALESCE((SELECT m.content_rating FROM item_shown m
+	rows, err := r.d.Query(expansion+`SELECT DISTINCT COALESCE((SELECT m.content_rating FROM shown_metadata m
 			WHERE m.item_id = COALESCE((SELECT p.parent_id FROM item p WHERE p.id = item.parent_id), item.parent_id, item.id)), '')`+visible,
 		args(playlistID, nil, nil, nil, item.Audience{})...)
 	return db.Collect(rows, err, db.Column[string])

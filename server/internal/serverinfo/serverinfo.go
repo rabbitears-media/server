@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/rabbitears-media/server/server/internal/db"
+	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/mail"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
@@ -134,7 +135,7 @@ type Sources struct{ Source, Mode string }
 var Default = Sources{Local, Only}
 
 // UseRemote reports whether remote data is shown and fetched.
-func (s Sources) UseRemote() bool { return s.Source == Remote || s.Mode == Preferred }
+func (s Sources) UseRemote() bool { return item.Setting(s).UsesRemote() }
 
 // Valid reports whether both settings are known values.
 func (s Sources) Valid() bool {
@@ -153,10 +154,16 @@ func (r *Repo) Sources() (Sources, error) {
 	return i.Metadata, nil
 }
 
-// SetSources saves the metadata settings; db.ErrNotFound before first run.
+// SetSources saves the metadata settings, and what every item shows under
+// them; db.ErrNotFound before first run.
 func (r *Repo) SetSources(s Sources) error {
-	return db.ExecOne(r.d, `UPDATE server_info SET metadata_source = ?, metadata_mode = ?, modified_at = ? WHERE id = 1`,
-		s.Source, s.Mode, db.Ms(time.Now().UTC()))
+	return db.InTx(r.d, func(tx db.DBTX) error {
+		if err := db.ExecOne(tx, `UPDATE server_info SET metadata_source = ?, metadata_mode = ?, modified_at = ? WHERE id = 1`,
+			s.Source, s.Mode, db.Ms(time.Now().UTC())); err != nil {
+			return err
+		}
+		return item.RefreshAllShown(tx)
+	})
 }
 
 // DefaultReadAhead is every server's read-ahead, in seconds, until an admin

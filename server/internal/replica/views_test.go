@@ -257,8 +257,10 @@ func TestViewsAnswerAsTheServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustExec(t, w, `UPDATE playlist SET account_id = X'00000000000070008000000000000000';
-		UPDATE station SET account_id = X'00000000000070008000000000000000', household_id = X'00000000000070008000000000000000'`)
+	if _, err := w.Exec(`UPDATE playlist SET account_id = X'00000000000070008000000000000000';
+		UPDATE station SET account_id = X'00000000000070008000000000000000', household_id = X'00000000000070008000000000000000'`); err != nil {
+		t.Fatal(err)
+	}
 	_ = w.Close()
 	items, accounts := item.New(d), account.New(d)
 	titles := ids(t, d, `SELECT id FROM item`)

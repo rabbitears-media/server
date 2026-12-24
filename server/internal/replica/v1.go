@@ -135,6 +135,15 @@ func artPath(c string) Col {
 		Watch: []string{c, "source", "provider"}}
 }
 
+// shownArt is artPath for the shown image img (poster or backdrop), which
+// is TMDB's when img_from says so.
+func shownArt(img string) Col {
+	c, from := img+"_path", img+"_from"
+	return Col{Name: c, Expr: `CASE WHEN ` + from + ` = 'tmdb' THEN ` + c + ` WHEN ` + item.StoreRef(c) + ` <> '' THEN ` +
+		item.StoreRef(c) + ` ELSE ` + fileName(c) + ` END`,
+		Watch: []string{c, from}}
+}
+
 // kidsContent is an item's audience as the flag before it read, for the
 // clients that read that flag: on a channel 1 when it is for everyone or
 // for kids, on any other item 1 when it is for kids and 0 when it is for
@@ -144,9 +153,9 @@ var kidsContent = Col{Name: "kids_content", Type: "INTEGER", Watch: []string{"au
 		ELSE audience = '` + item.ForKids + `' END`}
 
 // shownAudience is item.ShownAudience over an item row, whose rating it
-// reads from item_shown: NULL on a kind with no audience.
+// reads from shown_metadata: NULL on a kind with no audience.
 var shownAudience = Col{Name: "shown_audience", Type: "TEXT", Watch: []string{"audience", "kind"}, Expr: func() string {
-	rating := `(SELECT s.content_rating FROM item_shown s WHERE s.item_id = item.id)`
+	rating := `(SELECT s.content_rating FROM shown_metadata s WHERE s.item_id = item.id)`
 	list := func(ratings []string) string { return `('` + strings.Join(ratings, `','`) + `')` }
 	out := `CASE`
 	for _, kind := range []string{item.Movie, item.Show} {
@@ -207,13 +216,22 @@ var V1 = Schema{
 	Version: 1,
 	Tables: []Table{
 		{Name: "library", Source: "library", Key: []string{"id"}, Cols: plain("id", "name", "kind")},
+		// What each item shows under the server's metadata settings, as the
+		// server stores it; before item, whose views read it.
+		{Name: "shown_metadata", Source: "shown_metadata", Key: []string{"item_id"}, Cols: slices.Concat(plain("item_id", "provider",
+			"provider_id", "status", "title", "overview", "release_date", "runtime_minutes", "content_rating"), []Col{shownArt("poster"),
+			shownArt("backdrop")}, plain("external_id", "poster_from", "backdrop_from"))},
+		{Name: "shown_genre", Source: "shown_genre", Key: []string{"item_id", "genre_id"}, Cols: plain("item_id", "genre_id")},
+		{Name: "shown_credit", Source: "shown_credit", Key: []string{"credit_id"}, Cols: plain("credit_id")},
+		{Name: "shown_keyword", Source: "shown_keyword", Key: []string{"item_id", "keyword_id"}, Cols: plain("item_id", "keyword_id")},
 		{Name: "item", Source: "item", Key: []string{"id"}, Cols: append(plain("id", "library_id", "parent_id", "kind", "parsed_title",
 			"parsed_year", "season_number", "episode_number", "disc_number", "track_number", "artist_id", "sort_title", "added_at",
 			"audience", "explicit"), kidsContent, shownAudience)},
 		{Name: "item_metadata", Source: "item_metadata", Key: []string{"item_id", "source"}, Cols: append(plain("item_id", "source",
 			"provider", "provider_id", "status", "title", "overview", "release_date", "runtime_minutes", "content_rating", "external_id",
 			"published_at"), artPath("poster_path"), artPath("backdrop_path"),
-			// item_shown reads them, and they change with every refresh.
+			// The deprecated item_shown reads them, and they change with every
+			// refresh.
 			Col{Name: "fetched_at", Expr: "NULL"}, Col{Name: "retry_at", Expr: "NULL"})},
 		{Name: "item_genre", Source: "item_genre", Key: []string{"item_id", "genre_id", "source"}, Cols: plain("item_id", "genre_id", "source")},
 		{Name: "genre", Source: "genre", Key: []string{"id"}, Cols: plain("id", "name", "tmdb_id")},
@@ -247,8 +265,8 @@ var V1 = Schema{
 			Scope: activeOccasion},
 		{Name: "occasion_phrase", Source: "occasion_phrase", Key: []string{"occasion_id", "phrase"}, Cols: plain("occasion_id", "phrase"),
 			Scope: activeOccasion},
-		// Admin settings, but item_shown and metadata_setting read them and
-		// every item response shows their effect.
+		// Admin settings, but the deprecated item_shown and metadata_setting
+		// read them and every item response shows their effect.
 		{Name: "server_info", Source: "server_info", Key: []string{"id"}, Cols: plain("id", "name", "metadata_source", "metadata_mode")},
 
 		{Name: "collection", Source: "collection", Key: []string{"id"}, Cols: plain("id", "tmdb_id", "name", "overview", "poster_path",
@@ -384,8 +402,10 @@ var V1 = Schema{
 		"library": {"scan_hour", "watch_files", "last_scanned_at", "created_at", "modified_at", "created_by", "modified_by"},
 		// A system row's audit columns move with every scan and probe
 		// (item.Update rewrites modified_at on each), and no member reads them.
-		"item":            {"path", "created_at", "modified_at"},
-		"item_metadata":   {"fetched_at", "retry_at", "sidecar_stamp", "identity_stamp"},
+		"item":          {"path", "created_at", "modified_at"},
+		"item_metadata": {"fetched_at", "retry_at", "sidecar_stamp", "identity_stamp"},
+		// They change with every refresh, and no member reads them.
+		"shown_metadata":  {"fetched_at", "retry_at"},
 		"media_file":      {"path", "file_modified_at", "created_at", "modified_at", "probed_at", "previews_failed_for", "probe_failed_at", "probe_error", "fingerprint"},
 		"genre":           {"created_at", "modified_at"},
 		"person":          {"created_at", "modified_at"},
@@ -417,17 +437,17 @@ var V1 = Schema{
 		// version means nothing to the one it moves to.
 		"device":   {Update: []string{"household_id"}, Households: func(row string) string { return `SELECT ` + row + `.household_id` }},
 		"occasion": {Update: []string{"active"}},
+		// A change of the metadata settings rewrites what every item shows,
+		// which a snapshot carries more cheaply than a diff.
+		"server_info": {Update: []string{"metadata_source", "metadata_mode"}},
 		// A snapshot alone carries the dates, as holiday_date.
 		"occasion_date": {Rows: true, Update: []string{"at"}},
 	},
-	// item_shown, which shown_audience reads, takes a movie's or show's
-	// rating from its metadata rows by the server's metadata setting.
 	Rereads: slices.Concat(joins("household_member", "account_id", "household_id", nil), joins("account", "id", "household_id", []string{"household_id"}),
 		shares("playlist_share", "account_id"), shares("playlist_household_share", "household_id"), []Reread{
-			{Source: "item_metadata", Rows: true, Update: []string{"item_id", "source", "content_rating"}, Table: "item",
+			// shown_audience reads the shown rating.
+			{Source: "shown_metadata", Rows: true, Update: []string{"content_rating"}, Table: "item",
 				Where: func(row string) string { return `id = ` + row + `.item_id` }},
-			{Source: "server_info", Update: []string{"metadata_source", "metadata_mode"}, Table: "item",
-				Where: func(string) string { return `kind IN ('` + item.Movie + `','` + item.Show + `')` }},
 			// A pair made or ended changes who knows the account it names: its
 			// card, households and friendships, the owner of its playlists and
 			// stations, and the editor of the people rows it edited.
