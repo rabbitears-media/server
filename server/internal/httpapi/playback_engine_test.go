@@ -290,9 +290,11 @@ func TestRouteChangeResumesAtSamePosition(t *testing.T) {
 	hdr := sdrWeb()
 	hdr["display"] = map[string]any{"width": 3840, "height": 2160, "refreshRate": 60, "hdrFormats": []string{"hdr10"}}
 	// Without a forced bitmap subtitle the HDR display can take the HEVC as is.
+	// Its AAC track is chosen, for the TrueHD default converts.
 	srt := e.trackID(m, "subrip")
 	var st api.PlaybackStream
-	e.expect(201, "POST", "/playback/sessions", e.plain.token, map[string]any{"profileId": e.plain.account.ID, "itemId": m, "snapshot": hdr, "subtitleTrackId": srt}, &st)
+	e.expect(201, "POST", "/playback/sessions", e.plain.token, map[string]any{"profileId": e.plain.account.ID, "itemId": m, "snapshot": hdr,
+		"subtitleTrackId": srt, "audioTrackId": e.trackID(m, "aac")}, &st)
 	if st.Entry.Verdict != api.Remux || st.Negotiated.HdrFormat == nil || *st.Negotiated.HdrFormat != api.Hdr10 {
 		t.Fatalf("%+v", st)
 	}

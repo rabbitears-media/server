@@ -119,10 +119,12 @@ func TestDecide(t *testing.T) {
 			}}},
 		{"passthrough copies an undecodable bitstream", mp4(h264(), audio(2, "ac3", 6, true)), func() playback.Snapshot { s := web(); s.Route.Passthrough = []string{"ac3"}; return s },
 			playback.Selection{}, want{[]string{dp, rx, at, vt, vt, vt, vt}, nil}},
-		{"alternative audio track before transcode", mkv(h264(), audio(2, "truehd", 8, true), audio(3, "aac", 2, false)), web, playback.Selection{},
-			want{[]string{rx, at, vt, vt}, func(t *testing.T, p []*session.PlanEntry) {
-				if *p[0].AudioTrackID != uid.N(3) || p[0].AudioAction != "copy" || *p[1].AudioTrackID != uid.N(2) || p[1].AudioAction != "convert" {
-					t.Errorf("copy the AAC, then convert the TrueHD: %+v %+v", p[0], p[1])
+		{"the chosen track converts even when another track would copy", mkv(h264(), audio(2, "truehd", 8, true), audio(3, "aac", 2, false)), web, playback.Selection{},
+			want{[]string{at, vt, vt}, func(t *testing.T, p []*session.PlanEntry) {
+				for _, e := range p {
+					if *e.AudioTrackID != uid.N(2) || e.AudioAction != "convert" {
+						t.Errorf("convert the TrueHD: %+v", e)
+					}
 				}
 			}}},
 		{"MP3 converts for HLS even when the client decodes it", playback.Media{Container: "avi", Bitrate: 1e6, Tracks: []*mediafile.Track{
@@ -285,6 +287,32 @@ func TestDecide(t *testing.T) {
 }
 
 // The Apple TV HD's stated decoder: H.264 to 1080p60 at level 4.2, HEVC SDR to 1080p30.
+// A second track in the same language is other content (a commentary, a
+// description, another mix), so it never stands in for the chosen one.
+func TestDecideNeverSwapsTheAudioTrack(t *testing.T) {
+	s := web()
+	s.Audio = []string{"aac", "ac3"}
+	commentary := audio(3, "ac3", 2, false)
+	commentary.Title = "Commentary audio"
+	m := playback.Media{Container: "mkv", Bitrate: 8e6, Tracks: []*mediafile.Track{h264(), audio(2, "dts", 2, true), commentary}}
+	main := uid.N(2)
+	for name, sel := range map[string]playback.Selection{"default": {}, "chosen": {AudioTrackID: &main}} {
+		p := playback.Decide(m, s, sel)
+		if got := verdicts(p); !reflect.DeepEqual(got, []string{at, vt, vt}) {
+			t.Fatalf("%s: verdicts = %v", name, got)
+		}
+		for i, e := range p {
+			if *e.AudioTrackID != main || e.AudioAction != session.ActionConvert {
+				t.Errorf("%s: position %d plays track %v by %s, want the DTS track converted", name, i, *e.AudioTrackID, e.AudioAction)
+			}
+		}
+	}
+	other := uid.N(3)
+	if p := playback.Decide(m, s, playback.Selection{AudioTrackID: &other}); *p[0].AudioTrackID != other || p[0].AudioAction != session.ActionCopy {
+		t.Errorf("the commentary copies when it is the one chosen: %+v", p[0])
+	}
+}
+
 func TestDecideForAppleTVHD(t *testing.T) {
 	s := web()
 	s.Video = []playback.VideoDecoder{

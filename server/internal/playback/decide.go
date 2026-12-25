@@ -192,12 +192,12 @@ func Decide(m Media, s Snapshot, sel Selection) []*session.PlanEntry {
 	}
 	if videoCopy && (!bitmap || has(s.Subtitles, bitmapNames[subtitle.Codec])) && has(s.Protocols, "http") &&
 		has(s.Containers, m.Container) && s.Network.Local && (!s.Display.AirPlay || subAction != session.SubtitleSidecar) {
-		if a := d.audioOptions(audios, audio, nil); len(a) > 0 && a[0].action == session.ActionCopy {
+		if a := d.audioOptions(audio, nil); len(a) > 0 && a[0].action == session.ActionCopy {
 			d.add(session.DirectPlay, d.copyVideo(), a[0], subtitle, directSub)
 		}
 	}
 	if has(s.Protocols, "hls") {
-		opts := d.audioOptions(audios, audio, audioCodecs)
+		opts := d.audioOptions(audio, audioCodecs)
 		if videoCopy && subAction != session.SubtitleBurn && d.video != nil && has(video, d.video.Codec) {
 			for _, a := range opts {
 				v := session.Remux
@@ -495,25 +495,17 @@ type audioOption struct {
 	channels int
 }
 
-// audioOptions copies the chosen track when it plays, else a playable track
-// in the same language, then falls back to converting the chosen one to AAC
-// at no more channels than the route carries. A non-nil segment list limits
-// copies to the codecs those segments carry.
-func (d *decision) audioOptions(audios []*mediafile.Track, pick *mediafile.Track, segment []string) []audioOption {
+// audioOptions copies the chosen track when it plays, then falls back to
+// converting it to AAC at no more channels than the route carries. Another
+// track never stands in for the chosen one: it is other content. A non-nil
+// segment list limits copies to the codecs those segments carry.
+func (d *decision) audioOptions(pick *mediafile.Track, segment []string) []audioOption {
 	if pick == nil {
 		return []audioOption{{action: session.ActionCopy}}
 	}
-	playable := func(t *mediafile.Track) bool { return d.audioPlayable(t, segment) }
 	var out []audioOption
-	if playable(pick) {
+	if d.audioPlayable(pick, segment) {
 		out = append(out, audioOption{action: session.ActionCopy, track: pick})
-	} else {
-		for _, t := range audios {
-			if t != pick && (t.Language == pick.Language || t.Language == "" || pick.Language == "") && playable(t) {
-				out = append(out, audioOption{action: session.ActionCopy, track: t})
-				break
-			}
-		}
 	}
 	ch := min(deref(pick.Channels, 2), max(d.s.Route.Channels, 1), 8)
 	return append(out, audioOption{action: session.ActionConvert, track: pick, channels: ch})
