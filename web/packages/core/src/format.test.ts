@@ -5,10 +5,12 @@ import {
   ago,
   airDate,
   audioDetails,
+  defaultHouseholdName,
   episodeSub,
   episodeSubOut,
   formatParts,
   hms,
+  householdLabel,
   join,
   language,
   minutes,
@@ -46,6 +48,24 @@ describe("possessive", () => {
 
   it.each(cases)("$case: $name is $possessive", (c) => {
     expect(possessive(c.name)).toBe(c.possessive);
+  });
+});
+
+describe("householdLabel", () => {
+  it("is the household's own name, not its owner's", () => {
+    expect(householdLabel({ name: "The Helgas" }, "Helga")).toBe("The Helgas");
+  });
+  it("falls back to the owner's possessive and household without one", () => {
+    expect(householdLabel(undefined, "Ada")).toBe("Ada’s household");
+    expect(householdLabel(undefined, "Chris")).toBe("Chris’ household");
+  });
+});
+
+describe("defaultHouseholdName", () => {
+  it("is the owner's possessive and house, as the server names a household", () => {
+    expect(defaultHouseholdName("Ada")).toBe("Ada’s house");
+    expect(defaultHouseholdName("Chris")).toBe("Chris’ house");
+    expect(defaultHouseholdName("")).toBe("");
   });
 });
 

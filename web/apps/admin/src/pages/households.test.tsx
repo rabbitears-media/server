@@ -152,6 +152,43 @@ describe("households: adding", () => {
     },
   );
 
+  it("suggests the owner's possessive and house as the new household's name until one is typed", async () => {
+    const chris = { ...adult, id: uid(2), name: "Chris", email: "c@example.com", pending: true };
+    await open({
+      "POST /accounts": chris,
+      "POST /households": home(4, "Chris’ house", 2),
+      "POST /join-codes": code(3, 2),
+    });
+    const u = userEvent.setup();
+    await u.click(card("Profiles").getByRole("button", { name: "Add profile" }));
+    const add = within(dialog());
+    await u.selectOptions(add.getByLabelText("Household"), "New household…");
+    const house = add.getByLabelText<HTMLInputElement>("Household name");
+    expect(house.value).toBe("");
+    await u.type(add.getByLabelText("Name"), "Ada");
+    expect(house.value).toBe("Ada’s house");
+    await u.type(add.getByLabelText("Name"), "{Backspace}{Backspace}{Backspace}Chris");
+    expect(house.value).toBe("Chris’ house");
+    await u.type(add.getByLabelText("Email"), "c@example.com");
+    await u.click(add.getByRole("button", { name: "Add profile" }));
+    await screen.findByRole("dialog", { name: "Chris’ account is ready" });
+    expect(calls.find((c) => c.key === "POST /households")?.body).toEqual({
+      name: "Chris’ house",
+      adultId: uid(2),
+    });
+  });
+
+  it("keeps a household name the admin typed whatever the owner is named after", async () => {
+    await open();
+    const u = userEvent.setup();
+    await u.click(card("Profiles").getByRole("button", { name: "Add profile" }));
+    const add = within(dialog());
+    await u.selectOptions(add.getByLabelText("Household"), "New household…");
+    await u.type(add.getByLabelText("Household name"), "The Helgas");
+    await u.type(add.getByLabelText("Name"), "Chris");
+    expect(add.getByLabelText<HTMLInputElement>("Household name").value).toBe("The Helgas");
+  });
+
   it("reuses the owner already made when a later step failed", async () => {
     let refuse = true;
     await open({

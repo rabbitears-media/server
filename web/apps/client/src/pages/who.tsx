@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ApiError, ok, type Schemas } from "@rabbit-ears/core";
-import { possessive } from "@rabbit-ears/core/format";
+import { householdLabel, possessive } from "@rabbit-ears/core/format";
 import { Avatar, Brand, ErrorLine, Icon, messageOf, useDismiss } from "@rabbit-ears/web-ui";
 import { profileTabs } from "../device";
 import { safeThen } from "../hooks/use-to-who";
@@ -105,7 +105,7 @@ export default function WhoPage() {
           ))}
         </div>
         <p className="sub">
-          This device is in {possessive(owner.name)} household.{" "}
+          This device is in {householdLabel(s.me.household, owner.name)}.{" "}
           <a
             href="#"
             onClick={(e) => {

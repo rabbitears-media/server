@@ -2,7 +2,8 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
-import { acct, calls, json, me, none, renderApp, shell } from "../test-support";
+import { uid } from "@rabbit-ears/core/uid";
+import { acct, calls, json, me, none, renderApp, shell, ts } from "../test-support";
 
 const preview = (extra = {}) => ({
   deviceName: "Living room TV",
@@ -22,6 +23,7 @@ const open = (path = "/link", routes: Record<string, unknown> = {}, active = 1) 
       ...routes,
     }),
   );
+const house = { id: uid(1), name: "The Helgas", adultId: uid(1), createdAt: ts, modifiedAt: ts };
 const lookups = () => calls.filter((c) => c.key.startsWith("GET /link/")).map((c) => c.key);
 
 beforeEach(() => {
@@ -31,22 +33,24 @@ beforeEach(() => {
 
 describe("link a TV", () => {
   it("shows the device and when it asked, then approves for this adult", async () => {
-    open("/link?code=ABCD-1234");
+    open("/link?code=ABCD-1234", { "GET /me": () => me(1, { household: house }) });
     expect(await screen.findByText("Living room TV")).toBeTruthy();
     expect(screen.getByText("Asked to sign in 5 minutes ago")).toBeTruthy();
-    expect(screen.getByText("The TV will show Helga’s household. PINs still apply.")).toBeTruthy();
+    expect(screen.getByText("The TV will show The Helgas. PINs still apply.")).toBeTruthy();
     expect(document.querySelector("p.warn")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Link this TV" }));
     const title = await screen.findByRole("heading", { level: 1, name: "TV linked" });
-    expect(screen.getByText("Living room TV will sign in to Helga’s household.")).toBeTruthy();
+    expect(screen.getByText("Living room TV will sign in to The Helgas.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Done" }).getAttribute("href")).toBe("/");
     expect(document.activeElement).toBe(title);
     expect(calls.map((c) => c.key)).toContain("POST /link/ABCD-1234/approve");
   });
 
-  it("gives an adult's name ending in s an apostrophe alone", async () => {
+  it("names the owner's household when the device has none, an s taking an apostrophe alone", async () => {
     const chris = acct(1, "Chris", "adult", { isAdmin: true });
-    open("/link?code=ABCD-1234", { "GET /me": () => me(1, { account: chris, profiles: [chris] }) });
+    open("/link?code=ABCD-1234", {
+      "GET /me": () => me(1, { account: chris, profiles: [chris], household: undefined }),
+    });
     expect(
       await screen.findByText("The TV will show Chris’ household. PINs still apply."),
     ).toBeTruthy();
