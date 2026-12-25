@@ -43,9 +43,21 @@ jobs:
         exclude:
           - os: macos-latest
             target: test-unit
+          - os: windows-latest
+            target: test-unit
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # Windows runs the same tests slower; the stack's Makefile still bounds
+    # `go test` at 30 minutes.
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 30 }}
+    # Git Bash on Windows, so `make` and the scripts run as they do elsewhere.
+    defaults:
+      run:
+        shell: bash
     steps:
+      # The runner's Git checks text out with CRLF line ends, which bash
+      # scripts fail on.
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
       - uses: ./.github/actions/tooling
         with:

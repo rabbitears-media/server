@@ -86,7 +86,7 @@ format: ## gofmt in place
 
 # GOOS reaches the files only the other system builds.
 lint: drift $(GOLANGCI_LINT) ## golangci-lint for each supported system, and spec drift
-	@for os in linux darwin; do \
+	@for os in linux darwin windows; do \
 		echo "golangci-lint ($$os)"; GOOS=$$os $(GOLANGCI_LINT) run ./... || exit 1; \
 	done
 
