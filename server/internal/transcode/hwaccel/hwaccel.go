@@ -7,9 +7,11 @@
 package hwaccel
 
 import (
+	"fmt"
 	"io/fs"
 	"maps"
 	"slices"
+	"strconv"
 	"sync"
 )
 
@@ -70,9 +72,12 @@ var EncodeColumns = []Column{
 // Filter names a filter row of a device.
 type Filter string
 
-// The filters probed.
+// The filters probed. Scale keeps 8-bit frames at 8 bits; ScaleTo8Bit
+// hands 10-bit SDR on at 8 bits, and ToneMap 10-bit PQ as 8-bit SDR, as
+// H.264 takes them.
 const (
 	Scale       Filter = "scale"
+	ScaleTo8Bit Filter = "scale_to_8_bit"
 	ToneMap     Filter = "tone_map"
 	Deinterlace Filter = "deinterlace"
 	Upload      Filter = "upload"
@@ -80,7 +85,7 @@ const (
 )
 
 // Filters lists every filter row in order.
-var Filters = []Filter{Scale, ToneMap, Deinterlace, Upload, Download}
+var Filters = []Filter{Scale, ScaleTo8Bit, ToneMap, Deinterlace, Upload, Download}
 
 // Device is one piece of hardware an adapter drives.
 type Device struct {
@@ -94,8 +99,9 @@ type Device struct {
 // Frames is what a device's filter chain makes of its frames.
 type Frames struct {
 	Width, Height int
-	Depth         int  // of the frames in, which the chain keeps
-	ToneMap       bool // HDR to BT.709 SDR
+	Depth         int  // of the frames in
+	Out           int  // the depth the output's encoder takes, as OutDepth gives it
+	ToneMap       bool // PQ HDR to BT.709 SDR
 	Deinterlace   bool
 }
 
@@ -115,18 +121,27 @@ type Adapter interface {
 	// Decode is the input options that decode c on d and keep its frames
 	// there; nil when the adapter does not decode c.
 	Decode(d Device, c Codec) []string
-	// Download is the chain that moves d's frames of v to software frames
-	// in SemiPlanar(v).
-	Download(d Device, v Variant) string
+	// Download is the chain that moves d's frames of v, as decoded or as
+	// Filter handed them on for an encoder of depth bits, to software
+	// frames in SemiPlanar at depth bits.
+	Download(d Device, v Variant, depth int) string
 	// Upload is the software pixel format d's encoders take at depth bits,
 	// and the chain that moves such frames onto d; the chain is empty when
 	// the encoders take software frames.
 	Upload(d Device, depth int) (pixFmt, chain string)
-	// Filter is the chain that takes d's frames to f; ok is false when d
-	// cannot.
+	// Filter is the chain that takes d's frames to f and hands them on to
+	// d's encoder of an f.Out-bit output: at f.Out bits, unless that encoder
+	// takes frames of either depth. ok is false when d cannot.
 	Filter(d Device, f Frames) (chain string, ok bool)
 	// Encode is -c:v and the options encoding c on d, before Profile(c).
 	Encode(d Device, c Codec) []string
+	// Env is the variables every ffmpeg run on d adds to the server's
+	// environment; nil for none.
+	Env(d Device) []string
+	// Busy reports whether a run on d that failed, saying stderr, failed
+	// only because d was busy, as at a limit of simultaneous sessions, and
+	// not for any fault of d's.
+	Busy(d Device, stderr string) bool
 }
 
 // Host is what adapters read of this machine.
@@ -167,6 +182,23 @@ func lookup(n string) Adapter {
 	regMu.Lock()
 	defer regMu.Unlock()
 	return adapters[n]
+}
+
+// OutDepth is the depth the server encodes c at, as EncodeColumns has it.
+func OutDepth(c Codec) int {
+	if c == HEVC {
+		return 10
+	}
+	return 8
+}
+
+// Rate is the options every encoder takes after Profile: at most bitrate
+// bits a second, over a buffer of two seconds' worth, and a keyframe every
+// keyEvery seconds and no others, which a huge GOP leaves as the only ones.
+func Rate(bitrate int64, keyEvery int) []string {
+	b := strconv.FormatInt(bitrate, 10)
+	return []string{"-b:v", b, "-maxrate", b, "-bufsize", strconv.FormatInt(2*bitrate, 10),
+		"-g", "100000", "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%d)", keyEvery)}
 }
 
 // Profile is the options every encoder of c takes, hardware or software,

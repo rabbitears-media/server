@@ -167,7 +167,8 @@ func TestProbeEncodes(t *testing.T) {
 	f.on("-c:v h264_fake").seconds = 0.4
 	f.softwareDecodes(0.1)
 	devices, _ := probe(t, linuxHost(fakeVendor), f)
-	f.mustRun(t, "-hide_banner -nostdin -v error -init_hw_device fake=fk:/dev/dri/renderD128 -f lavfi -i testsrc2=s=1280x720:r=24 -frames:v 48 -vf format=nv12,hwupload -c:v h264_fake -profile:v high -f null -")
+	f.mustRun(t, "-hide_banner -nostdin -v error -init_hw_device fake=fk:/dev/dri/renderD128 -f lavfi -i testsrc2=s=1280x720:r=24 -frames:v 48 -vf format=nv12,hwupload -c:v h264_fake -profile:v high"+
+		" -b:v 4000000 -maxrate 4000000 -bufsize 8000000 -g 100000 -force_key_frames expr:gte(t,n_forced*1) -f null -")
 	m := devices[0]
 	if c := cell(t, m.Encode[H264], sdr8); !c.OK || c.Seconds != 0.4 {
 		t.Errorf("H.264 encode: %+v", c)
@@ -187,19 +188,71 @@ func TestProbeFilters(t *testing.T) {
 	f := newFake()
 	hw := "-init_hw_device fake=fk:/dev/dri/renderD128 -hwaccel fake -hwaccel_output_format fake -i /s/"
 	f.on(hw+"h264-8-420.mkv", "framemd5").stdout = frames("a", "b")
-	f.on(hw+"h264-8-420.mkv", "scale_fake=w=320:h=180").stderr = "SSIM All:0.991000 (20.4)\n"
+	f.on(hw+"h264-8-420.mkv", "scale_fake=w=320:h=180:out=8").stderr = "SSIM All:0.991000 (20.4)\n"
 	f.softwareDecodes(0.1)
 	devices, _ := probe(t, linuxHost(fakeVendor), f)
-	f.mustRun(t, "-hide_banner -nostdin -nostats "+hw+"h264-8-420.mkv -i /s/h264-8-420.mkv -filter_complex [0:v]scale_fake=w=320:h=180,hwdownload,format=nv12,format=yuv420p[a];[1:v]scale=w=320:h=180,format=yuv420p[b];[a][b]ssim -f null -")
+	f.mustRun(t, "-hide_banner -nostdin -nostats "+hw+"h264-8-420.mkv -i /s/h264-8-420.mkv -filter_complex [0:v]scale_fake=w=320:h=180:out=8,hwdownload,format=nv12,format=yuv420p[a];[1:v]scale=w=320:h=180,format=yuv420p[b];[a][b]ssim -f null -")
 	m := devices[0]
 	if !m.Filters[Scale].OK || !m.Filters[Download].OK {
 		t.Errorf("scale and download: %+v", m.Filters)
+	}
+	if r := m.Filters[ScaleTo8Bit]; r.OK || !strings.Contains(r.Reason, "does not decode the hevc sample") {
+		t.Errorf("10-bit to 8-bit scale with no 10-bit decode to feed it: %+v", r)
 	}
 	if r := m.Filters[ToneMap]; r.OK || !strings.Contains(r.Reason, "does not decode the hevc sample") {
 		t.Errorf("tone map with no HDR decode to feed it: %+v", r)
 	}
 	if r := m.Filters[Deinterlace]; r.OK || r.Reason != "not offered" {
 		t.Errorf("deinterlace, not offered: %+v", r)
+	}
+}
+
+// A chain fed 10-bit frames for an 8-bit encoder is told so, and its
+// frames are downloaded and compared at the encoder's depth: the 10-bit
+// SDR scale row and the tone map row both hand on 8-bit frames.
+func TestProbeFiltersHandOnAtTheOutputDepth(t *testing.T) {
+	f := newFake()
+	hw := "-init_hw_device fake=fk:/dev/dri/renderD128 -hwaccel fake -hwaccel_output_format fake -i /s/"
+	for _, s := range []string{"hevc-10-420.mkv", "hevc-10-420-hdr.mkv"} {
+		f.on(hw+s, "framemd5").stdout = frames("a", "b")
+	}
+	f.on(hw+"hevc-10-420.mkv", "ssim").stderr = "SSIM All:0.990000 (20.0)\n"
+	f.on(hw+"hevc-10-420-hdr.mkv", "ssim").stderr = "SSIM All:0.900000 (10.0)\n"
+	f.softwareDecodes(0.1)
+	devices, _ := probe(t, linuxHost(fakeVendor), f)
+	m := devices[0]
+	ssim := "-hide_banner -nostdin -nostats " + hw
+	f.mustRun(t, ssim+"hevc-10-420.mkv -i /s/hevc-10-420.mkv -filter_complex "+
+		"[0:v]scale_fake=w=320:h=180:out=8,hwdownload,format=nv12,format=yuv420p[a];[1:v]scale=w=320:h=180,format=yuv420p[b];[a][b]ssim -f null -")
+	f.mustRun(t, ssim+"hevc-10-420-hdr.mkv -i /s/hevc-10-420-hdr.mkv -filter_complex "+
+		"[0:v]scale_fake=w=640:h=360:out=8,tonemap_fake,hwdownload,format=nv12,format=yuv420p[a];"+
+		"[1:v]scale=w=640:h=360:out_transfer=bt709:out_primaries=bt709:out_color_matrix=bt709:intent=perceptual,format=yuv420p[b];[a][b]ssim -f null -")
+	f.mustRun(t, "-hide_banner -nostdin -v error "+hw+"hevc-10-420.mkv -vf hwdownload,format=p010le -f framemd5 -")
+	for _, fl := range []Filter{ScaleTo8Bit, ToneMap} {
+		if r := m.Filters[fl]; !r.OK {
+			t.Errorf("%s: %+v", fl, r)
+		}
+	}
+}
+
+// Every run on a device has the adapter's environment for it; the
+// samples, made and decoded in software, have none.
+func TestProbeRunsInTheAdaptersEnvironment(t *testing.T) {
+	f := newFake()
+	f.softwareDecodes(0.1)
+	probe(t, linuxHost(fakeVendor), f)
+	for argv, env := range f.envs {
+		onDevice := strings.Contains(argv, "-init_hw_device")
+		if want := map[bool]string{true: "FAKE_DEVICE=fake:renderD128", false: ""}[onDevice]; env != want {
+			t.Errorf("ran with %q, want %q:\n  %s", env, want, argv)
+		}
+	}
+	f = newFake()
+	(Prober{Host: linuxHost(fakeVendor), Run: f.run, Now: f.now}).Encodes(context.Background(), H264)
+	for argv, env := range f.envs {
+		if env != "FAKE_DEVICE=fake:renderD128" {
+			t.Errorf("the boot check ran with %q:\n  %s", env, argv)
+		}
 	}
 }
 

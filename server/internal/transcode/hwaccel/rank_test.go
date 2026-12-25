@@ -104,3 +104,52 @@ func TestFailingDevicesAreDemoted(t *testing.T) {
 		t.Error("with every device demoted nothing encodes in hardware")
 	}
 }
+
+// A device decodes a 10-bit source for an 8-bit output only when its chain
+// probed handing 10-bit frames on at 8 bits, and tone-maps only PQ, the HDR
+// its tone map row was probed with.
+func TestPipelinesFollowTheOutputDepth(t *testing.T) {
+	pq := hdr10
+	dev := func(id string, filters ...Filter) Matrix {
+		m := matrix(id, 0.1, nil)
+		m.Encode[HEVC] = []Result{{Variant: hdr10, OK: true, Seconds: 0.1}}
+		m.Decode[HEVC] = []Result{{Variant: sdr10, OK: true, Seconds: 0.1}, {Variant: pq, OK: true, Seconds: 0.1}}
+		for _, f := range filters {
+			m.Filters[f] = Result{OK: true}
+		}
+		return m
+	}
+	sw := Matrix{Decode: map[Codec][]Result{HEVC: {{Variant: sdr10, OK: true, Seconds: 0.5}, {Variant: pq, OK: true, Seconds: 0.5}}}}
+	s := NewState([]Matrix{dev("narrows", ScaleTo8Bit, ToneMap), dev("keeps")}, sw)
+	cases := []struct {
+		name string
+		job  Job
+		want []string
+	}{
+		{"10-bit SDR to H.264", Job{Source: HEVC, Variant: sdr10, Output: H264}, []string{"narrows+decode", "keeps", "software"}},
+		{"HDR10 kept as HEVC", Job{Source: HEVC, Variant: pq, Output: HEVC}, []string{"keeps+decode", "narrows+decode", "software"}},
+		{"HDR10 tone-mapped to H.264", Job{Source: HEVC, Variant: pq, Output: H264, ToneMap: true}, []string{"narrows+decode", "keeps", "software"}},
+		{"HLG tone-mapped to H.264", Job{Source: HEVC, Variant: sdr10, Output: H264, ToneMap: true}, []string{"keeps", "narrows", "software"}},
+	}
+	for _, c := range cases {
+		if got := ids(s.Pipelines(c.job)); !same(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// A pipeline runs ffmpeg in its adapter's environment and asks the adapter
+// whether a failure was the device being busy; software has neither.
+func TestPipelineEnvironmentAndBusy(t *testing.T) {
+	d := Device{Adapter: "fake", ID: "fake:renderD128"}
+	p := Pipeline{Device: &d}
+	if got := p.Env(); len(got) != 1 || got[0] != "FAKE_DEVICE=fake:renderD128" {
+		t.Errorf("env %q", got)
+	}
+	if !p.Busy("[h264_fake @ 0x1] fake engine busy\nConversion failed!") || p.Busy("Conversion failed!") {
+		t.Error("busy is the adapter's call")
+	}
+	if sw := (Pipeline{}); sw.Env() != nil || sw.Busy("fake engine busy") {
+		t.Error("software has no environment and is never busy")
+	}
+}

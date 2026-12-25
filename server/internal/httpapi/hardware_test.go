@@ -48,6 +48,7 @@ func TestAccelerators(t *testing.T) {
 		},
 		Filters: []api.HardwareFilterRow{
 			{Filter: "scale", Supported: true},
+			{Filter: "scale_to_8_bit"},
 			{Filter: "tone_map", Reason: &ssim},
 			{Filter: "deinterlace"},
 			{Filter: "upload"},

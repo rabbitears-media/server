@@ -13,10 +13,12 @@ import (
 
 // fakeFFmpeg stands in for ffmpeg: each run answers from the first rule
 // whose parts all appear in its argv, or succeeds silently, and moves the
-// fake clock on by the rule's seconds. It records every argv.
+// fake clock on by the rule's seconds. It records every argv, and the
+// environment each ran with.
 type fakeFFmpeg struct {
 	mu    sync.Mutex
 	calls []string
+	envs  map[string]string // by argv
 	rules []fakeRule
 	clock time.Time
 }
@@ -34,11 +36,15 @@ func (f *fakeFFmpeg) on(parts ...string) *fakeRule {
 	return &f.rules[len(f.rules)-1]
 }
 
-func (f *fakeFFmpeg) run(_ context.Context, args []string) ([]byte, []byte, error) {
+func (f *fakeFFmpeg) run(_ context.Context, env, args []string) ([]byte, []byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	argv := strings.Join(args, " ")
 	f.calls = append(f.calls, argv)
+	if f.envs == nil {
+		f.envs = map[string]string{}
+	}
+	f.envs[argv] = strings.Join(env, " ")
 	for _, r := range f.rules {
 		if all(argv, r.parts) {
 			f.clock = f.clock.Add(time.Duration(r.seconds * float64(time.Second)))
@@ -163,8 +169,8 @@ func (fakeGPU) Decode(_ Device, c Codec) []string {
 	return nil
 }
 
-func (fakeGPU) Download(_ Device, v Variant) string {
-	if v.Depth > 8 {
+func (fakeGPU) Download(_ Device, _ Variant, depth int) string {
+	if depth > 8 {
 		return "hwdownload,format=p010le"
 	}
 	return "hwdownload,format=nv12"
@@ -181,7 +187,7 @@ func (fakeGPU) Filter(_ Device, f Frames) (string, bool) {
 	if f.Deinterlace {
 		return "", false
 	}
-	vf := fmt.Sprintf("scale_fake=w=%d:h=%d", f.Width, f.Height)
+	vf := fmt.Sprintf("scale_fake=w=%d:h=%d:out=%d", f.Width, f.Height, f.Out)
 	if f.ToneMap {
 		vf += ",tonemap_fake"
 	}
@@ -193,4 +199,10 @@ func (fakeGPU) Encode(_ Device, c Codec) []string {
 		return []string{"-c:v", "h264_fake"}
 	}
 	return nil
+}
+
+func (fakeGPU) Env(d Device) []string { return []string{"FAKE_DEVICE=" + d.ID} }
+
+func (fakeGPU) Busy(_ Device, stderr string) bool {
+	return strings.Contains(stderr, "fake engine busy")
 }

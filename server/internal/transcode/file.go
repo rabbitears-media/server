@@ -46,7 +46,7 @@ func ConvertFile(ctx context.Context, j Job, out string, durationMs int64, busy 
 		if err != nil {
 			return err
 		}
-		err = convertFile(ctx, pj, out, durationMs, busy, progress, log)
+		stderr, err := convertFile(ctx, pj, out, durationMs, busy, progress, log)
 		dev := pj.Pipeline.Device
 		switch {
 		case dev == nil:
@@ -56,19 +56,27 @@ func ConvertFile(ctx context.Context, j Job, out string, durationMs int64, busy 
 			return nil
 		case !errors.Is(err, ErrEncoder) || ctx.Err() != nil:
 			return err
+		case pj.Pipeline.Busy(stderr):
+			log.Warn(fmt.Sprintf("Hardware conversion on %s was busy; trying the next pipeline", dev.Name), "device", dev.ID, "err", err)
+		default:
+			Accel().Fail(dev.ID, err)
+			log.Warn(fmt.Sprintf("Hardware conversion on %s failed; trying the next pipeline", dev.Name), "device", dev.ID, "err", err)
 		}
-		Accel().Fail(dev.ID, err)
-		log.Warn(fmt.Sprintf("Hardware conversion on %s failed; trying the next pipeline", dev.Name), "device", dev.ID, "err", err)
 		tried = append(tried, dev.ID)
 	}
 }
 
-func convertFile(ctx context.Context, j Job, out string, durationMs int64, busy func() bool, progress func(float64), log *slog.Logger) error {
+// convertFile runs one conversion of j, returning what ffmpeg wrote to
+// stderr with its error.
+func convertFile(ctx context.Context, j Job, out string, durationMs int64, busy func() bool, progress func(float64), log *slog.Logger) (string, error) {
 	part := out + partSuffix
 	defer func() { _ = os.Remove(part) }()
 	args := FileArgs(j, part)
 	//nolint:gosec // arguments are built from probed facts and server paths
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+	if env := j.Pipeline.Env(); env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	// A process paused for live playback still has to die when cancelled.
 	cmd.Cancel = func() error {
 		_ = cmd.Process.Signal(syscall.SIGCONT)
@@ -78,11 +86,11 @@ func convertFile(ctx context.Context, j Job, out string, durationMs int64, busy 
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return err
+		return "", err
 	}
 	log.Info("Conversion started", "ffmpeg_command", "ffmpeg "+strings.Join(args, " "))
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("%w: %w", ErrEncoder, err)
+		return "", fmt.Errorf("%w: %w", ErrEncoder, err)
 	}
 	_ = syscall.Setpriority(syscall.PRIO_PROCESS, cmd.Process.Pid, 19)
 	done := make(chan struct{})
@@ -91,12 +99,12 @@ func convertFile(ctx context.Context, j Job, out string, durationMs int64, busy 
 	err = cmd.Wait()
 	close(done)
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return "", ctx.Err()
 	}
 	if err != nil {
-		return fmt.Errorf("%w: %w: %s", ErrEncoder, err, tail(stderr.String(), 400))
+		return stderr.String(), fmt.Errorf("%w: %w: %s", ErrEncoder, err, tail(stderr.String(), 400))
 	}
-	return os.Rename(part, out)
+	return "", os.Rename(part, out)
 }
 
 // yield stops p while busy reports true and continues it after, until done.
