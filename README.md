@@ -52,12 +52,12 @@ tagged `<version>`, `<major>.<minor>` and `latest`.
   `RABBIT_EARS_TMDB_KEY` and `TZ`; `docker run --rm <image> --help` lists
   them all.
 - Networking: host networking, so LAN clients find the server by its UDP
-  discovery, and by Bonjour when `/run/dbus` is mounted from a host running
-  `avahi-daemon`. On a bridge network, publish `8477/tcp`; clients then need
-  the server's address.
-- Hardware transcoding, which an upcoming release adds: the compose file's
-  `/dev/dri` (Intel Quick Sync, VAAPI) and NVIDIA (NVIDIA Container Toolkit)
-  stanzas.
+  discovery, and by Bonjour only when `/run/dbus` is mounted from a host
+  running `avahi-daemon`. On a bridge network, publish `8477/tcp`; clients
+  then need the server's address.
+- GPU passthrough: the compose file's `/dev/dri` (Intel Quick Sync, VAAPI)
+  and NVIDIA (NVIDIA Container Toolkit) stanzas. The image's ffmpeg can use
+  them; the server converts video only in software on Linux so far.
 - A forgotten password: `docker exec <container> rabbit-ears reset-password
   <email>`.
 - ffmpeg is Jellyfin's build, under the GPL; the image's

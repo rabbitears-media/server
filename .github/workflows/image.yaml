@@ -13,6 +13,11 @@ on:
         description: Image tags, space-separated; empty for a release's.
         type: string
         default: ''
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
   workflow_dispatch:
     inputs:
       tags:
@@ -50,8 +55,16 @@ jobs:
         with:
           username: ${{ env.DOCKERHUB_USERNAME }}
           password: ${{ env.DOCKERHUB_TOKEN }}
-      - name: Publish
+      - id: publish
+        name: Publish
         run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            for t in $TAGS; do
+              case "$t" in
+                latest | [0-9]*) echo "::error::$t is a release's tag"; exit 1 ;;
+              esac
+            done
+          fi
           if [ -z "$TAGS" ]; then
             [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || { echo "::error::Name the tags"; exit 1; }
             v="$(sed -n 's/^  version: *//p' server/api/openapi.yaml | head -1)"
@@ -65,10 +78,14 @@ jobs:
           fi
           make -C server docker IMAGES="$images" DOCKER_TAGS="$TAGS" \
             DOCKER_PLATFORMS=linux/amd64,linux/arm64 DOCKER_OUTPUT=--push
-          echo "IMAGES=$images" >> "$GITHUB_ENV"
-          echo "TAGS=$TAGS" >> "$GITHUB_ENV"
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
       - name: Every pushed tag serves both platforms
+        env:
+          IMAGES: ${{ steps.publish.outputs.images }}
+          TAGS: ${{ steps.publish.outputs.tags }}
         run: |
+          [ -n "$IMAGES" ] && [ -n "$TAGS" ] || { echo "::error::Publish named no images or tags"; exit 1; }
           for i in $IMAGES; do
             for t in $TAGS; do
               for p in linux/amd64 linux/arm64; do

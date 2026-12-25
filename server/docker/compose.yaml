@@ -12,7 +12,7 @@ services:
     # ports:
     #   - "8477:8477/tcp"
     environment:
-      TZ: America/New_York
+      TZ: Etc/UTC
       # RABBIT_EARS_URL: https://media.example.com
       # NVIDIA NVENC (see deploy below) needs the driver's video capability.
       # NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
@@ -23,10 +23,10 @@ services:
       - /path/to/music:/media/music:ro
       # Bonjour discovery through the host's avahi-daemon, with host networking.
       # - /run/dbus:/run/dbus
-    # Hardware transcoding, which an upcoming release adds; the image's ffmpeg
-    # already carries it. Intel Quick Sync and AMD/Intel VAAPI: pass the GPU
-    # and add the group that owns /dev/dri/renderD128 on the host
-    # (`stat -c %g /dev/dri/renderD128`).
+    # GPU passthrough for hardware transcoding, which the image's ffmpeg
+    # carries and the server does not use on Linux yet. Intel Quick Sync and
+    # AMD/Intel VAAPI: pass the GPU and add the group that owns
+    # /dev/dri/renderD128 on the host (`stat -c %g /dev/dri/renderD128`).
     # devices:
     #   - /dev/dri:/dev/dri
     # group_add:
