@@ -40,7 +40,8 @@ var accel = sync.OnceValue(func() *hwaccel.State {
 	return hwaccel.NewState(devices, sw)
 })
 
-// Accel is this host's hardware as probed once, at the first call.
+// Accel is this host's hardware as probed once, at the first call: the
+// first hardware conversion, or the first read of the settings.
 func Accel() *hwaccel.State { return accel() }
 
 // HardwareProbe is what one hardware encoding path found on this host, for
@@ -127,6 +128,13 @@ func init() {
 	})
 }
 
+var hardware = sync.OnceValue(func() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), probeFor)
+	defer cancel()
+	return hwaccel.Prober{Host: hwaccel.ThisHost(), Run: hwaccel.Exec}.Encodes(ctx, hwaccel.H264)
+})
+
 // Hardware reports whether some device on this host encodes H.264, the
-// codec every client takes, so plans may offer hardware conversion.
-func Hardware() bool { return Accel().Encodes(hwaccel.H264) }
+// codec every client takes, so plans may offer hardware conversion. It runs
+// only the encoders, once, so boot does not wait out the full probe.
+func Hardware() bool { return hardware() }

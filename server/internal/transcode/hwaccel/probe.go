@@ -160,6 +160,25 @@ func (p Prober) Probe(ctx context.Context) (devices []Matrix, software Matrix, e
 	return devices, software, ctx.Err()
 }
 
+// Encodes reports whether a device of the registered adapters on the host
+// encodes c, running only encoders: quick enough for boot, where the full
+// Probe is not.
+func (p Prober) Encodes(ctx context.Context, c Codec) bool {
+	if p.Now == nil {
+		p.Now = time.Now
+	}
+	for _, a := range Adapters() {
+		for _, d := range a.Devices(p.Host) {
+			for _, col := range EncodeColumns {
+				if col.Codec == c && p.encode(ctx, a, d, c, col.Variants[0]).OK {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // sampleArgs is the software encoders, in order of preference, that make a
 // codec's samples.
 var sampleArgs = map[Codec][][]string{
