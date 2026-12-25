@@ -172,8 +172,8 @@ func (r *Repo) ForPath(path string) (*Library, error) {
 		if err := rows.Scan(&id, &root); err != nil {
 			return nil, err
 		}
-		root = strings.TrimRight(root, "/")
-		if (path == root || strings.HasPrefix(path, root+"/")) && len(root) > bestLen {
+		root = strings.TrimRight(root, string(filepath.Separator))
+		if (path == root || strings.HasPrefix(path, root+string(filepath.Separator))) && len(root) > bestLen {
 			best, bestLen = id, len(root)
 		}
 	}

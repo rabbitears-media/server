@@ -179,10 +179,11 @@ func FromNullInt(n sql.NullInt64) *int {
 // database does not depend on where the folder is.
 var DataDir string
 
-// DataRel is p as stored: relative to DataDir when it is under it.
+// DataRel is p as stored: relative to DataDir when it is under it, with
+// forward slashes on every system, as the queries that read it expect.
 func DataRel(p string) string {
 	if rel, err := filepath.Rel(DataDir, p); p != "" && err == nil && filepath.IsLocal(rel) {
-		return rel
+		return filepath.ToSlash(rel)
 	}
 	return p
 }

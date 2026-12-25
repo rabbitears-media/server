@@ -4,6 +4,7 @@
 package replica
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -123,7 +124,7 @@ var editors = func() []Col {
 // fileName is the last element of the path in column c, all a member sees of
 // a path on the server.
 func fileName(c string) string {
-	return `substr(` + c + `, length(rtrim(` + c + `, replace(` + c + `, '/', ''))) + 1)`
+	return `substr(` + c + `, length(rtrim(` + c + `, replace(` + c + `, '` + string(filepath.Separator) + `', ''))) + 1)`
 }
 
 // artPath is a metadata image as a member sees it: TMDB's path whole, since

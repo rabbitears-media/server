@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"errors"
 	"hash/fnv"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -520,13 +521,16 @@ func (r *Repo) Movie(libraryID uid.ID, title string, year int) (*Item, error) {
 		AND parsed_title = ? COLLATE NOCASE AND parsed_year = ? ORDER BY id LIMIT 1`, libraryID, title, year))
 }
 
+// sep separates the elements of the file paths stored.
+const sep = string(filepath.Separator)
+
 // MovieInFolder finds the library's movie, the oldest if several, that has
 // a file directly in dir.
 func (r *Repo) MovieInFolder(libraryID uid.ID, dir string) (*Item, error) {
 	return scan(r.d.QueryRow(`SELECT `+cols+` FROM item WHERE library_id = ?1 AND kind = 'movie' AND id IN (
 		SELECT x.item_id FROM `+edition.ItemFile+` x JOIN media_file f ON f.id = x.media_file_id
-		WHERE substr(f.path, 1, length(?2)) = ?2 AND instr(substr(f.path, length(?2) + 1), '/') = 0) ORDER BY id LIMIT 1`,
-		libraryID, strings.TrimSuffix(dir, "/")+"/"))
+		WHERE substr(f.path, 1, length(?2)) = ?2 AND instr(substr(f.path, length(?2) + 1), ?3) = 0) ORDER BY id LIMIT 1`,
+		libraryID, strings.TrimSuffix(dir, sep)+sep, sep))
 }
 
 // MovieDuplicates pairs each of the library's movies matched to the TMDB
@@ -572,7 +576,7 @@ func (r *Repo) ShowsTitled(libraryID uid.ID, title string) ([]*Item, error) {
 // directly under one of the library's folders, oldest first.
 func (r *Repo) ShowsNamed(libraryID uid.ID, name string) ([]*Item, error) {
 	return r.query(`SELECT `+cols+` FROM item WHERE library_id = ?1 AND kind = 'show' AND path IN (
-		SELECT rtrim(path, '/') || '/' || ?2 FROM library_folder WHERE library_id = ?1) ORDER BY id`, libraryID, name)
+		SELECT rtrim(path, ?3) || ?3 || ?2 FROM library_folder WHERE library_id = ?1) ORDER BY id`, libraryID, name, sep)
 }
 
 // Season finds a show's season by number.
