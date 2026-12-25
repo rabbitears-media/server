@@ -24,6 +24,15 @@ const platformGlobals = [
   "Buffer",
 ].map((name) => ({ name, message: "Core is platform-free: take it as an injected dependency." }));
 
+// A name's possessive depends on its last letter ("Chris’", "Ada’s"), so it comes from possessive()
+// in core/format, never from a template that appends ’s.
+const possessive = "Form a name’s possessive with possessive() from @rabbit-ears/core/format.";
+const naivePossessives = [
+  "TemplateElement[value.raw=/^[’']s\\b/]",
+  "JSXExpressionContainer + JSXText[value=/^[’']s\\b/]",
+  "BinaryExpression[operator='+'][right.value=/^[’']s\\b/]",
+].map((selector) => ({ selector, message: possessive }));
+
 export default tseslint.config(
   {
     ignores: [
@@ -42,6 +51,11 @@ export default tseslint.config(
     files: ["packages/web-ui/**/*.{ts,tsx}", "apps/**/*.{ts,tsx}"],
     plugins: { "react-hooks": reactHooks },
     rules: reactHooks.configs.recommended.rules,
+  },
+  {
+    files: ["packages/*/src/**/*.{ts,tsx}", "apps/*/src/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: { "no-restricted-syntax": ["error", ...naivePossessives] },
   },
   {
     files: ["packages/core/src/**/*.ts"],

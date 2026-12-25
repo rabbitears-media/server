@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MOVIE_RATINGS, ok, serverUrl, TV_RATINGS, type Schemas } from "@rabbit-ears/core";
 import { local } from "@rabbit-ears/core/admin-format";
+import { possessive } from "@rabbit-ears/core/format";
 import { Dialog, ErrorLine, Field, Input, messageOf } from "@rabbit-ears/web-ui";
 import { useAdmin } from "../session";
 import { Confirming, Dangers, FormEnd, Setting, Sheet, Sub } from "./common";
@@ -39,7 +40,7 @@ export function JoinDialog({
   const { health } = useAdmin();
   const url = serverUrl(health.publicUrl ?? location.origin, code.link) ?? "";
   return (
-    <Dialog title={`${name}’s account is ready`} onClose={close}>
+    <Dialog title={`${possessive(name)} account is ready`} onClose={close}>
       <p className="sub">
         Send them this link any way you like. They pick a password when they open it.
       </p>
@@ -82,7 +83,7 @@ function TempPasswordDialog({
   close: () => void;
 }) {
   return (
-    <Dialog title={`${name}’s temporary password`} onClose={close}>
+    <Dialog title={`${possessive(name)} temporary password`} onClose={close}>
       <p className="sub">
         Give it to them. They sign in with it, then choose their own under Password.
       </p>
@@ -159,7 +160,7 @@ function useCeilings(start: { movie?: string; tv?: string }) {
 /** A delete confirmation listing what goes for good, then what else happens. */
 const Deletes = ({ name, items, after }: { name: string; items: string[]; after: string }) => (
   <div className="sub">
-    <p>{`This permanently deletes ${name}’s:`}</p>
+    <p>{`This permanently deletes ${possessive(name)}:`}</p>
     <ul>
       {items.map((i) => (
         <li key={i}>{i}</li>

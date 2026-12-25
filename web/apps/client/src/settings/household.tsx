@@ -11,6 +11,7 @@ import { Avatar, Field, Icon, Input, messageOf, toast } from "@rabbit-ears/web-u
 import { BackLink } from "../components/tile";
 import { useSession } from "../session";
 import { gone } from "./friends";
+import { possessive } from "@rabbit-ears/core/format";
 import { makeAdultCopy } from "@rabbit-ears/core/make-adult";
 import { AddAdult, Invite, KidForm } from "./profile-forms";
 import type { HouseholdPage } from "./route";
@@ -97,7 +98,7 @@ function Offer({ ps, close }: { ps: Account[]; close: () => void }) {
   return (
     <AskDialog
       title="Share a Profile"
-      text={`Offer ${name} to an adult in another household by their email. Once they accept, ${name} appears in Who’s watching there with the same watch history, playlists and limits, and the adults there can change ${name}’s settings as you can.`}
+      text={`Offer ${name} to an adult in another household by their email. Once they accept, ${name} appears in Who’s watching there with the same watch history, playlists and limits, and the adults there can change ${possessive(name)} settings as you can.`}
       go="Send Offer"
       onClose={close}
       disabled={!email.trim() || !/^[^\s@]+@[^\s@]+$/.test(email.trim())}

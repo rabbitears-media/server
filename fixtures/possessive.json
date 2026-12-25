@@ -1,0 +1,24 @@
+{
+  "cases": [
+    { "case": "a name not ending in s takes ’s", "name": "Ada", "possessive": "Ada’s" },
+    { "case": "a name ending in s takes ’ alone", "name": "Chris", "possessive": "Chris’" },
+    { "case": "a name ending in ss takes ’ alone", "name": "Ross", "possessive": "Ross’" },
+    { "case": "an all-caps name ending in S takes ’ alone", "name": "JAMES", "possessive": "JAMES’" },
+    { "case": "an all-caps name not ending in S takes a lowercase ’s", "name": "AJ", "possessive": "AJ’s" },
+    { "case": "a plural name takes ’ alone", "name": "The Riveras", "possessive": "The Riveras’" },
+    { "case": "a name of one s", "name": "s", "possessive": "s’" },
+    { "case": "x takes ’s", "name": "Max", "possessive": "Max’s" },
+    { "case": "z takes ’s", "name": "Liz", "possessive": "Liz’s" },
+    { "case": "an accent before the final s keeps ’ alone", "name": "Inés", "possessive": "Inés’" },
+    { "case": "š is not s", "name": "Tomáš", "possessive": "Tomáš’s" },
+    { "case": "s with a combining mark is not s", "name": "Tomas\u0301", "possessive": "Tomas\u0301’s" },
+    { "case": "Greek final sigma is not s", "name": "Σωκράτης", "possessive": "Σωκράτης’s" },
+    { "case": "a name in another script takes ’s", "name": "美咲", "possessive": "美咲’s" },
+    { "case": "a name ending in a digit takes ’s", "name": "Kid 2", "possessive": "Kid 2’s" },
+    { "case": "a name ending in punctuation takes ’s", "name": "Mom!", "possessive": "Mom!’s" },
+    { "case": "a name ending in an emoji takes ’s", "name": "Bea 🦄", "possessive": "Bea 🦄’s" },
+    { "case": "a name ending in ’ stays as it is", "name": "Jones’", "possessive": "Jones’" },
+    { "case": "a name ending in ' stays as it is", "name": "Jones'", "possessive": "Jones'" },
+    { "case": "no name is no possessive", "name": "", "possessive": "" }
+  ]
+}

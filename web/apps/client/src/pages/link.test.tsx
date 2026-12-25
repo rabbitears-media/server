@@ -2,7 +2,7 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
-import { calls, json, me, none, renderApp, shell } from "../test-support";
+import { acct, calls, json, me, none, renderApp, shell } from "../test-support";
 
 const preview = (extra = {}) => ({
   deviceName: "Living room TV",
@@ -42,6 +42,18 @@ describe("link a TV", () => {
     expect(screen.getByRole("link", { name: "Done" }).getAttribute("href")).toBe("/");
     expect(document.activeElement).toBe(title);
     expect(calls.map((c) => c.key)).toContain("POST /link/ABCD-1234/approve");
+  });
+
+  it("gives an adult's name ending in s an apostrophe alone", async () => {
+    const chris = acct(1, "Chris", "adult", { isAdmin: true });
+    open("/link?code=ABCD-1234", { "GET /me": () => me(1, { account: chris, profiles: [chris] }) });
+    expect(
+      await screen.findByText("The TV will show Chris’ household. PINs still apply."),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Link this TV" }));
+    expect(
+      await screen.findByText("Living room TV will sign in to Chris’ household."),
+    ).toBeTruthy();
   });
 
   it("shows the adult in the header, with the server's name", async () => {
