@@ -170,10 +170,13 @@ func (m *Manager) accel() *hwaccel.State {
 }
 
 // pinned is st's job on the stream's pipeline, picking it on the first run.
+// The caller holds the session's lock, so no other run of the stream picks
+// meanwhile; m.mu is not held while pick may probe.
 func (m *Manager) pinned(st Stream) (Job, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if pn, ok := m.pins[st.SessionID][st.Key]; ok {
+	pn, ok := m.pins[st.SessionID][st.Key]
+	m.mu.Unlock()
+	if ok {
 		j := st.Job
 		j.Pipeline = pn.p
 		return j, nil
@@ -182,6 +185,8 @@ func (m *Manager) pinned(st Stream) (Job, error) {
 	if err != nil {
 		return j, err
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.pins[st.SessionID] == nil {
 		m.pins[st.SessionID] = map[string]pin{}
 	}
@@ -203,6 +208,9 @@ func (m *Manager) repin(st Stream, e *encoder, err error) bool {
 	pn, ok := m.pins[st.SessionID][st.Key]
 	if !ok || pn.p.Device == nil {
 		return false
+	}
+	if pn.p.Device.ID != e.device {
+		return true // another request already moved the stream past e's device
 	}
 	tried := append(slices.Clone(pn.tried), pn.p.Device.ID)
 	next, perr := st.Job.pick(m.accel, tried)
@@ -594,6 +602,9 @@ func (m *Manager) start(st Stream, n int) (*encoder, error) {
 	if j.gops() {
 		e.bounds = j.Bounds
 	}
+	if j.Pipeline.Device != nil {
+		e.device = j.Pipeline.Device.ID
+	}
 	cmd.Stderr = e.stderr
 	log := logstore.Log("transcode").With("session_id", st.SessionID)
 	log.Info(fmt.Sprintf("Encoder started from segment %d", n), "ffmpeg_command", "ffmpeg "+strings.Join(args, " "))
@@ -607,7 +618,10 @@ func (m *Manager) start(st Stream, n int) (*encoder, error) {
 		if failed {
 			log.Error("Encoder exited", "err", e.err, "stderr", tail(e.stderr.String(), 400))
 		}
-		m.record(j.Pipeline, failed, e.err)
+		// A run stopped on purpose says nothing of its device.
+		if !e.killed.Load() {
+			m.record(j.Pipeline, failed, e.err)
+		}
 		m.Rest(st.SessionID)
 	}()
 	go m.pace(st.SessionID, e)
