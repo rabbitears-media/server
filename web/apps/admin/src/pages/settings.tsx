@@ -10,6 +10,7 @@ import {
   MetadataCard,
   ProfilesCard,
   RequestsCard,
+  SegmentsCard,
   ServerCard,
   TranscodingCard,
 } from "../components/settings-cards";
@@ -30,6 +31,7 @@ export default function SettingsPage() {
       <ServerCard s={s} />
       <ProfilesCard s={s} />
       <TranscodingCard s={s} />
+      <SegmentsCard s={s} />
       <EmailCard s={s} />
       <MetadataCard s={s} />
       <RequestsCard s={s} />

@@ -58,6 +58,7 @@ export const serverSettings = {
   metadata: { hasTmdbKey: true, ownTmdbKey: true },
   requestsEnabled: false,
   requestsAutoApprove: false,
+  skipSegments: false,
   email: { enabled: false, port: 465, encryption: "tls", hasPassword: false },
   maxTranscodes: 3,
   transcodeCacheCapBytes: 20_000_000_000,

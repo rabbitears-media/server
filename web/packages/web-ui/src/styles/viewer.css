@@ -1834,6 +1834,13 @@
     align-items: center;
     font-size: 13px;
   }
+  /* Where Up next stands, and like it outside the controls, so it stays while they fade. */
+  .skipseg {
+    position: absolute;
+    right: 20px;
+    bottom: 120px;
+    background: var(--card);
+  }
   @media (prefers-reduced-motion: reduce) {
     * {
       animation: none !important;

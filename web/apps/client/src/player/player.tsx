@@ -29,6 +29,7 @@ import {
   untilMs,
   type Station,
 } from "@rabbit-ears/core/stations";
+import { SKIP_LABEL, skipMode, Skips, skipTo, type Segment } from "@rabbit-ears/core/segments";
 import { join, listed, others, Sync, type Together } from "@rabbit-ears/core/together";
 import { Dialog, Icon, report, toast, type LucideIconName } from "@rabbit-ears/web-ui";
 import { useHoldCard } from "../components/together-hold";
@@ -294,6 +295,7 @@ interface Ctl {
   cancelNext(): void;
   autoplay(on: boolean): void;
   remote(o: RemoteOutput): void;
+  skipSegment(): void;
 }
 
 /**
@@ -358,6 +360,7 @@ export function Player({
   const [chip, setChip] = useState<string>();
   const [pnote, setPnote] = useState<ReactNode>();
   const [upnext, setUpnext] = useState<{ n: number; auto: boolean }>();
+  const [segment, setSegment] = useState<Segment>();
   const [pv, setPv] = useState<{
     left: number;
     time: string;
@@ -666,8 +669,31 @@ export function Player({
       if (o) pickSub(o.id, o.off);
     };
 
+    // Skip Intro and Skip Credits; a station's stream has none.
+    let showing: Segment | undefined;
+    const skips = new Skips(live ? [] : (fileOf()?.segments ?? []), (kind) => {
+      const mode = skipMode(profile, kind);
+      // In a Watch together one member's auto must not move everyone unasked.
+      return mode === "auto" && sync && !sync.stopped ? "button" : mode;
+    });
+    // A seek like the viewer's, so Watch together's members follow it.
+    const skipSegment = (s: Segment) => out.seek(skipTo(s, dur() * 1000));
+    const atSegment = () => {
+      // The element reads 0 until it has moved to where the stream was attached.
+      if (!remote && startMs !== undefined) return;
+      const { show, skip } = skips.at(out.state().positionMs);
+      showing = show;
+      setSegment(show);
+      if (skip) skipSegment(skip);
+    };
+    /** A seek of the viewer's: a segment it lands in shows its Skip control, and auto leaves it. */
+    const moveTo = (ms: number) => {
+      skips.seeked(ms);
+      out.seek(ms);
+    };
+
     // Controls
-    const toChapter = (ms: number | undefined) => ms !== undefined && out.seek(ms);
+    const toChapter = (ms: number | undefined) => ms !== undefined && moveTo(ms);
     const chapterBack = () => toChapter(previousChapter(chs, out.state().positionMs));
     const chapterAhead = () => toChapter(nextChapter(chs, out.state().positionMs));
     const dur = () => {
@@ -677,7 +703,7 @@ export function Player({
     // A station never pauses, but a click or Space starts one the browser would not autoplay.
     const toggleplay = () => (out.state().paused ? out.play() : live || out.pause());
     const skip = (s: number) =>
-      out.seek(Math.min(dur(), Math.max(0, out.state().positionMs / 1000 + s)) * 1000);
+      moveTo(Math.min(dur(), Math.max(0, out.state().positionMs / 1000 + s)) * 1000);
     const ahead = profile.skipForwardSeconds ?? 10;
     const behind = profile.skipBackSeconds ?? 10;
     const fullscreen = () =>
@@ -763,6 +789,7 @@ export function Player({
     const syncPlaying = () => setPlaying(!out.state().paused);
     video.addEventListener("timeupdate", paint);
     video.addEventListener("loadedmetadata", paint);
+    video.addEventListener("timeupdate", atSegment);
     video.addEventListener("play", syncPlaying);
     video.addEventListener("pause", () => {
       syncPlaying();
@@ -837,7 +864,7 @@ export function Player({
     const seek = seekRef.current!;
     const seekTo = (ev: PointerEvent) => {
       const r = seek.getBoundingClientRect();
-      out.seek(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * dur() * 1000);
+      moveTo(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * dur() * 1000);
     };
     let dragging = false;
     let frameWanted = "";
@@ -944,6 +971,7 @@ export function Player({
       else if (k === "m") out.setMuted(!out.state().muted);
       else if (k === "f") fullscreen();
       else if (k === "c" && !live) nextSub();
+      else if (k === "s" && showing) skipSegment(showing);
       else if (k === "Escape") {
         if (open) toggle();
         else void close();
@@ -1106,7 +1134,7 @@ export function Player({
           syncVolume();
           syncPlaying();
         },
-        changed: () => (paint(), syncVolume(), syncPlaying()),
+        changed: () => (paint(), syncVolume(), syncPlaying(), atSegment()),
         // The session calls a pick makes go to the session in play, the cast one while casting.
         stream: (s) => ((pb.stream = s), show(s)),
         ended: (at) => {
@@ -1178,6 +1206,7 @@ export function Player({
         void setAutoplay(session, on).catch(() => {});
       },
       remote: (o) => attached[remoteOutputs.indexOf(o)]?.pick(),
+      skipSegment: () => showing && skipSegment(showing),
     };
 
     const teardown = () => {
@@ -1548,6 +1577,11 @@ export function Player({
           </p>
         </div>
       </div>
+      {segment ? (
+        <button type="button" className="btn skipseg" onClick={() => ctl.current?.skipSegment()}>
+          {SKIP_LABEL[segment.kind]}
+        </button>
+      ) : null}
       <div className="upnext" hidden={!upnext}>
         {upnext && next ? (
           <>
