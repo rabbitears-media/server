@@ -369,15 +369,15 @@ describe("households: editing a profile", () => {
   });
 
   it("Delete account lists what goes with an adult and signs out their devices", async () => {
-    const cy = { ...adult, id: uid(3), name: "Cy", email: "cy@example.com", isAdmin: false };
-    await open({ "GET /accounts": page([adult, kid, cy]) });
-    await edit("Profiles", "Cy");
+    const cyrus = { ...adult, id: uid(3), name: "Cyrus", email: "cy@example.com", isAdmin: false };
+    await open({ "GET /accounts": page([adult, kid, cyrus]) });
+    await edit("Profiles", "Cyrus");
     expect([...sheet().querySelectorAll(".dangers .set b")].map((b) => b.textContent)).toContain(
       "Delete account",
     );
     await press(sheet().querySelector<HTMLElement>(".dangers")!, "Delete");
     const q = asked();
-    expect(q.getByText("This permanently deletes Cy’s:")).toBeTruthy();
+    expect(q.getByText("This permanently deletes Cyrus’:")).toBeTruthy();
     expect(q.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Account and profile",
       "Watch history and favorites",
@@ -385,7 +385,7 @@ describe("households: editing a profile", () => {
       "Downloads",
       "Single sign-on links and API keys",
     ]);
-    expect(q.getByText("Every device Cy is signed in on is signed out.")).toBeTruthy();
+    expect(q.getByText("Every device Cyrus is signed in on is signed out.")).toBeTruthy();
   });
 
   it("the owner’s Edit sheet offers no Delete, and keeps its dangerous controls last", async () => {

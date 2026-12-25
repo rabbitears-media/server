@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ApiError, ok, type Schemas } from "@rabbit-ears/core";
+import { possessive } from "@rabbit-ears/core/format";
 import { Avatar, Brand, ErrorLine, Icon, messageOf, useDismiss } from "@rabbit-ears/web-ui";
 import { profileTabs } from "../device";
 import { safeThen } from "../hooks/use-to-who";
@@ -104,7 +105,7 @@ export default function WhoPage() {
           ))}
         </div>
         <p className="sub">
-          This device is in {owner.name}’s household.{" "}
+          This device is in {possessive(owner.name)} household.{" "}
           <a
             href="#"
             onClick={(e) => {
@@ -171,7 +172,7 @@ function PinDialog({
         onClick={() => field.current?.focus()}
       >
         <Avatar p={p} size={72} />
-        <h2 id="pt">Enter {p.name}’s PIN</h2>
+        <h2 id="pt">Enter {possessive(p.name)} PIN</h2>
         <div
           key={shake}
           className={`dots${shake ? " shake" : ""}`}
@@ -189,7 +190,7 @@ function PinDialog({
           inputMode="numeric"
           maxLength={4}
           autoComplete="off"
-          aria-label={`${p.name}’s PIN`}
+          aria-label={`${possessive(p.name)} PIN`}
           value={pin}
           onChange={(e) => void typed(e.target.value)}
         />

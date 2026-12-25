@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { Schemas } from "./api";
 import {
@@ -12,6 +13,7 @@ import {
   language,
   minutes,
   movieSub,
+  possessive,
   seasonSub,
   showSub,
   since,
@@ -31,6 +33,19 @@ describe("minutes", () => {
   it("shows nothing for an unknown or empty duration", () => {
     expect(minutes(undefined)).toBe("");
     expect(minutes(0)).toBe("");
+  });
+});
+
+describe("possessive", () => {
+  // The server's cases, which every client's tests check.
+  const { cases } = JSON.parse(
+    readFileSync(new URL("../../../../fixtures/possessive.json", import.meta.url), "utf8"),
+  ) as { cases: { case: string; name: string; possessive: string }[] };
+
+  it("has cases", () => expect(cases.length).toBeGreaterThan(0));
+
+  it.each(cases)("$case: $name is $possessive", (c) => {
+    expect(possessive(c.name)).toBe(c.possessive);
   });
 });
 

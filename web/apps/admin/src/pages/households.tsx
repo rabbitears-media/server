@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { MOVIE_RATINGS, ok, paged, TV_RATINGS, type Schemas } from "@rabbit-ears/core";
 import { age, local, platformName } from "@rabbit-ears/core/admin-format";
+import { possessive } from "@rabbit-ears/core/format";
 import { modelName, simulated } from "@rabbit-ears/core/device-models";
 import { Avatar } from "@rabbit-ears/web-ui";
 import {
@@ -291,7 +292,7 @@ export default function HouseholdsPage() {
           </button>
           <Confirming
             label="Revoke"
-            question={`Revoke ${a.name}’s invitation?`}
+            question={`Revoke ${possessive(a.name)} invitation?`}
             run={async () => {
               if (active)
                 await ok(

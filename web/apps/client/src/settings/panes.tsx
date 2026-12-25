@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CONTINUE_WATCHING, NEXT_UP } from "@rabbit-ears/core/copy";
 import { ok, type Schemas } from "@rabbit-ears/core";
-import { language } from "@rabbit-ears/core/format";
+import { language, possessive } from "@rabbit-ears/core/format";
 import { day } from "@rabbit-ears/core/changelog";
 import { Icon, webChangelog } from "@rabbit-ears/web-ui";
 import { remember, remembered } from "../device";
@@ -260,7 +260,7 @@ export function ThisBrowser() {
   return (
     <>
       <Heading>This device</Heading>
-      <p className="sub">On this browser, for {me.account.name}’s sign-in.</p>
+      <p className="sub">On this browser, for {possessive(me.account.name)} sign-in.</p>
       <Row
         title="Remember profile"
         text="Opens as the last profile used here instead of at Who’s watching."

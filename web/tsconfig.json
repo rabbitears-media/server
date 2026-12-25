@@ -11,6 +11,7 @@
     "playwright.config.ts",
     "playwright.screenshots.config.ts",
     "eslint.config.js",
+    "eslint.config.test.ts",
     "scripts",
     "playwright",
     "screenshots"

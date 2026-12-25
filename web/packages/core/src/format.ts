@@ -49,6 +49,15 @@ export const left = (totalMin: number | undefined, positionMs: number) =>
 export const plural = (n: number, one: string, many = one + "s") =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
+/**
+ * A name's English possessive, the same on every client: "Ada’s", "Chris’", "JAMES’". Only a
+ * final s or S takes the apostrophe alone, and a final apostrophe takes nothing. The server's
+ * fixtures/possessive.json holds the cases every client checks.
+ */
+export const possessive = (name: string) =>
+  // eslint-disable-next-line no-restricted-syntax -- the one place a possessive is formed
+  !name || /[’']$/.test(name) ? name : /[sS]$/.test(name) ? `${name}’` : `${name}’s`;
+
 /** "a moment ago", "5 minutes ago", "3 hours ago". */
 export const ago = (iso: string, now = Date.now()) => {
   const min = Math.floor((now - Date.parse(iso)) / 60000);

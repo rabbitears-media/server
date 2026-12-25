@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, ok } from "@rabbit-ears/core";
-import { ago } from "@rabbit-ears/core/format";
+import { ago, possessive } from "@rabbit-ears/core/format";
 import {
   Avatar,
   Brand,
@@ -106,7 +106,7 @@ export default function LinkPage() {
         await ok(api.POST("/link/{code}/approve", path));
         setOutcome({
           title: "TV linked",
-          text: `${found.deviceName} will sign in to ${profile.name}’s household.`,
+          text: `${found.deviceName} will sign in to ${possessive(profile.name)} household.`,
         });
       } else {
         await ok(api.POST("/link/{code}/deny", path));
@@ -174,7 +174,9 @@ export default function LinkPage() {
                 Cancel
               </button>
             </div>
-            <p className="sub">The TV will show {profile.name}’s household. PINs still apply.</p>
+            <p className="sub">
+              The TV will show {possessive(profile.name)} household. PINs still apply.
+            </p>
           </>
         ) : null}
       </div>
