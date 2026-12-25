@@ -79,7 +79,7 @@ func dbPath() (string, error) {
 	if p := os.Getenv("RABBIT_EARS_DB"); p != "" {
 		return p, nil
 	}
-	dir, err := os.UserConfigDir()
+	dir, err := appDir()
 	if err != nil {
 		return "", err
 	}
@@ -313,7 +313,7 @@ const usage = `Usage:
 
 Environment:
   RABBIT_EARS_PORT      TCP port for HTTP and HTTPS, and UDP port for discovery (default 8477)
-  RABBIT_EARS_DB        Database file (default Rabbit Ears/rabbit-ears.db in the user config folder)
+  RABBIT_EARS_DB        Database file (default Rabbit Ears/rabbit-ears.db in the user config folder; on Windows %LocalAppData%)
   RABBIT_EARS_DATA      Folder for caches, images, thumbnails and previews (default the database's folder)
   RABBIT_EARS_URL       Address reached from outside the network, such as https://media.example.com (default none).
                         A reverse proxy on this host must set X-Forwarded-For to the visitor's address.
