@@ -1,0 +1,44 @@
+# Rabbit Ears server: `docker compose up -d` beside this file, then open
+# http://<host>:8477. README Docker explains each choice.
+services:
+  rabbit-ears:
+    image: ghcr.io/rabbitears-media/server:latest
+    restart: unless-stopped
+    # Host networking lets clients on the LAN find the server: its UDP
+    # discovery answers broadcasts, which a bridge network does not pass.
+    network_mode: host
+    # On a bridge network instead, drop network_mode and publish the port;
+    # clients then reach the server only by its typed address.
+    # ports:
+    #   - "8477:8477/tcp"
+    environment:
+      TZ: Etc/UTC
+      # RABBIT_EARS_URL: https://media.example.com
+      # NVIDIA NVENC (see deploy below) needs the driver's video capability.
+      # NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+    volumes:
+      - rabbit-ears-data:/data
+      - /path/to/movies:/media/movies:ro
+      - /path/to/shows:/media/shows:ro
+      - /path/to/music:/media/music:ro
+      # Bonjour discovery through the host's avahi-daemon, with host networking.
+      # - /run/dbus:/run/dbus
+    # GPU passthrough for hardware transcoding, which the image's ffmpeg
+    # carries and the server does not use on Linux yet. Intel Quick Sync and
+    # AMD/Intel VAAPI: pass the GPU and add the group that owns
+    # /dev/dri/renderD128 on the host (`stat -c %g /dev/dri/renderD128`).
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:
+    #   - "993"
+    # NVIDIA NVENC: needs the NVIDIA Container Toolkit on the host.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+volumes:
+  rabbit-ears-data:

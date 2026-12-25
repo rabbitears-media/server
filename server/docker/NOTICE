@@ -1,0 +1,23 @@
+Rabbit Ears server image: third-party software
+
+The Rabbit Ears server, /usr/local/bin/rabbit-ears, is MIT licensed; see
+LICENSE beside this file.
+
+The image also carries ffmpeg and ffprobe as Jellyfin builds them,
+jellyfin-ffmpeg8, under /usr/lib/jellyfin-ffmpeg/. That build is licensed
+under the GNU General Public License, version 3 or later; the license text is
+/usr/share/common-licenses/GPL-3 and the package's own copyright file is
+/usr/share/doc/jellyfin-ffmpeg8/copyright. The server runs it as a separate
+program and does not link it.
+
+Its corresponding source is the jellyfin-ffmpeg tag matching the installed
+version, which `dpkg-query --show jellyfin-ffmpeg8` prints; version 8.1.3-2
+is the tag v8.1.3-2:
+  https://github.com/jellyfin/jellyfin-ffmpeg/releases/tag/v8.1.3-2
+The source of every Debian package in the image, at the version installed, is
+available from https://snapshot.debian.org/ and https://sources.debian.org/.
+
+For at least three years from the date this image was published, the
+Rabbit Ears maintainers will provide the complete corresponding source of any
+GPL-licensed program in it to anyone who asks, at no more than the cost of
+providing it: open an issue at https://github.com/rabbitears-media/server.

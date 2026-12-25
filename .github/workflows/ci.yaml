@@ -52,6 +52,19 @@ jobs:
       # Each system the server supports; ffmpeg differs between them.
       systems: '["ubuntu-latest", "macos-latest"]'
 
+  # The Docker image for amd64, smoke-tested; image.yaml publishes it.
+  image:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/tooling
+        with:
+          cache: image
+      - run: make -C server deps
+      - run: make -C server docker docker-test
+
   web:
     needs: checks
     uses: ./.github/workflows/stack.yaml
