@@ -4,15 +4,16 @@
     "changes": [
       "The player offers Skip Intro and Skip Credits during a title's intro and credits once the server has found them; S skips too. Skipping credits that run to the end goes on to what's up next.",
       "While the server finds them, Settings' Playback sets what intros and credits do, each on its own: show the Skip button, skip automatically, or off. In Watch Together, skipping automatically shows the button instead, and a skip moves everyone.",
-      "Admin: Settings can turn on finding intros and credits, which analyzes episodes' audio and titles' chapters in the background as the Skip segments task."
+      "Admin: Settings can turn on finding intros and credits, which analyzes episodes' audio and titles' chapters in the background as the Skip segments task.",
+      "Who’s watching and Link a TV name a household by its own name, as in This device is in Ada’s house, instead of by its owner, and the admin’s Add profile suggests the owner’s name followed by house as a new household’s name.",
+      "A name ending in s takes an apostrophe alone wherever the app or the admin says whose something is, as in Enter Chris’ PIN."
     ]
   },
   {
     "date": "2026-12-24",
     "changes": [
       "A title's watched mark shows how much is watched: a dot until it is started, then a ring with a slice for what is left, in steps of 5%, and its label says how much, as in 35% watched.",
-      "A details page's Watched button keeps the text color once the title is watched, as the Favorite star does when off.",
-      "A name ending in s takes an apostrophe alone wherever the app or the admin says whose something is, as in Enter Chris’ PIN."
+      "A details page's Watched button keeps the text color once the title is watched, as the Favorite star does when off."
     ]
   },
   {
