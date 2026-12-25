@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help deps generate build dist run test test-unit test-integration test-race style format lint drift clean
+.PHONY: help deps generate build dist docker docker-test run test test-unit test-integration test-race style format lint drift clean
 
 PORT ?= 8477
 
@@ -57,6 +57,28 @@ dist: build ## Release archives into build/dist/ (CODESIGN_P12 and CODESIGN_P12_
 		echo "build/dist/$$name.tar.gz"; \
 	done
 	cd build/dist && shasum -a 256 *.tar.gz > SHA256SUMS
+
+# The image takes the binaries dist would ship for each platform it is built
+# for. Multi-platform images cannot be loaded into Docker, only pushed:
+# DOCKER_OUTPUT=--push with buildx's docker-container driver.
+IMAGES ?= ghcr.io/rabbitears-media/server
+DOCKER_TAGS ?= dev
+DOCKER_PLATFORMS ?= linux/$(shell go env GOARCH)
+DOCKER_OUTPUT ?= --load
+
+docker: build ## Image for DOCKER_PLATFORMS as each of IMAGES:DOCKER_TAGS, loaded into Docker (DOCKER_OUTPUT=--push publishes)
+	rm -rf build/docker
+	mkdir -p build/docker
+	cp ../LICENSE build/docker/
+	@set -e; for p in $$(echo $(DOCKER_PLATFORMS) | tr , ' '); do \
+		arch=$${p#linux/}; \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags='-s -w' -o build/docker/linux-$$arch/rabbit-ears ./cmd/rabbit-ears; \
+	done
+	docker buildx build --file docker/Dockerfile --platform $(DOCKER_PLATFORMS) --build-arg VERSION=$(VERSION) \
+		$(foreach i,$(IMAGES),$(foreach t,$(DOCKER_TAGS),--tag $(i):$(t))) $(DOCKER_OUTPUT) .
+
+docker-test: ## Smoke-test the image make docker loaded: the first of IMAGES:DOCKER_TAGS
+	../scripts/docker-smoke.sh $(firstword $(IMAGES)):$(firstword $(DOCKER_TAGS)) $(VERSION)
 
 run: ## Run the server on PORT (default 8477)
 	RABBIT_EARS_PORT=$(PORT) RABBIT_EARS_DEVELOPMENT=1 go run ./cmd/rabbit-ears

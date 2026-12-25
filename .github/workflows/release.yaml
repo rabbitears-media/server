@@ -4,6 +4,8 @@ name: release
 # version as a GitHub release: one archive per platform and their checksums,
 # and the @rabbit-ears/core package as an npm tarball of the same version.
 # It installs nothing; whoever runs a server takes the archive from there.
+# Once the release is out, image.yaml publishes the same version's Docker
+# image.
 #
 # rcodesign signs the macOS binary on Linux, so no Mac runner is needed.
 on:
@@ -62,3 +64,11 @@ jobs:
             --notes-file "$RUNNER_TEMP/notes.md" \
             server/build/dist/*.tar.gz server/build/dist/SHA256SUMS \
             web/build/rabbit-ears-core-*.tgz
+
+  image:
+    needs: server
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yaml
+    secrets: inherit

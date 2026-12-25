@@ -38,6 +38,37 @@ convenience, which don't often go together.
   release.
 
 ------------------------------------------------------------------------
+## Docker
+Each release publishes `ghcr.io/rabbitears-media/server` for amd64 and arm64,
+tagged `<version>`, `<major>.<minor>` and `latest`.
+[server/docker/compose.yaml](server/docker/compose.yaml) runs it.
+- Data: the `/data` volume holds the database and every cache, image and
+  preview (`RABBIT_EARS_DB=/data/rabbit-ears.db`; `RABBIT_EARS_DATA` defaults
+  beside it). The server runs as user and group 1000, which a bind-mounted
+  `/data` must be writable by.
+- Media: mount each folder read-only, such as under `/media`, and give the
+  libraries those paths.
+- Environment: `RABBIT_EARS_PORT` (8477), `RABBIT_EARS_URL`,
+  `RABBIT_EARS_TMDB_KEY` and `TZ`; `docker run --rm <image> --help` lists
+  them all.
+- Networking: host networking, so LAN clients find the server by its UDP
+  discovery, and by Bonjour when `/run/dbus` is mounted from a host running
+  `avahi-daemon`. On a bridge network, publish `8477/tcp`; clients then need
+  the server's address.
+- Hardware transcoding, which an upcoming release adds: the compose file's
+  `/dev/dri` (Intel Quick Sync, VAAPI) and NVIDIA (NVIDIA Container Toolkit)
+  stanzas.
+- A forgotten password: `docker exec <container> rabbit-ears reset-password
+  <email>`.
+- ffmpeg is Jellyfin's build, under the GPL; the image's
+  `/usr/share/doc/rabbit-ears/NOTICE` says where its source is.
+
+`make -C server docker` builds the image for this machine as
+`ghcr.io/rabbitears-media/server:dev`, and `make -C server docker-test`
+smoke-tests it, as ci does. `gh workflow run image.yaml -f tags=edge -r
+<branch>` publishes a branch's build under the tags given.
+
+------------------------------------------------------------------------
 ## Repository
 - `server/` Go server and OpenAPI spec.
 - `web/` TypeScript web client (distributed with the server).
