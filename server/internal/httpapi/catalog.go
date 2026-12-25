@@ -480,7 +480,17 @@ func (s *Server) mediaFile(f *mediafile.File, admin bool) (api.MediaFile, error)
 		return api.MediaFile{}, err
 	}
 	chapters, err := s.svc.MediaFiles.Repo().Chapters(f.ID)
-	return toMediaFile(f, tracks, chapters, admin), err
+	if err != nil {
+		return api.MediaFile{}, err
+	}
+	out := toMediaFile(f, tracks, chapters, admin)
+	on, err := s.svc.Server.SkipSegmentsOn()
+	if err != nil || !on {
+		return out, err
+	}
+	segs, err := s.svc.Segments.ForFile(f.ID)
+	out.Segments = new(mapAll(segs, toSegment))
+	return out, err
 }
 
 func mediaFileFrom(in *api.MediaFileInput, f *mediafile.File) {

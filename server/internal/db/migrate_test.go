@@ -117,13 +117,13 @@ var (
 		"identity_review", "media_request"}
 	systemTables = []string{"track", "chapter", "playback_session", "task_run",
 		"throughput_sample", "log_entry", "genre", "person", "credit", "seek_preview", "device_link", "item",
-		"edition", "media_file", "station_program", "account_identity", "conversion",
+		"edition", "media_file", "station_program", "account_identity", "conversion", "media_segment",
 		"identity_evidence", "smart_group", "smart_condition", "collection", "password_reset"}
 	keyedTables = []string{"account_allow", "session_plan_entry", "watch_state", "collection_movie",
 		"edition_file", "station_day", "station_loop", "playlist_share", "watch_together_member",
 		"item_metadata", "item_genre", "household_member", "adult_link", "api_key_operation", "playlist_household_share",
 		"item_keyword", "occasion_keyword", "occasion_item", "occasion_exclusion", "occasion_phrase",
-		"occasion_date", "song_release", "favorite", "favorite_collection", "favorite_playlist", "friendship", "friend_request_decline", "profile_offer_decline", "keyframe_probe", "keyframe",
+		"occasion_date", "song_release", "favorite", "favorite_collection", "favorite_playlist", "friendship", "friend_request_decline", "profile_offer_decline", "keyframe_probe", "keyframe", "segment_analysis",
 		"client_log_entry", "log_part", "play", "default_playlist_given", "home_row", "account_visible",
 		"playlist_progress", "collection_progress", "identity_evidence_country", "media_request_season", "media_request_requester",
 		"webhook_kind", "extension_nav", "extension_credit", "shown_metadata", "shown_genre", "shown_credit", "shown_keyword"}
@@ -136,7 +136,7 @@ var (
 		"playlist", "playlist_entry", "playlist_household_share", "playlist_share", "profile_offer", "profile_offer_decline",
 		"server_info", "station", "station_day", "station_loop", "station_program", "station_time", "track",
 		"watch_state", "friendship", "friend_request", "friend_request_decline", "smart_list", "home_row", "account_visible",
-		"playlist_progress", "collection_progress", "shown_metadata", "shown_genre", "shown_credit", "shown_keyword"}
+		"playlist_progress", "collection_progress", "shown_metadata", "shown_genre", "shown_credit", "shown_keyword", "media_segment"}
 	// Id columns without a foreign key, and BLOB columns that are not ids.
 	unkeyedIDs = []string{"server_info.server_id", "log_entry.session_id", "log_entry.item_id", "log_part.ref_id", "station_loop.entry_id",
 		"station_loop.item_id", "conversion.audio_track_id", "conversion.burn_track_id", "sync_action.uuid"}

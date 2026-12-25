@@ -37,6 +37,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/review"
 	"github.com/rabbitears-media/server/server/internal/scan"
 	"github.com/rabbitears-media/server/server/internal/seekpreview"
+	"github.com/rabbitears-media/server/server/internal/segment"
 	"github.com/rabbitears-media/server/server/internal/serverinfo"
 	"github.com/rabbitears-media/server/server/internal/session"
 	"github.com/rabbitears-media/server/server/internal/smart"
@@ -106,10 +107,13 @@ type Services struct {
 	EventHold time.Duration
 	// Sync serves native clients' replicas; its long poll holds for
 	// EventHold too.
-	Sync    *replica.Sync
-	Server  *serverinfo.Repo
-	Logs    *logstore.Repo
-	Sampler sysinfo.Sampler
+	Sync   *replica.Sync
+	Server *serverinfo.Repo
+	// Segments are the intros and credits files show while the server's
+	// skip segments setting is on.
+	Segments *segment.Repo
+	Logs     *logstore.Repo
+	Sampler  sysinfo.Sampler
 	// DataDir holds caches, artwork and thumbnails; its volume is the one
 	// whose storage the admin sees.
 	DataDir string
@@ -178,6 +182,7 @@ func New(d *sql.DB) *Services {
 		Related:      NewRelatedService(item.New(d), collection.New(d)),
 		Smart:        smarts,
 		Server:       serverinfo.New(d),
+		Segments:     segment.New(d),
 		MediaCookies: NewMediaCookieService(device.New(d), account.New(d), serverinfo.New(d)),
 		Logs:         logstore.New(d),
 		ClientErrors: NewClientErrorService(logstore.New(d)),

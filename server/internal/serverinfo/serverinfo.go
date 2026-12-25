@@ -41,9 +41,12 @@ type Info struct {
 	// TranscodeCacheCapBytes is how much the segment cache holds before idle
 	// sessions' segments are pruned.
 	TranscodeCacheCapBytes int64
-	Email                  Email
-	CreatedAt              time.Time
-	ModifiedAt             time.Time
+	// SkipSegments has the Skip segments task find intros and credits, and
+	// files show them.
+	SkipSegments bool
+	Email        Email
+	CreatedAt    time.Time
+	ModifiedAt   time.Time
 }
 
 // Repo persists the server row.
@@ -59,9 +62,9 @@ func (r *Repo) Get() (*Info, error) {
 	e := &i.Email
 	if err := r.d.QueryRow(`SELECT name, tasks_paused, gravatar, COALESCE(tmdb_key, ''), requests_enabled, requests_auto_approve, metadata_source, metadata_mode, read_ahead_seconds, max_transcodes,
 		transcode_cache_cap_bytes, email_enabled, COALESCE(smtp_host, ''), smtp_port, smtp_encryption, COALESCE(smtp_username, ''),
-		COALESCE(smtp_password, ''), COALESCE(email_from, ''), created_at, modified_at FROM server_info WHERE id = 1`).
+		COALESCE(smtp_password, ''), COALESCE(email_from, ''), skip_segments, created_at, modified_at FROM server_info WHERE id = 1`).
 		Scan(&i.Name, &i.TasksPaused, &i.Gravatar, &i.TMDBKey, &i.RequestsEnabled, &i.RequestsAutoApprove, &i.Metadata.Source, &i.Metadata.Mode, &i.ReadAheadSeconds, &i.MaxTranscodes,
-			&i.TranscodeCacheCapBytes, &e.Enabled, &e.Host, &e.Port, &e.Encryption, &e.Username, &e.Password, &e.From, &created, &modified); err != nil {
+			&i.TranscodeCacheCapBytes, &e.Enabled, &e.Host, &e.Port, &e.Encryption, &e.Username, &e.Password, &e.From, &i.SkipSegments, &created, &modified); err != nil {
 		return nil, db.Wrap(err)
 	}
 	i.CreatedAt, i.ModifiedAt = db.FromMs(created), db.FromMs(modified)
@@ -115,6 +118,24 @@ func (r *Repo) SetRequests(on bool) error {
 // off; db.ErrNotFound before first run.
 func (r *Repo) SetRequestsAutoApprove(on bool) error {
 	return db.ExecOne(r.d, `UPDATE server_info SET requests_auto_approve = ?, modified_at = ? WHERE id = 1`, on, db.Ms(time.Now().UTC()))
+}
+
+// SkipSegmentsOn reports the SkipSegments setting, off before first run.
+func (r *Repo) SkipSegmentsOn() (bool, error) {
+	i, err := r.Get()
+	switch {
+	case errors.Is(err, db.ErrNotFound):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return i.SkipSegments, nil
+}
+
+// SetSkipSegments turns skip segments on or off; db.ErrNotFound before
+// first run.
+func (r *Repo) SetSkipSegments(on bool) error {
+	return db.ExecOne(r.d, `UPDATE server_info SET skip_segments = ?, modified_at = ? WHERE id = 1`, on, db.Ms(time.Now().UTC()))
 }
 
 // Metadata sources and modes.

@@ -747,3 +747,44 @@ func TestSnapshotRebuildDropsTheOlderGzip(t *testing.T) {
 		t.Errorf("cache holds %v", left)
 	}
 }
+
+// A replica holds a file's segments only while skip segments is on, and
+// turning it on or off makes clients fetch a fresh copy; one found while
+// on reaches it as a change.
+func TestSegmentsFollowTheSetting(t *testing.T) {
+	d := twoHouseholds(t)
+	s := syncOf(t, d)
+	mustExec(t, d, `INSERT INTO server_info (id, name, created_at, modified_at) VALUES (1, 'S', 0, 0) ON CONFLICT DO NOTHING`)
+	mustExec(t, d, `INSERT INTO media_segment (id, media_file_id, kind, start_ms, end_ms, source, created_at, modified_at)
+		VALUES (uid(70), uid(8), 'intro', 0, 30000, 'audio', 0, 0)`)
+	segments := func() int64 {
+		t.Helper()
+		r, _ := snapshotOf(t, s, uid.N(201))
+		return count(t, r, `SELECT count(*) FROM media_segment`)
+	}
+	if n := segments(); n != 0 {
+		t.Fatalf("off: %d", n)
+	}
+	v, _ := clock(t, d)
+	mustExec(t, d, `UPDATE server_info SET skip_segments = 1`)
+	if p := changes(t, s, uid.N(201), &v, "", 100); p.Mode != replica.Snapshot {
+		t.Fatalf("turning it on: %s", p.Mode)
+	}
+	if n := segments(); n != 1 {
+		t.Fatalf("on: %d", n)
+	}
+	v, _ = clock(t, d)
+	mustExec(t, d, `INSERT INTO media_segment (id, media_file_id, kind, start_ms, end_ms, source, created_at, modified_at)
+		VALUES (uid(71), uid(8), 'credits', 80000, 90000, 'chapter', 0, 0)`)
+	if got, _ := pass(t, s, uid.N(201), v, 100, nil); !slices.ContainsFunc(got, func(g string) bool { return strings.HasPrefix(g, "media_segment:["+u(71)+"]=") }) {
+		t.Fatalf("a segment found while on: %v", got)
+	}
+	v, _ = clock(t, d)
+	mustExec(t, d, `UPDATE server_info SET skip_segments = 0`)
+	if p := changes(t, s, uid.N(201), &v, "", 100); p.Mode != replica.Snapshot {
+		t.Fatalf("turning it off: %s", p.Mode)
+	}
+	if n := segments(); n != 0 {
+		t.Fatalf("off again: %d", n)
+	}
+}
