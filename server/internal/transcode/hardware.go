@@ -1,24 +1,45 @@
 package transcode
 
 import (
-	"bytes"
-	"os/exec"
+	"context"
+	"fmt"
+	"os"
 	"sync"
+	"time"
+
+	"github.com/rabbitears-media/server/server/internal/logstore"
+	"github.com/rabbitears-media/server/server/internal/transcode/hwaccel"
 )
 
-var hardware = sync.OnceValue(func() bool {
-	out, _ := exec.Command("ffmpeg", "-hide_banner", "-encoders").Output()
-	return hasHardware(out)
+// probeFor bounds the whole boot probe; one hung device must not hold up
+// the server.
+const probeFor = 2 * time.Minute
+
+var accel = sync.OnceValue(func() *hwaccel.State {
+	log := logstore.Log("transcode")
+	dir, err := os.MkdirTemp("", "rabbit-ears-probe-")
+	if err != nil {
+		log.Error("Hardware not probed; converting in software", "err", err)
+		return hwaccel.NewState(nil, hwaccel.Matrix{})
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	ctx, cancel := context.WithTimeout(context.Background(), probeFor)
+	defer cancel()
+	start := time.Now()
+	devices, sw, err := hwaccel.Prober{Host: hwaccel.ThisHost(), Run: hwaccel.Exec, Dir: dir}.Probe(ctx)
+	if err != nil {
+		log.Error("Hardware probe cut short", "err", err)
+	}
+	for _, m := range devices {
+		log.Info(fmt.Sprintf("Hardware %s probed", m.Device.Name), "device", m.Device.ID, "summary", m.Summary())
+	}
+	log.Info(fmt.Sprintf("Hardware probe found %d devices", len(devices)), "duration_ms", time.Since(start).Milliseconds())
+	return hwaccel.NewState(devices, sw)
 })
 
-// Hardware reports whether this host's ffmpeg has the VideoToolbox
-// encoders that Args and FileArgs name for session.EncoderHardware. A host
-// without them, such as any Linux host, converts video only in software.
-// ffmpeg is asked once.
-func Hardware() bool { return hardware() }
+// Accel is this host's hardware as probed once, at the first call.
+func Accel() *hwaccel.State { return accel() }
 
-// hasHardware reads an ffmpeg -encoders listing.
-// shortcut: ffmpeg built with VideoToolbox is taken to mean the hardware
-// encodes, true on Apple silicon; probe an encode if Intel Macs without a
-// media engine ever matter.
-func hasHardware(encoders []byte) bool { return bytes.Contains(encoders, []byte("h264_videotoolbox")) }
+// Hardware reports whether some device on this host encodes H.264, the
+// codec every client takes, so plans may offer hardware conversion.
+func Hardware() bool { return Accel().Encodes(hwaccel.H264) }
