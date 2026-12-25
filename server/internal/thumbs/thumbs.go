@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"image/jpeg"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/rabbitears-media/server/server/internal/nice"
 )
 
 // DarkLuma is the mean luma (0 to 255) below which a frame is rejected.
@@ -89,7 +90,7 @@ func chapter(ctx context.Context, gen generator, position int, startMs, endMs in
 func ffmpegFrame(input string) generator {
 	return func(ctx context.Context, seekMs int64, out string) error {
 		//nolint:gosec // input comes from the library walk, never user input
-		cmd := exec.CommandContext(ctx, "nice", "-n", "19", "ffmpeg", "-v", "error", "-y", "-ss", strconv.FormatFloat(float64(seekMs)/1000, 'f', 3, 64),
+		cmd := nice.Command(ctx, "ffmpeg", "-v", "error", "-y", "-ss", strconv.FormatFloat(float64(seekMs)/1000, 'f', 3, 64),
 			"-i", input, "-vf", "thumbnail=n=48,scale=640:-2", "-frames:v", "1", "-q:v", "4", out)
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
@@ -115,7 +116,7 @@ func picture(ctx context.Context, input, stream, out string) error {
 		return err
 	}
 	//nolint:gosec // input comes from the library walk, never user input
-	cmd := exec.CommandContext(ctx, "nice", "-n", "19", "ffmpeg", "-v", "error", "-y", "-i", input, "-map", stream, "-frames:v", "1",
+	cmd := nice.Command(ctx, "ffmpeg", "-v", "error", "-y", "-i", input, "-map", stream, "-frames:v", "1",
 		"-vf", "scale='min(1000,iw)':-2", "-q:v", "3", "-f", "image2", out)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -156,7 +157,7 @@ func art(ctx context.Context, gen generator, durationMs int64, frame, poster str
 func ffmpegArt(input string) generator {
 	return func(ctx context.Context, seekMs int64, out string) error {
 		//nolint:gosec // input comes from the library walk, never user input
-		cmd := exec.CommandContext(ctx, "nice", "-n", "19", "ffmpeg", "-v", "error", "-y", "-ss", strconv.FormatFloat(float64(seekMs)/1000, 'f', 3, 64),
+		cmd := nice.Command(ctx, "ffmpeg", "-v", "error", "-y", "-ss", strconv.FormatFloat(float64(seekMs)/1000, 'f', 3, 64),
 			"-i", input, "-vf", "thumbnail=n=48,scale=1280:-2", "-frames:v", "1", "-q:v", "3", "-update", "1", out)
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
@@ -169,7 +170,7 @@ func ffmpegArt(input string) generator {
 
 func crop(ctx context.Context, frame, poster string) error {
 	//nolint:gosec // both are paths the caller made
-	cmd := exec.CommandContext(ctx, "nice", "-n", "19", "ffmpeg", "-v", "error", "-y", "-i", frame, "-vf", "crop='min(iw,ih*2/3)':ih,scale=500:-2",
+	cmd := nice.Command(ctx, "ffmpeg", "-v", "error", "-y", "-i", frame, "-vf", "crop='min(iw,ih*2/3)':ih,scale=500:-2",
 		"-q:v", "3", "-update", "1", poster)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

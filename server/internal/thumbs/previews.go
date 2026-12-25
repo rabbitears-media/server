@@ -8,10 +8,11 @@ import (
 	"image/jpeg"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/rabbitears-media/server/server/internal/nice"
 )
 
 // Seek preview frames are one every PreviewIntervalMs, PreviewWidth wide.
@@ -61,7 +62,7 @@ func previews(ctx context.Context, input, dir string) (Frames, error) {
 	// file shorter than an interval.
 	vf := fmt.Sprintf("fps=fps=1000/%d:round=near:start_time=0:eof_action=pass,scale=%d:-2:out_range=full,format=yuvj420p", PreviewIntervalMs, PreviewWidth)
 	//nolint:gosec // input comes from the library walk, never user input
-	cmd := exec.CommandContext(ctx, "nice", "-n", "19", "ffmpeg", "-v", "error", "-nostdin", "-skip_frame", "nokey", "-i", input, "-map", "0:V:0",
+	cmd := nice.Command(ctx, "ffmpeg", "-v", "error", "-nostdin", "-skip_frame", "nokey", "-i", input, "-map", "0:V:0",
 		"-vf", vf, "-q:v", "5", "-start_number", "0", filepath.Join(dir, "%d.jpg"))
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

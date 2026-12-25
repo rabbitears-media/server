@@ -17,7 +17,6 @@ import (
 	"image/png"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -28,6 +27,8 @@ import (
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 	"golang.org/x/image/vector"
+
+	"github.com/rabbitears-media/server/server/internal/nice"
 )
 
 // SegmentSeconds is the length of every segment of an ident but its last,
@@ -446,7 +447,7 @@ func Render(ctx context.Context, dir string, c Card, from, until time.Time, ts b
 		return err
 	}
 	gop := strconv.Itoa(SegmentSeconds * fps)
-	args := []string{"-n", "19", "ffmpeg", "-hide_banner", "-nostdin", "-v", "error", "-y",
+	args := []string{"-hide_banner", "-nostdin", "-v", "error", "-y",
 		"-framerate", "1/60", "-i", filepath.Join(frames, "%04d.png"),
 		"-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
 		// The frames sit on the minutes of the clock; the ident starts
@@ -469,7 +470,7 @@ func Render(ctx context.Context, dir string, c Card, from, until time.Time, ts b
 	}
 	args = append(args, "-hls_segment_filename", filepath.Join(out, name), filepath.Join(out, "ident.m3u8"))
 	//nolint:gosec // arguments are built from server paths and times
-	if b, err := exec.CommandContext(ctx, "nice", args...).CombinedOutput(); err != nil {
+	if b, err := nice.Command(ctx, "ffmpeg", args...).CombinedOutput(); err != nil {
 		return fmt.Errorf("ident: ffmpeg: %w: %s", err, strings.TrimSpace(string(b)))
 	}
 	if err := os.Rename(out, dir); err != nil && !os.IsExist(err) {

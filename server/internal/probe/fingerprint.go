@@ -7,9 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/rabbitears-media/server/server/internal/nice"
 )
 
 // fingerprintVersion starts every fingerprint, so one made another way
@@ -60,11 +61,11 @@ func Fingerprint(ctx context.Context, path string) (string, error) {
 // no error. Without, it reads from back seconds before the end to the
 // end, and returns the last fingerprintSpan bytes and how many it read.
 func packets(ctx context.Context, path, stream string, back, limit int) ([]byte, int, error) {
-	args := []string{"-n", "19", "ffmpeg", "-nostdin", "-v", "error"}
+	args := []string{"-nostdin", "-v", "error"}
 	if back > 0 {
 		args = append(args, "-sseof", "-"+strconv.Itoa(back))
 	}
-	cmd := exec.CommandContext(ctx, "nice", append(args, "-i", path, "-map", stream, "-c", "copy", "-f", "data", "-")...) //nolint:gosec // fixed binary, path from the library scan
+	cmd := nice.Command(ctx, "ffmpeg", append(args, "-i", path, "-map", stream, "-c", "copy", "-f", "data", "-")...) //nolint:gosec // fixed binary, path from the library scan
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()

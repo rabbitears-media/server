@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -81,4 +82,20 @@ func appendLine(path, line string) {
 	}
 	_, _ = fmt.Fprintln(f, line)
 	_ = f.Close()
+}
+
+// OnlyOnPath leaves on PATH only the folders of the named programs until
+// the test ends, as on a host without the Unix tools a shell such as Git
+// Bash adds there; it skips the test when one is not installed.
+func OnlyOnPath(t testing.TB, names ...string) {
+	t.Helper()
+	dirs := make([]string, 0, len(names))
+	for _, n := range names {
+		p, err := exec.LookPath(n)
+		if err != nil {
+			t.Skip(n + " not installed")
+		}
+		dirs = append(dirs, filepath.Dir(p))
+	}
+	t.Setenv("PATH", strings.Join(dirs, string(os.PathListSeparator)))
 }
