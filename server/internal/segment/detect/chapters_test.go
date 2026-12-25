@@ -26,6 +26,8 @@ func TestFromChapters(t *testing.T) {
 		{"acts", []Chapter{ch(0, 600_000, "Opening"), ch(600_000, 780_000, "Middle"), ch(780_000, d, "Ending")}, nil, nil},
 		{"too short", []Chapter{ch(0, 3_000, "Intro"), ch(1_437_000, d, "Credits")}, nil, nil},
 		{"wrong half", []Chapter{ch(0, 60_000, "Credits"), ch(1_300_000, 1_390_000, "Intro")}, nil, nil},
+		{"past the end", []Chapter{ch(0, 40_000, "Intro"), ch(1_340_000, d+2_000, "Credits")}, span(0, 40_000), span(1_340_000, d)},
+		{"after the end", []Chapter{ch(d-1_000, d+20_000, "Credits")}, nil, nil},
 		{"none", nil, nil, nil},
 	} {
 		intro, credits := FromChapters(c.chs, d)
