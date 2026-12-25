@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -674,18 +673,6 @@ func (m *Manager) prune() {
 			total -= d.size
 		}
 	}
-}
-
-// KillOrphans kills every process whose arguments name a path under root:
-// the encoders of a server that died without Close, stopped ones included.
-func KillOrphans(root string) error {
-	pattern := "(^| )" + regexp.QuoteMeta(filepath.Clean(root)+string(filepath.Separator))
-	err := exec.Command("pkill", "-KILL", "-f", pattern).Run() //nolint:gosec // the pattern is a quoted server path
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 1 {
-		return nil // nothing matched
-	}
-	return err
 }
 
 // tail is the last n bytes of s, trimmed: where ffmpeg says what went wrong.

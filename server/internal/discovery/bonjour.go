@@ -72,7 +72,7 @@ func Advertise(ctx context.Context, tools []string, port int, name, id func() st
 // on port, with id in a TXT record unless it is empty.
 func args(path, n string, port int, id string) []string {
 	out := []string{"-R", n, Service, ".", strconv.Itoa(port)}
-	if filepath.Base(path) == "avahi-publish-service" {
+	if strings.TrimSuffix(filepath.Base(path), ".exe") == "avahi-publish-service" {
 		out = []string{n, Service, strconv.Itoa(port)}
 	}
 	if id != "" {

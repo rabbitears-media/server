@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/logstore"
@@ -58,11 +57,11 @@ func (m *Manager) pace(sessionID uid.ID, e *encoder) {
 			e.mu.Lock()
 			ahead := e.leadsLocked()
 			if ahead != e.paused {
-				sig := syscall.SIGCONT
+				signal := resume
 				if ahead {
-					sig = syscall.SIGSTOP
+					signal = pause
 				}
-				if e.cmd.Process.Signal(sig) == nil {
+				if signal(e.cmd.Process) == nil {
 					e.paused = ahead
 				}
 			}

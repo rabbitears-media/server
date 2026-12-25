@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -257,6 +258,9 @@ func TestRestartKeepsEncodedSegments(t *testing.T) {
 // the real one and counts its runs in the returned file.
 func slowTool(t *testing.T, tool, wait string) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes " + tool + " with a shell script")
+	}
 	real, err := exec.LookPath(tool)
 	if err != nil || testing.Short() {
 		t.Skip(tool + " not installed")

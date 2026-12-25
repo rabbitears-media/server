@@ -32,6 +32,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/httpapi"
 	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/library"
+	"github.com/rabbitears-media/server/server/internal/lifetime"
 	"github.com/rabbitears-media/server/server/internal/live"
 	"github.com/rabbitears-media/server/server/internal/logstore"
 	"github.com/rabbitears-media/server/server/internal/mediafile"
@@ -389,6 +390,9 @@ func run() error {
 		return err
 	}
 	defer func() { _ = ln.Close() }()
+	if err := lifetime.BindChildren(); err != nil {
+		slog.Warn("Processes the server starts may outlive it", "err", err)
+	}
 	path, err := dbPath()
 	if err != nil {
 		return err

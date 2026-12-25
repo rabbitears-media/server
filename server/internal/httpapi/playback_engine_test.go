@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -606,6 +607,9 @@ func TestPlayabilityMatchesPlay(t *testing.T) {
 // A player abandoning a request, as players do on a seek or a rung switch,
 // is not a server failure: the entry stays good and the next request plays.
 func TestAbandonedRequestFailsNoEntry(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes ffprobe with a shell script")
+	}
 	e := newEnv(t)
 	m := e.probed("h264-high41.mp4", "")
 	real, err := exec.LookPath("ffprobe")
@@ -764,6 +768,9 @@ func TestConvertedStreamListsOnlyWhatItsEncoderWrites(t *testing.T) {
 // the returned file.
 func failingProbe(t *testing.T) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes ffprobe with a shell script")
+	}
 	dir := t.TempDir()
 	count := filepath.Join(dir, "count")
 	script := "#!/bin/sh\necho x >> '" + count + "'\nexit 1\n"
@@ -808,6 +815,9 @@ func TestKeyframeWaitFitsASlowDiskInsideAVPlayersPatience(t *testing.T) {
 // the video, so the player starts on one that converts it at once; the
 // probe finishes behind it and is kept.
 func TestSlowKeyframeProbeFallsBackToConversion(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes ffprobe with a shell script")
+	}
 	e := newEnv(t)
 	m := e.probed("h264-high41.mp4", "")
 	real, err := exec.LookPath("ffprobe")
