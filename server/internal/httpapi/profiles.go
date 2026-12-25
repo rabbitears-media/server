@@ -212,6 +212,9 @@ func (s *Server) me(p principal) (api.Me, error) {
 	locked := p.device.LockedAt != nil
 	out := api.Me{Device: toDevice(p.device), ActiveProfileId: p.profile.ID, Locked: &locked, Requests: !p.asKid() && s.svc.TMDB.RequestsOn(), Gravatar: s.gravatarOn()}
 	var err error
+	if out.SkipSegments, err = s.svc.Server.SkipSegmentsOn(); err != nil {
+		return out, err
+	}
 	if out.Account, err = s.toAccount(p, p.account); err != nil {
 		return out, err
 	}
