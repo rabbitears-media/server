@@ -46,9 +46,10 @@ jobs:
           - os: windows-latest
             target: test-unit
     runs-on: ${{ matrix.os }}
-    # Windows runs the same tests slower; the stack's Makefile still bounds
-    # `go test` at 30 minutes.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 30 }}
+    # Windows runs the same tests slower, so its `go test` gets longer too.
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 60 || 30 }}
+    env:
+      GO_TEST_TIMEOUT: ${{ matrix.os == 'windows-latest' && '50m' || '30m' }}
     # Git Bash on Windows, so `make` and the scripts run as they do elsewhere.
     defaults:
       run:
