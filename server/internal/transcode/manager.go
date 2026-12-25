@@ -23,6 +23,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/logstore"
 	"github.com/rabbitears-media/server/server/internal/mediafile"
 	"github.com/rabbitears-media/server/server/internal/session"
+	"github.com/rabbitears-media/server/server/internal/transcode/hwaccel"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
 
@@ -48,6 +49,9 @@ type Config struct {
 	// Files keeps probed bounds across restarts; nil keeps them in memory
 	// only.
 	Files *mediafile.Repo
+	// Accel ranks the hardware a hardware entry converts on; nil for this
+	// host's, probed at first use.
+	Accel *hwaccel.State
 }
 
 // Stream is one entry at one rung of a session. Key names it within the
@@ -79,6 +83,16 @@ type Manager struct {
 	// stopping one, so racing requests never run two, and with deleting the
 	// session's segments; m.mu is not held while a process starts or dies.
 	locks map[uid.ID]*sessionLock
+	// pins hold each stream's pipeline, by session and stream key: every
+	// run of a stream encodes on the one its first run picked, as segments
+	// must match the init segment a player already holds.
+	pins map[uid.ID]map[string]pin
+}
+
+// pin is a stream's pipeline and the devices it has failed on.
+type pin struct {
+	p     hwaccel.Pipeline
+	tried []string
 }
 
 type sessionLock struct {
@@ -144,7 +158,75 @@ func New(cfg Config) *Manager {
 	if cfg.Idle == 0 {
 		cfg.Idle = 5 * time.Minute
 	}
-	return &Manager{cfg: cfg, encoders: map[uid.ID]*encoder{}, slots: map[uid.ID]bool{}, bounds: map[string][]Bound{}, locks: map[uid.ID]*sessionLock{}}
+	return &Manager{cfg: cfg, encoders: map[uid.ID]*encoder{}, slots: map[uid.ID]bool{}, bounds: map[string][]Bound{}, locks: map[uid.ID]*sessionLock{},
+		pins: map[uid.ID]map[string]pin{}}
+}
+
+func (m *Manager) accel() *hwaccel.State {
+	if m.cfg.Accel != nil {
+		return m.cfg.Accel
+	}
+	return Accel()
+}
+
+// pinned is st's job on the stream's pipeline, picking it on the first run.
+func (m *Manager) pinned(st Stream) (Job, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if pn, ok := m.pins[st.SessionID][st.Key]; ok {
+		j := st.Job
+		j.Pipeline = pn.p
+		return j, nil
+	}
+	j, err := st.Job.pick(m.accel, nil)
+	if err != nil {
+		return j, err
+	}
+	if m.pins[st.SessionID] == nil {
+		m.pins[st.SessionID] = map[string]pin{}
+	}
+	m.pins[st.SessionID][st.Key] = pin{p: j.Pipeline}
+	return j, nil
+}
+
+// repin moves st to the next-ranked pipeline after e, its run on a device,
+// failed, and reports whether there is one. Only a stream that has
+// published nothing moves: a player may hold its init segment, which
+// pins the encoder's parameter sets. Otherwise the session falls back to
+// its plan's next entry.
+func (m *Manager) repin(st Stream, e *encoder, err error) bool {
+	if !errors.Is(err, ErrEncoder) || !e.exited() || e.killed.Load() || published(m.dir(st)) {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	pn, ok := m.pins[st.SessionID][st.Key]
+	if !ok || pn.p.Device == nil {
+		return false
+	}
+	tried := append(slices.Clone(pn.tried), pn.p.Device.ID)
+	next, perr := st.Job.pick(m.accel, tried)
+	if perr != nil {
+		return false
+	}
+	logstore.Log("transcode").With("session_id", st.SessionID).Warn(
+		fmt.Sprintf("Hardware pipeline on %s failed before its first segment; converting on %s", pn.p.Device.Name, next.Pipeline.Device.Name),
+		"err", err, "from_device", pn.p.Device.ID, "to_device", next.Pipeline.Device.ID)
+	m.pins[st.SessionID][st.Key] = pin{p: next.Pipeline, tried: tried}
+	return true
+}
+
+// published reports whether dir holds an init segment or any segment.
+func published(dir string) bool {
+	if exists(filepath.Join(dir, InitName)) {
+		return true
+	}
+	for _, pat := range []string{"[0-9]*.m4s", "[0-9]*.ts"} {
+		if m, _ := filepath.Glob(filepath.Join(dir, pat)); len(m) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Manager) root() string {
@@ -359,7 +441,12 @@ func (m *Manager) Init(ctx context.Context, st Stream, hint int) (string, error)
 		}
 		unlock()
 		var p string
-		if p, err = m.wait(ctx, e, InitName); !errors.Is(err, errFinished) {
+		p, err = m.wait(ctx, e, InitName)
+		if m.repin(st, e, err) {
+			attempt--
+			continue
+		}
+		if !errors.Is(err, errFinished) {
 			return p, err
 		}
 		// The run exited without its init on disk, as when the cache cap took
@@ -407,6 +494,10 @@ func (m *Manager) Segment(ctx context.Context, st Stream, n int) (string, error)
 		e.request(n, m.ahead(st), st.Ahead)
 		unlock()
 		p, err := m.wait(ctx, e, name)
+		if m.repin(st, e, err) {
+			attempt--
+			continue
+		}
 		if !errors.Is(err, errFinished) {
 			return p, err
 		}
@@ -460,6 +551,10 @@ func (m *Manager) wait(ctx context.Context, e *encoder, name string) (string, er
 // one, as after an idle stop or a restart, else ErrBusy; any other run frees
 // the session's once the old encoder is gone.
 func (m *Manager) start(st Stream, n int) (*encoder, error) {
+	j, err := m.pinned(st)
+	if err != nil {
+		return nil, err
+	}
 	m.mu.Lock()
 	old := m.encoders[st.SessionID]
 	m.mu.Unlock()
@@ -486,7 +581,6 @@ func (m *Manager) start(st Stream, n int) (*encoder, error) {
 			_ = os.Remove(p)
 		}
 	}
-	j := st.Job
 	j.Segment, j.OutDir = n, dir
 	if j.aligned() && n > 0 {
 		if j.AudioFrom = audioEnd(dir, n-1, j); j.AudioFrom == nil && j.Video != nil && j.Entry.VideoAction == session.ActionCopy {
@@ -509,9 +603,11 @@ func (m *Manager) start(st Stream, n int) (*encoder, error) {
 	}
 	go func() {
 		e.exit(cmd.Wait())
-		if e.err != nil && !e.killed.Load() {
+		failed := e.err != nil && !e.killed.Load()
+		if failed {
 			log.Error("Encoder exited", "err", e.err, "stderr", tail(e.stderr.String(), 400))
 		}
+		m.record(j.Pipeline, failed, e.err)
 		m.Rest(st.SessionID)
 	}()
 	go m.pace(st.SessionID, e)
@@ -605,6 +701,20 @@ func keyframeAudio(j Job) *int64 {
 	return &k
 }
 
+// record counts a run on p's device as failed with err, or as working.
+func (m *Manager) record(p hwaccel.Pipeline, failed bool, err error) {
+	switch {
+	case p.Device == nil:
+	case failed:
+		m.accel().Fail(p.Device.ID, err)
+		f := m.accel().Failures(p.Device.ID)
+		logstore.Log("transcode").Warn(fmt.Sprintf("Hardware pipeline on %s failed", p.Device.Name), "device", p.Device.ID,
+			"failures_in_a_row", f.InARow, "demoted", m.accel().Demoted(p.Device.ID))
+	default:
+		m.accel().Succeed(p.Device.ID)
+	}
+}
+
 func (m *Manager) kill(e *encoder) {
 	if e.exited() {
 		return
@@ -621,6 +731,7 @@ func (m *Manager) Stop(sessionID uid.ID) {
 	m.mu.Lock()
 	e := m.encoders[sessionID]
 	delete(m.encoders, sessionID)
+	delete(m.pins, sessionID)
 	m.mu.Unlock()
 	if e != nil {
 		m.kill(e)

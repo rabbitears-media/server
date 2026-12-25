@@ -3,6 +3,7 @@ package transcode
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -25,8 +26,9 @@ var yieldEvery = 250 * time.Millisecond
 // It starts only while busy reports false, and pauses while it reports true,
 // so a conversion never runs beside a live transcode nor takes its slot.
 // progress hears the share of durationMs written so far; log hears the
-// start and each quarter passed. A failed or cancelled conversion leaves
-// nothing at out.
+// start and each quarter passed. A hardware entry converts on each device
+// Accel ranks for it in turn until one works; with none left it is
+// ErrEncoder. A failed or cancelled conversion leaves nothing at out.
 func ConvertFile(ctx context.Context, j Job, out string, durationMs int64, busy func() bool, progress func(float64), log *slog.Logger) error {
 	for busy() {
 		select {
@@ -38,6 +40,30 @@ func ConvertFile(ctx context.Context, j Job, out string, durationMs int64, busy 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	var tried []string
+	for {
+		pj, err := j.pick(Accel, tried)
+		if err != nil {
+			return err
+		}
+		err = convertFile(ctx, pj, out, durationMs, busy, progress, log)
+		dev := pj.Pipeline.Device
+		switch {
+		case dev == nil:
+			return err
+		case err == nil:
+			Accel().Succeed(dev.ID)
+			return nil
+		case !errors.Is(err, ErrEncoder) || ctx.Err() != nil:
+			return err
+		}
+		Accel().Fail(dev.ID, err)
+		log.Warn(fmt.Sprintf("Hardware conversion on %s failed; trying the next pipeline", dev.Name), "device", dev.ID, "err", err)
+		tried = append(tried, dev.ID)
+	}
+}
+
+func convertFile(ctx context.Context, j Job, out string, durationMs int64, busy func() bool, progress func(float64), log *slog.Logger) error {
 	part := out + partSuffix
 	defer func() { _ = os.Remove(part) }()
 	args := FileArgs(j, part)
