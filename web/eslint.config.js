@@ -29,7 +29,7 @@ const platformGlobals = [
 const possessive = "Form a name’s possessive with possessive() from @rabbit-ears/core/format.";
 const naivePossessives = [
   "TemplateElement[value.raw=/^[’']s\\b/]",
-  "JSXExpressionContainer + JSXText[value=/^[’']s\\b/]",
+  "JSXExpressionContainer + JSXText[value=/^\\s*[’']s\\b/]",
   "BinaryExpression[operator='+'][right.value=/^[’']s\\b/]",
 ].map((selector) => ({ selector, message: possessive }));
 
@@ -53,7 +53,7 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
-    files: ["packages/*/src/**/*.{ts,tsx}", "apps/*/src/**/*.{ts,tsx}"],
+    files: ["packages/*/src/**/*.{ts,tsx}", "apps/*/{src,e2e}/**/*.{ts,tsx}"],
     ignores: ["**/*.test.{ts,tsx}"],
     rules: { "no-restricted-syntax": ["error", ...naivePossessives] },
   },
