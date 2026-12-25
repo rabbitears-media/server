@@ -49,15 +49,10 @@ func (quickSync) Decode(_ Device, c Codec) []string {
 	return []string{"-hwaccel", "qsv", "-hwaccel_output_format", "qsv", "-c:v", dec}
 }
 
-// Download converts 10-bit frames to p010 on the device first: a tone map
-// leaves them in nv12, and hwdownload hands over only the frames' own
-// format. format=qsv takes only device frames; vpp_qsv, which would take
-// software frames too, passes through frames already in p010 untouched.
-func (quickSync) Download(_ Device, v Variant) string {
-	if v.Depth > 8 {
-		return "format=qsv,vpp_qsv=format=p010,hwdownload,format=p010le"
-	}
-	return "hwdownload,format=nv12"
+// Download names the frames' own format, the only one hwdownload hands
+// over: Filter hands them on at depth bits, as a decode does at its own.
+func (quickSync) Download(_ Device, v Variant, depth int) string {
+	return "hwdownload,format=" + SemiPlanar(Variant{Depth: depth, Chroma: v.Chroma})
 }
 
 // Upload is empty: the encoders take software frames and copy them to the
@@ -70,13 +65,18 @@ func (quickSync) Upload(_ Device, depth int) (string, string) {
 }
 
 // Filter scales with scale_qsv, after deinterlace_qsv when deinterlacing;
-// both take only device frames. Tone mapping maps the scaled frames to
+// both take only device frames. scale_qsv hands the frames on at f.Out
+// bits, as h264_qsv takes no 10-bit frames, except before a tone map,
+// which reads the source's 10 bits. Tone mapping maps the scaled frames to
 // VA-API for tonemap_vaapi, which works from Kaby Lake on where vpp_qsv's
-// needs oneVPL, and back; it leaves 8-bit SDR in nv12 for h264_qsv, which
-// takes no 10-bit frames.
+// needs oneVPL, and back; it leaves 8-bit SDR in nv12.
 func (quickSync) Filter(_ Device, f Frames) (string, bool) {
+	depth := f.Out
+	if f.ToneMap {
+		depth = f.Depth
+	}
 	format := "nv12"
-	if f.Depth > 8 {
+	if depth > 8 {
 		format = "p010"
 	}
 	vf := fmt.Sprintf("scale_qsv=w=%d:h=%d:format=%s", f.Width, f.Height, format)
@@ -103,3 +103,9 @@ func (quickSync) Encode(_ Device, c Codec) []string {
 	}
 	return nil
 }
+
+func (quickSync) Env(Device) []string { return nil }
+
+// Busy is false: Intel's media engines have no session limit that ffmpeg
+// reports apart from other failures.
+func (quickSync) Busy(Device, string) bool { return false }
