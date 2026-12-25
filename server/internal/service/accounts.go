@@ -205,7 +205,7 @@ func (s *AuthService) Setup(serverName, name, email, password, deviceName, platf
 // household and the account's move into it are the adult's own writes.
 func signIn(d db.DBTX, a *account.Account, deviceName, platform string, out *Signed) error {
 	if a.HouseholdID == nil {
-		if _, err := newHousehold(d, a.Name, a, nil, &a.ID); err != nil {
+		if _, err := newHousehold(d, household.DefaultName(a.Name), a, nil, &a.ID); err != nil {
 			return err
 		}
 	}
