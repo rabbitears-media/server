@@ -44,8 +44,8 @@ convenience, which don't often go together.
 - `scripts/` internal & dev tooling.
 - `fixtures/` CC media for integration tests, fetched by `make fixtures`;
   `watch-step.json`, the watch step cases every client's tests check; and
-  `possessive.json`, the cases of a name's possessive ("Ada’s", "Chris’") every
-  client's tests check.
+  `possessive.json`, the cases of a name's possessive ("Ada’s", "Chris’")
+  every client's tests check.
 - [docs/deprecations.md](docs/deprecations.md) what the API and sync schema
   deprecate, and how each still serves older clients.
 - `screenshots/` store screenshots, written by `make screenshots` from the
