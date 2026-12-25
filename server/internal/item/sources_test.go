@@ -3,6 +3,7 @@ package item_test
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"testing"
 
 	"github.com/rabbitears-media/server/server/internal/db"
@@ -48,12 +49,22 @@ func TestSettingsPickEachField(t *testing.T) {
 	album := mustCreate(t, r, &item.Item{LibraryID: mu, ParentID: &artist.ID, Kind: item.Album, ParsedTitle: "al"})
 	channel := mustCreate(t, r, &item.Item{LibraryID: yt, Kind: item.Channel, ParsedTitle: "c"})
 	providers := map[uid.ID]string{movie.ID: "tmdb", episode.ID: "tmdb", album.ID: item.MusicBrainz, channel.ID: "youtube"}
+	// A file is at an absolute path, which on Windows has a volume; TMDB's
+	// image is a path at TMDB, which never does.
+	files := t.TempDir()
+	local := filepath.Join(files, "local.jpg")
+	image := func(provider, name string) string {
+		if provider == item.TMDB {
+			return "/" + name
+		}
+		return filepath.Join(files, name)
+	}
 	for id, provider := range providers {
-		if err := r.SetLocal(&item.Metadata{ItemID: id, Title: "Local", RuntimeMinutes: new(90), PosterPath: "/files/local.jpg"}); err != nil {
+		if err := r.SetLocal(&item.Metadata{ItemID: id, Title: "Local", RuntimeMinutes: new(90), PosterPath: local}); err != nil {
 			t.Fatal(err)
 		}
 		if err := r.SetMetadata(&item.Metadata{ItemID: id, Provider: provider, Status: item.Matched, Title: "Remote", Overview: "Told remotely",
-			ContentRating: "PG-13", PosterPath: "/remote.jpg", BackdropPath: "/backdrop.jpg"}); err != nil {
+			ContentRating: "PG-13", PosterPath: image(provider, "remote.jpg"), BackdropPath: image(provider, "backdrop.jpg")}); err != nil {
 			t.Fatal(err)
 		}
 		if err := genres.SetForItem(id, genre.Local, []genre.Genre{{Name: "Tagged"}}); err != nil {
@@ -84,22 +95,22 @@ func TestSettingsPickEachField(t *testing.T) {
 		credits      int
 	}{
 		{"local", "only", func(string) shownAs {
-			return shownAs{title: "Local", poster: "/files/local.jpg", posterFrom: item.Local, runtime: new(90), genres: "Tagged"}
+			return shownAs{title: "Local", poster: local, posterFrom: item.Local, runtime: new(90), genres: "Tagged"}
 		}, "", 0},
 		{"local", "preferred", func(pr string) shownAs {
-			return shownAs{title: "Local", overview: "Told remotely", rating: "PG-13", poster: "/files/local.jpg", posterFrom: item.Local,
-				backdrop: "/backdrop.jpg", runtime: new(90), genres: "Tagged"}
+			return shownAs{title: "Local", overview: "Told remotely", rating: "PG-13", poster: local, posterFrom: item.Local,
+				backdrop: image(pr, "backdrop.jpg"), runtime: new(90), genres: "Tagged"}
 		}, "Fetched", 1},
 		{"remote", "only", func(pr string) shownAs {
-			return shownAs{title: "Remote", overview: "Told remotely", rating: "PG-13", poster: "/remote.jpg", posterFrom: pr, backdrop: "/backdrop.jpg",
+			return shownAs{title: "Remote", overview: "Told remotely", rating: "PG-13", poster: image(pr, "remote.jpg"), posterFrom: pr, backdrop: image(pr, "backdrop.jpg"),
 				genres: "Fetched"}
 		}, "Fetched", 1},
 		{"remote", "preferred", func(pr string) shownAs {
-			return shownAs{title: "Remote", overview: "Told remotely", rating: "PG-13", poster: "/remote.jpg", posterFrom: pr, backdrop: "/backdrop.jpg",
+			return shownAs{title: "Remote", overview: "Told remotely", rating: "PG-13", poster: image(pr, "remote.jpg"), posterFrom: pr, backdrop: image(pr, "backdrop.jpg"),
 				runtime: new(90), genres: "Fetched"}
 		}, "Fetched", 1},
 		{"local", "only", func(string) shownAs {
-			return shownAs{title: "Local", poster: "/files/local.jpg", posterFrom: item.Local, runtime: new(90), genres: "Tagged"}
+			return shownAs{title: "Local", poster: local, posterFrom: item.Local, runtime: new(90), genres: "Tagged"}
 		}, "", 0},
 	}
 	for _, c := range cases {
