@@ -671,19 +671,30 @@ export function Player({
 
     // Skip Intro and Skip Credits; a station's stream has none.
     let showing: Segment | undefined;
-    const skips = new Skips(live ? [] : (fileOf()?.segments ?? []), (kind) => {
-      const mode = skipMode(profile, kind);
-      // In a Watch together one member's auto must not move everyone unasked.
-      return mode === "auto" && sync && !sync.stopped ? "button" : mode;
-    });
+    // Where a remote output was handed playback, until it reports a position.
+    let castFrom: number | undefined;
+    const together = () => !!sync && !sync.stopped;
+    const skips = new Skips(
+      live ? [] : (fileOf()?.segments ?? []),
+      (kind) => skipMode(profile, kind),
+      together,
+    );
+    const showSegment = (s: Segment | undefined) => {
+      showing = s;
+      setSegment(s);
+    };
     // A seek like the viewer's, so Watch together's members follow it.
-    const skipSegment = (s: Segment) => out.seek(skipTo(s, dur() * 1000));
+    const skipSegment = (s: Segment) => out.seek(skipTo(s, dur() * 1000, together()));
     const atSegment = () => {
-      // The element reads 0 until it has moved to where the stream was attached.
-      if (!remote && startMs !== undefined) return;
-      const { show, skip } = skips.at(out.state().positionMs);
-      showing = show;
-      setSegment(show);
+      // The element is no longer what plays once a remote output takes over.
+      if (done || dragging || (remote && out === local)) return;
+      const ms = out.state().positionMs;
+      // Each reads 0 until it has moved to where it started: the element to where the stream was
+      // attached, a remote output to where it was handed playback.
+      if (remote ? castFrom && !ms : startMs !== undefined) return;
+      castFrom = undefined;
+      const { show, skip } = skips.at(ms, dur() * 1000);
+      showSegment(show);
       if (skip) skipSegment(skip);
     };
     /** A seek of the viewer's: a segment it lands in shows its Skip control, and auto leaves it. */
@@ -834,6 +845,7 @@ export function Player({
     };
     video.addEventListener("ended", () => {
       ended = true;
+      showSegment(undefined);
       // The program is over: leaving the route ends the session, and tuning in again starts the next.
       // A live stream's player runs a little ahead of the schedule, so it asks once the program is
       // over by the schedule: sooner, the answer is that program's last seconds again.
@@ -862,9 +874,12 @@ export function Player({
     // Seek bar: a stream without previews shows none. One frame loads at a time and the
     // latest wanted follows, so a sweep across the bar costs a handful of requests.
     const seek = seekRef.current!;
+    // A drag seeks as it goes; only where it is let go is the viewer's seek.
+    let dragTo = 0;
     const seekTo = (ev: PointerEvent) => {
       const r = seek.getBoundingClientRect();
-      moveTo(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * dur() * 1000);
+      dragTo = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * dur() * 1000;
+      out.seek(dragTo);
     };
     let dragging = false;
     let frameWanted = "";
@@ -911,14 +926,16 @@ export function Player({
       seek.addEventListener(
         "pointerdown",
         (ev) => {
-          seekTo(ev);
           dragging = true;
+          seekTo(ev);
           const move = (e: PointerEvent) => (seekTo(e), preview(e.clientX));
           window.addEventListener("pointermove", move, listen);
           window.addEventListener(
             "pointerup",
             () => {
               dragging = false;
+              skips.seeked(dragTo);
+              atSegment();
               window.removeEventListener("pointermove", move);
               if (!seek.matches(":hover")) hidePreview();
             },
@@ -1119,6 +1136,7 @@ export function Player({
         endLocal: async () => {
           remote = true;
           const at = here();
+          castFrom = at;
           video.pause();
           clearSource();
           await pb.end(at).catch(() => {});

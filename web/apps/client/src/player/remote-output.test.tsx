@@ -160,6 +160,56 @@ describe("a remote output", () => {
   });
 });
 
+describe("skip segments while casting", () => {
+  it("shows nothing from the element once casting starts, nor from a receiver yet to reach its start", async () => {
+    let hooks!: RemoteHooks;
+    let handover!: () => Handover;
+    remoteOutputs.push({
+      label: "Cast",
+      icon: "cast",
+      attach: (_video, h, k) => ((handover = h), (hooks = k), { pick() {}, dispose() {} }),
+    });
+    renderApp(
+      `/play/${uid(5)}`,
+      shell({
+        [`GET /items/${uid(5)}`]: item(5, "movie"),
+        "GET /media-files": page([
+          {
+            id: uid(9),
+            durationMs: 1_000_000,
+            chapters: [],
+            tracks: [],
+            segments: [{ id: uid(60), kind: "intro", startMs: 0, endMs: 60_000, source: "audio" }],
+          },
+        ]),
+        "GET /watch-together": page([]),
+        "GET /playback/sessions": page([]),
+        "POST /playback/sessions": () => json({ ...stream, mediaFileId: uid(9) }, 201),
+        [`PUT /playback/sessions/${uid(7)}/position`]: none,
+        [`DELETE /playback/sessions/${uid(7)}`]: none,
+      }),
+    );
+    await until(() => hooks && document.querySelector("video")?.getAttribute("src"));
+    const video = document.querySelector("video")!;
+    let now = 70;
+    Object.defineProperty(video, "currentTime", { configurable: true, get: () => now });
+    const skipIntro = () => screen.queryByRole("button", { name: "Skip Intro" });
+    await act(() => handover().endLocal());
+    // The element, emptied, reads 0.
+    now = 0;
+    act(() => void video.dispatchEvent(new Event("timeupdate")));
+    expect(skipIntro()).toBeNull();
+    const state = { paused: false, positionMs: 0, durationMs: 1_000_000, volume: 1, muted: false };
+    const remote = { ...localOutput(video, async () => {}), state: () => state };
+    act(() => hooks.connected(remote));
+    act(() => hooks.changed());
+    expect(skipIntro()).toBeNull();
+    state.positionMs = 50_000;
+    act(() => hooks.changed());
+    expect(skipIntro()).not.toBeNull();
+  });
+});
+
 describe("the Cast button", () => {
   it("asks nothing of Google until it is pressed", async () => {
     remoteOutputs.push(chromecast());
