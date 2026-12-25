@@ -44,7 +44,7 @@ streams="$(run sh -ec '
     ffmpeg -v error -f lavfi -i testsrc2=size=320x240:rate=24:duration=2 -f lavfi -i sine=duration=2 \
         -c:v libx264 -preset veryfast -c:a aac -movflags +frag_keyframe+empty_moov out.mp4
     ffmpeg -v error -i out.mp4 -c:v libx265 -preset ultrafast -x265-params log-level=error -an out.mkv
-    ffprobe -v error -show_entries stream=codec_name -of csv=p=0 out.mp4 out.mkv | tr "\n" " "
+    for f in out.mp4 out.mkv; do ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$f"; done | tr "\n" " "
 ')"
 [ "$streams" = "h264 aac hevc " ] || fail "transcode made '$streams', want h264, aac and hevc"
 
