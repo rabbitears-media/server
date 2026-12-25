@@ -31,7 +31,7 @@ func LocalAddresses(subnets []*net.IPNet) []net.IP {
 
 // InterfaceSubnets lists the subnets of the server's own interfaces.
 func InterfaceSubnets() []*net.IPNet {
-	addrs, _ := net.InterfaceAddrs()
+	addrs, _ := interfaceAddrs()
 	var out []*net.IPNet
 	for _, a := range addrs {
 		if n, ok := a.(*net.IPNet); ok {
