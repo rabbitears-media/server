@@ -241,4 +241,101 @@ JSON
         "$strays/s2020e050100 - Audio Only.m4a"
 fi
 
+# The skip-segments library. Signal Hill's episodes share a 36s intro and
+# 25s of end credits, each episode with its own cold open (none in E01),
+# body and AAC bitrate and rate; E03 opens on a 20s recap of E02's body and
+# ends on a stinger, E05 cuts the intro to its first 24s, and E04 is
+# missing. Tidewater's episodes share only an 8s ident, Lantern Row has one
+# episode, Quiet Harbor is a movie, and Chapter Bay names its intro and
+# credits in chapters. The detector's tests hold each file's ground truth.
+segs="$out/segments"
+hill="$segs/TV/Signal Hill/Season 01/Signal Hill - S01E0"
+tide="$segs/TV/Tidewater/Season 01/Tidewater - S01E0"
+lone="$segs/TV/Lantern Row/Season 01/Lantern Row - S01E01.mkv"
+harbor="$segs/Movies/Quiet Harbor (2024)/Quiet Harbor (2024).mkv"
+bay="$segs/TV/Chapter Bay/Season 01/Chapter Bay - S01E01.mkv"
+SEGMENTS=("${hill}1.mkv" "${hill}2.mkv" "${hill}3.mkv" "${hill}5.mkv" "${hill}6.mkv"
+    "${tide}1.mkv" "${tide}2.mkv" "${tide}3.mkv" "$lone" "$harbor" "$bay")
+missing=0
+for f in "${SEGMENTS[@]}"; do [ -s "$f" ] || missing=1; done
+if [ "$missing" = 1 ]; then
+    command -v ffmpeg >/dev/null || { echo "ffmpeg is required to synthesize fixtures" >&2; exit 1; }
+    for f in "${SEGMENTS[@]}"; do mkdir -p "$(dirname "$f")"; done
+    pieces="$(mktemp -d)"
+    # piece <name> <lavfi graph>: mono 44.1kHz PCM, so pieces concatenate.
+    piece() {
+        ffmpeg -v error -y -f lavfi -i "$2" -ac 1 -ar 44100 -c:a pcm_s16le -fflags +bitexact -flags +bitexact \
+            -map_metadata -1 "$pieces/$1.wav"
+    }
+    # A body is pink noise under a melody, both seeded by its number.
+    body() {
+        piece "$1" "anoisesrc=color=pink:seed=$2:amplitude=0.2:r=44100:d=$3[n];aevalsrc=exprs='0.2*sin(2*PI*t*150*pow(2,mod(floor(t*5)*floor(t*5)*$2+floor(t*5)*($2+1),29)/12))*exp(-6*mod(t,0.2))':s=44100:d=$3[m];[n][m]amix=inputs=2:normalize=0"
+    }
+    piece intro "aevalsrc=exprs='0.3*sin(2*PI*t*220*pow(2,mod(floor(t*4)*floor(t*4)*7+floor(t*4)*3,23)/12))*exp(-5*mod(t,0.25))+0.12*sin(4*PI*t*220*pow(2,mod(floor(t*4)*floor(t*4)*7+floor(t*4)*3,23)/12))*exp(-5*mod(t,0.25))+0.2*sin(2*PI*t*110*pow(2,mod(floor(t*2.5)*floor(t*2.5)*5+floor(t*2.5),13)/12))*exp(-2*mod(t,0.4))':s=44100:d=36"
+    piece credits "aevalsrc=exprs='0.3*sin(2*PI*t*392*pow(2,mod(floor(t*3)*floor(t*3)*5+floor(t*3),17)/12))*exp(-4*mod(t,1/3))+0.12*sin(4*PI*t*392*pow(2,mod(floor(t*3)*floor(t*3)*5+floor(t*3),17)/12))*exp(-4*mod(t,1/3))+0.2*sin(2*PI*t*196*pow(2,mod(floor(t*1.5)*floor(t*1.5)*3+floor(t*1.5),11)/12))*exp(-1.5*mod(t,2/3))':s=44100:d=25"
+    piece ident "aevalsrc=exprs='0.3*sin(2*PI*t*(300+100*floor(t*2)))*exp(-3*mod(t,0.5))':s=44100:d=8"
+    ffmpeg -v error -y -i "$pieces/intro.wav" -t 24 -c:a pcm_s16le -fflags +bitexact -flags +bitexact "$pieces/short.wav"
+    body cold2 21 7.3; body cold3 31 4.65; body cold5 51 18.85; body cold6 61 11.1
+    body body1 12 119; body body2 22 115; body body3 32 90; body body5 52 115; body body6 62 113
+    body stinger 33 12
+    ffmpeg -v error -y -i "$pieces/body2.wav" -ss 10 -t 20 -c:a pcm_s16le -fflags +bitexact -flags +bitexact "$pieces/recap.wav"
+    body tide1 71 142; body tide2 72 142; body tide3 73 142; body lone 81 114; body harbor 91 150; body bay 95 150
+    # episode <dest> <AAC kb/s> <sample rate> <pieces...>, over a tiny video
+    # exactly as long, so the file lasts as long as its pieces.
+    episode() {
+        local dest="$1" rate="$2" hz="$3" inputs=() labels="" n=0 d
+        shift 3
+        for p in "$@"; do inputs+=(-i "$pieces/$p.wav"); labels+="[$n:a]"; n=$((n + 1)); done
+        ffmpeg -v error -y "${inputs[@]}" -filter_complex "${labels}concat=n=$n:v=0:a=1" -c:a pcm_s16le \
+            -fflags +bitexact -flags +bitexact "$pieces/episode.wav"
+        d="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$pieces/episode.wav")"
+        ffmpeg -v error -y -i "$pieces/episode.wav" -f lavfi -i "color=c=0x224466:s=160x90:r=20:d=$d" \
+            -map 1:v -map 0:a -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 100 -c:a aac -b:a "${rate}k" -ar "$hz" \
+            -fflags +bitexact -flags +bitexact -map_metadata -1 "$dest"
+    }
+    [ -s "${hill}1.mkv" ] || episode "${hill}1.mkv" 96 48000 intro body1 credits
+    [ -s "${hill}2.mkv" ] || episode "${hill}2.mkv" 64 44100 cold2 intro body2 credits
+    [ -s "${hill}3.mkv" ] || episode "${hill}3.mkv" 128 48000 recap cold3 intro body3 credits stinger
+    [ -s "${hill}5.mkv" ] || episode "${hill}5.mkv" 160 44100 cold5 short body5 credits
+    [ -s "${hill}6.mkv" ] || episode "${hill}6.mkv" 80 32000 cold6 intro body6 credits
+    for i in 1 2 3; do [ -s "${tide}$i.mkv" ] || episode "${tide}$i.mkv" 96 48000 ident "tide$i"; done
+    [ -s "$lone" ] || episode "$lone" 96 48000 intro lone
+    [ -s "$harbor" ] || episode "$harbor" 96 48000 harbor
+    if [ ! -s "$bay" ]; then
+        cat > "$pieces/bay.ffmeta" <<'META'
+;FFMETADATA1
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=8000
+title=Prologue
+[CHAPTER]
+TIMEBASE=1/1000
+START=8000
+END=38000
+title=Opening
+[CHAPTER]
+TIMEBASE=1/1000
+START=38000
+END=110000
+title=Part A
+[CHAPTER]
+TIMEBASE=1/1000
+START=110000
+END=140000
+title=Ending
+[CHAPTER]
+TIMEBASE=1/1000
+START=140000
+END=150000
+title=Preview
+META
+        episode "$pieces/bay.mkv" 96 48000 bay
+        # Not -map_metadata -1, which drops the chapters' titles too.
+        ffmpeg -v error -y -i "$pieces/bay.mkv" -i "$pieces/bay.ffmeta" -map 0 -map_chapters 1 -map_metadata 1 -c copy \
+            -fflags +bitexact -flags +bitexact "$bay"
+    fi
+    rm -rf "$pieces"
+fi
+
 exec "$here/scripts/verify-fixtures.sh"
