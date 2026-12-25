@@ -117,7 +117,7 @@ func TestStartRefusesAMalformedPublicURL(t *testing.T) {
 	t.Setenv("RABBIT_EARS_DB", filepath.Join(t.TempDir(), "t.db"))
 	t.Setenv("RABBIT_EARS_PORT", itoa(taken.Addr().(*net.TCPAddr).Port))
 	t.Setenv("RABBIT_EARS_URL", "media.example.com")
-	if err := run(); err == nil || !strings.Contains(err.Error(), "RABBIT_EARS_URL") {
+	if err := run(context.Background()); err == nil || !strings.Contains(err.Error(), "RABBIT_EARS_URL") {
 		t.Fatalf("got %v, want a refusal naming RABBIT_EARS_URL", err)
 	}
 }
@@ -237,7 +237,7 @@ func TestASecondStartLeavesTheRunningServerAlone(t *testing.T) {
 	t.Cleanup(func() { _ = encoder.Process.Kill(); <-exited })
 	defer slog.SetDefault(slog.Default())
 
-	if err := run(); err == nil {
+	if err := run(context.Background()); err == nil {
 		t.Fatal("a second server started on a taken port")
 	}
 	if _, err := os.Stat(seg); err != nil {

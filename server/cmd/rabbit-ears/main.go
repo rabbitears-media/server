@@ -306,7 +306,8 @@ func newServer(ctx context.Context, h http.Handler) *http.Server {
 const shutdownTimeout = 5 * time.Second
 
 const usage = `Usage:
-  rabbit-ears                         Start the server
+  rabbit-ears                         Start the server, on Windows also as a service (sc.exe create);
+                                      a service reads this environment from its registry key's Environment
   ` + resetPasswordUsage + `  Give the adult account with <email> a temporary password and print it
   rabbit-ears --help, -h              Print this help
   rabbit-ears --version, -V           Print the version
@@ -368,16 +369,23 @@ func main() {
 	if code, serve := command(os.Args[1:], os.Stdout, os.Stderr); !serve {
 		os.Exit(code)
 	}
-	if err := run(); err != nil {
+	if served, err := serveAsService(); served {
+		if err != nil {
+			slog.Error("rabbit-ears stopped", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if err := run(context.Background()); err != nil {
 		slog.Error("rabbit-ears stopped", "err", err)
 		os.Exit(1)
 	}
 }
 
-// run serves until SIGINT or SIGTERM, then stops accepting, drains requests,
-// stops the scheduler, watcher and discovery responder, kills running
-// encoders and closes the database, in that order.
-func run() error {
+// run serves until SIGINT or SIGTERM or the end of parent, then stops
+// accepting, drains requests, stops the scheduler, watcher and discovery
+// responder, kills running encoders and closes the database, in that order.
+func run(parent context.Context) error {
 	public, err := publicURL()
 	if err != nil {
 		return err
@@ -473,7 +481,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var bg sync.WaitGroup
 	bg.Add(7)
