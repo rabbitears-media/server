@@ -7,6 +7,8 @@ name: image
 # it publishes the chosen ref under the tags given, such as edge. The amd64
 # build passes the smoke test ci runs before anything is pushed.
 on:
+  push:
+    branches: [dist-docker]
   workflow_call:
     inputs:
       tags:
@@ -28,7 +30,7 @@ jobs:
       contents: read
       packages: write
     env:
-      TAGS: ${{ inputs.tags }}
+      TAGS: ${{ github.event_name == 'push' && 'edge' || inputs.tags }}
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     steps:
