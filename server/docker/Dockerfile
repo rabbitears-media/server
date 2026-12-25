@@ -11,7 +11,7 @@ ARG TARGETARCH
 ARG VERSION
 ARG JELLYFIN_FFMPEG_VERSION=8.1.3-2-trixie
 
-ADD --checksum=sha256:a0cde241ae297fa6f0265c0bf15ce9eb9ee97c008904a59ab367a67d59532839 \
+ADD --chmod=0644 --checksum=sha256:a0cde241ae297fa6f0265c0bf15ce9eb9ee97c008904a59ab367a67d59532839 \
     https://repo.jellyfin.org/jellyfin_team.gpg.key /usr/share/keyrings/jellyfin.asc
 
 # procps gives the server pkill; avahi-utils its Bonjour advertiser; tini
