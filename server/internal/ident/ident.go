@@ -468,7 +468,9 @@ func Render(ctx context.Context, dir string, c Card, from, until time.Time, ts b
 	} else {
 		args = append(args, "-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", InitName)
 	}
-	args = append(args, "-hls_segment_filename", filepath.Join(out, name), filepath.Join(out, "ident.m3u8"))
+	// The HLS muxer puts the init file beside the playlist only when it finds
+	// a "/" in the playlist's path, so Windows paths reach it with slashes.
+	args = append(args, "-hls_segment_filename", filepath.ToSlash(filepath.Join(out, name)), filepath.ToSlash(filepath.Join(out, "ident.m3u8")))
 	//nolint:gosec // arguments are built from server paths and times
 	if b, err := nice.Command(ctx, "ffmpeg", args...).CombinedOutput(); err != nil {
 		return fmt.Errorf("ident: ffmpeg: %w: %s", err, strings.TrimSpace(string(b)))

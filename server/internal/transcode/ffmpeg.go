@@ -156,8 +156,10 @@ func Args(j Job) []string {
 		// segments from encoders started at different points line up.
 		a = append(a, "-hls_segment_type", "fmp4", "-hls_segment_options", "movflags=+frag_discont", "-hls_fmp4_init_filename", runInit)
 	}
+	// The HLS muxer puts the init file beside the playlist only when it finds
+	// a "/" in the playlist's path, so Windows paths reach it with slashes.
 	return append(a, "-hls_flags", "temp_file", "-hls_list_size", "0", "-start_number", strconv.Itoa(first),
-		"-hls_segment_filename", filepath.Join(j.OutDir, name), filepath.Join(j.OutDir, "encoder.m3u8"))
+		"-hls_segment_filename", filepath.ToSlash(filepath.Join(j.OutDir, name)), filepath.ToSlash(filepath.Join(j.OutDir, "encoder.m3u8")))
 }
 
 // modes reports whether j converts video, burns a subtitle into it, and
