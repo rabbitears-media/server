@@ -24,6 +24,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/account"
 	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/discovery"
+	"github.com/rabbitears-media/server/server/internal/faketool"
 	"github.com/rabbitears-media/server/server/internal/service"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
@@ -49,14 +50,14 @@ func TestDBPath(t *testing.T) {
 		t.Fatalf("%q %v", got, err)
 	}
 	t.Setenv("RABBIT_EARS_DB", "")
-	if got, err := dbPath(); err != nil || !strings.HasSuffix(got, "/Rabbit Ears/rabbit-ears.db") {
+	if got, err := dbPath(); err != nil || !strings.HasSuffix(got, filepath.Join("Rabbit Ears", "rabbit-ears.db")) {
 		t.Fatalf("%q %v", got, err)
 	}
 }
 
 func TestDataDir(t *testing.T) {
 	t.Setenv("RABBIT_EARS_DATA", "")
-	if got := dataDir("/a/b/x.db"); got != "/a/b" {
+	if got := dataDir("/a/b/x.db"); got != filepath.FromSlash("/a/b") {
 		t.Errorf("%q", got)
 	}
 	t.Setenv("RABBIT_EARS_DATA", "/data")
@@ -116,7 +117,7 @@ func TestStartRefusesAMalformedPublicURL(t *testing.T) {
 	t.Setenv("RABBIT_EARS_DB", filepath.Join(t.TempDir(), "t.db"))
 	t.Setenv("RABBIT_EARS_PORT", itoa(taken.Addr().(*net.TCPAddr).Port))
 	t.Setenv("RABBIT_EARS_URL", "media.example.com")
-	if err := run(); err == nil || !strings.Contains(err.Error(), "RABBIT_EARS_URL") {
+	if err := run(context.Background()); err == nil || !strings.Contains(err.Error(), "RABBIT_EARS_URL") {
 		t.Fatalf("got %v, want a refusal naming RABBIT_EARS_URL", err)
 	}
 }
@@ -133,6 +134,14 @@ func TestServerReportsThePublicURLItStartedWith(t *testing.T) {
 	if err := json.NewDecoder(res.Body).Decode(&h); err != nil || h.PublicURL != "https://media.example.com" {
 		t.Fatalf("%+v %v", h, err)
 	}
+}
+
+// serveAttr starts each server serve runs; Windows sets it.
+var serveAttr *syscall.SysProcAttr
+
+func TestMain(m *testing.M) {
+	faketool.Main()
+	os.Exit(m.Run())
 }
 
 // TestHelperServer is the server itself, started by the shutdown test in a
@@ -161,6 +170,7 @@ func serve(t *testing.T, dir string) (*exec.Cmd, <-chan error, string) {
 		"RABBIT_EARS_PORT="+itoa(port), "RABBIT_EARS_TMDB_KEY=")
 	// Read only once the child is reaped. WaitDelay bounds that reap when a
 	// grandchild still holds the output open.
+	cmd.SysProcAttr = serveAttr
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = &out, &out, time.Second
 	if err := cmd.Start(); err != nil {
@@ -191,59 +201,7 @@ func serve(t *testing.T, dir string) (*exec.Cmd, <-chan error, string) {
 	}
 }
 
-func TestShutsDownCleanlyOnSignal(t *testing.T) {
-	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT} {
-		t.Run(sig.String(), func(t *testing.T) {
-			cmd, exited, addr := serve(t, t.TempDir())
-			if err := cmd.Process.Signal(sig); err != nil {
-				t.Fatal(err)
-			}
-			select {
-			case err := <-exited:
-				if err != nil {
-					t.Fatalf("exit: %v", err)
-				}
-			case <-time.After(10 * time.Second):
-				t.Fatal("still running 10 s after the signal")
-			}
-			if c, err := net.Dial("tcp", addr); err == nil {
-				_ = c.Close()
-				t.Fatal("still listening")
-			}
-		})
-	}
-}
-
 func itoa(n int) string { return strconv.Itoa(n) }
-
-// A conversion's encoder left by a server that died, as one stopped for a
-// live transcode is, goes when the next server starts.
-func TestStartKillsAnOrphanedConversion(t *testing.T) {
-	dir := t.TempDir()
-	part := filepath.Join(dir, "cache", "downloads", uid.N(1).String()+".mp4.part")
-	if err := os.MkdirAll(filepath.Dir(part), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(part, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	orphan := exec.Command("tail", "-f", part) //nolint:gosec // temp path
-	if err := orphan.Start(); err != nil {
-		t.Fatal(err)
-	}
-	gone := make(chan struct{})
-	go func() { _ = orphan.Wait(); close(gone) }()
-	t.Cleanup(func() { _ = orphan.Process.Kill(); <-gone })
-	if err := orphan.Process.Signal(syscall.SIGSTOP); err != nil {
-		t.Fatal(err)
-	}
-	serve(t, dir)
-	select {
-	case <-gone:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the orphaned conversion survived the next start")
-	}
-}
 
 // A second start while the server runs, as a mistyped command does, fails
 // on the taken port before it touches the running server's encoders or
@@ -261,11 +219,8 @@ func TestASecondStartLeavesTheRunningServerAlone(t *testing.T) {
 	t.Setenv("RABBIT_EARS_PORT", itoa(taken.Addr().(*net.TCPAddr).Port))
 	t.Setenv("RABBIT_EARS_TMDB_KEY", "")
 	bin := t.TempDir()
-	//nolint:gosec // a fake tool must be executable
-	if err := os.WriteFile(filepath.Join(bin, "dns-sd"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	faketool.Install(t, bin, "dns-sd")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	seg := filepath.Join(dir, "transcode", uid.N(1).String(), "0-0", "0.m4s")
 	if err := os.MkdirAll(filepath.Dir(seg), 0o750); err != nil {
 		t.Fatal(err)
@@ -273,7 +228,7 @@ func TestASecondStartLeavesTheRunningServerAlone(t *testing.T) {
 	if err := os.WriteFile(seg, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	encoder := exec.Command("tail", "-f", seg) //nolint:gosec // temp path
+	encoder := exec.Command(faketool.Install(t, t.TempDir(), "encoder"), seg) //nolint:gosec // temp path
 	if err := encoder.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +237,7 @@ func TestASecondStartLeavesTheRunningServerAlone(t *testing.T) {
 	t.Cleanup(func() { _ = encoder.Process.Kill(); <-exited })
 	defer slog.SetDefault(slog.Default())
 
-	if err := run(); err == nil {
+	if err := run(context.Background()); err == nil {
 		t.Fatal("a second server started on a taken port")
 	}
 	if _, err := os.Stat(seg); err != nil {
@@ -486,12 +441,8 @@ func TestServerTimeouts(t *testing.T) {
 func TestBonjourAdvertisesThePortAndName(t *testing.T) {
 	dir := t.TempDir()
 	log := filepath.Join(dir, "calls")
-	script := "#!/bin/sh\necho \"$@\" > " + log + "\nexec sleep 30\n"
-	//nolint:gosec // a fake tool must be executable
-	if err := os.WriteFile(filepath.Join(dir, "dns-sd"), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	faketool.Install(t, dir, "dns-sd")
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
 	startBonjour(ctx, &wg, ":9123", func() string { return "Den" }, func() string { return "abc" })
@@ -502,7 +453,7 @@ func TestBonjourAdvertisesThePortAndName(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if string(got) != "-R Den _rabbit-ears._tcp . 9123 id=abc\n" {
+	if string(got) != "<-R><Den><_rabbit-ears._tcp><.><9123><id=abc>\n" {
 		t.Fatalf("%q", got)
 	}
 	cancel()

@@ -2,6 +2,7 @@ package library_test
 
 import (
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -72,7 +73,8 @@ func TestConstraints(t *testing.T) {
 }
 
 // A path is kept as the folder it names, so one spelling cannot stand for
-// two and a stored trailing slash reads back clean.
+// two and a stored trailing slash reads back clean. Folder paths are the
+// OS's: backslashes on Windows.
 func TestFolderPathsAreClean(t *testing.T) {
 	d := dbtest.Open(t)
 	r := library.New(d)
@@ -81,20 +83,20 @@ func TestFolderPathsAreClean(t *testing.T) {
 		t.Fatal(err)
 	}
 	f, err := folder(r, a.ID, "/media/movies/")
-	if err != nil || f.Path != "/media/movies" {
+	if err != nil || f.Path != filepath.FromSlash("/media/movies") {
 		t.Fatalf("%+v %v", f, err)
 	}
 	if _, err := folder(r, a.ID, "/media/movies"); !errors.Is(err, db.ErrConflict) {
 		t.Fatalf("the same folder twice: %v", err)
 	}
 	f.Path = "/media/film//"
-	if err := r.UpdateFolder(f, nil); err != nil || f.Path != "/media/film" {
+	if err := r.UpdateFolder(f, nil); err != nil || f.Path != filepath.FromSlash("/media/film") {
 		t.Fatalf("%+v %v", f, err)
 	}
 	if _, err := d.Exec(`UPDATE library_folder SET path = '/media/old/'`); err != nil {
 		t.Fatal(err)
 	}
-	if fs, _ := r.Folders(a.ID); len(fs) != 1 || fs[0].Path != "/media/old" {
+	if fs, _ := r.Folders(a.ID); len(fs) != 1 || fs[0].Path != filepath.FromSlash("/media/old") {
 		t.Fatalf("a stored trailing slash: %+v", fs)
 	}
 }
@@ -122,23 +124,23 @@ func TestFolders(t *testing.T) {
 	if _, err := folder(r, b.ID, "/media/tv/kids"); err != nil {
 		t.Fatal(err)
 	}
-	if fs, _ := r.Folders(a.ID); len(fs) != 1 || fs[0].Path != "/media/tv" {
+	if fs, _ := r.Folders(a.ID); len(fs) != 1 || fs[0].Path != filepath.FromSlash("/media/tv") {
 		t.Fatalf("%+v", fs)
 	}
-	if l, err := r.ForPath("/media/tv/kids/x.mkv"); err != nil || l.ID != b.ID {
+	if l, err := r.ForPath(filepath.FromSlash("/media/tv/kids/x.mkv")); err != nil || l.ID != b.ID {
 		t.Fatalf("longest root should win: %+v %v", l, err)
 	}
-	if l, err := r.ForPath("/media/tv/show/x.mkv"); err != nil || l.ID != a.ID {
+	if l, err := r.ForPath(filepath.FromSlash("/media/tv/show/x.mkv")); err != nil || l.ID != a.ID {
 		t.Fatalf("%+v %v", l, err)
 	}
-	if _, err := r.ForPath("/media/tvx/x.mkv"); !errors.Is(err, db.ErrNotFound) {
+	if _, err := r.ForPath(filepath.FromSlash("/media/tvx/x.mkv")); !errors.Is(err, db.ErrNotFound) {
 		t.Fatalf("prefix must respect path boundary: %v", err)
 	}
 	f.Path = "/media/kids"
 	if err := r.UpdateFolder(f, nil); err != nil {
 		t.Fatal(err)
 	}
-	if fs, _ := r.Folders(a.ID); len(fs) != 1 || fs[0].Path != "/media/kids" {
+	if fs, _ := r.Folders(a.ID); len(fs) != 1 || fs[0].Path != filepath.FromSlash("/media/kids") {
 		t.Fatalf("changed path: %+v", fs)
 	}
 	if err := r.UpdateFolder(&library.Folder{ID: f.ID, LibraryID: a.ID, Path: "/media/tv/kids"}, nil); !errors.Is(err, db.ErrConflict) {

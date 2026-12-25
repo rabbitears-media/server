@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -122,7 +123,7 @@ func TestWalkTreeSkipsExtrasWhereScansDo(t *testing.T) {
 	}
 	watched := func(kind string) []string {
 		var got []string
-		walkTree(root, kind, func(p string) { got = append(got, strings.TrimPrefix(p, root)) })
+		walkTree(root, kind, func(p string) { got = append(got, filepath.ToSlash(strings.TrimPrefix(p, root))) })
 		slices.Sort(got)
 		return got
 	}
@@ -246,6 +247,9 @@ func TestWatcherFollowsAFolderGivenANewPath(t *testing.T) {
 }
 
 func TestWatcherReleasesDescriptorsWhenARootComesAndGoes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("counts descriptors in /dev/fd; Windows holds one handle per watched folder, not per entry")
+	}
 	e := newEnv(t, library.Movies, "")
 	fill := func(dir string) {
 		must(t, os.MkdirAll(dir, 0o750))
@@ -344,6 +348,9 @@ func TestWatcherCoversASymlinkedRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(real, e.root); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("no privilege to create symlinks: %v", err)
+		}
 		t.Fatal(err)
 	}
 	got := make(chan uid.ID, 10)

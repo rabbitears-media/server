@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -170,7 +171,7 @@ func TestImagePathsAreAddressesOrFileNames(t *testing.T) {
 	mustExec(t, d, `INSERT INTO library (id, name, kind, created_at, modified_at) VALUES (uid(1), 'L', 'movies', 0, 0)`)
 	mustExec(t, d, `INSERT INTO item (id, library_id, kind, parsed_title, added_at, created_at, modified_at) VALUES (uid(1), uid(1), 'movie', 'M', 0, 0, 0)`)
 	mustExec(t, d, `INSERT INTO item_metadata (item_id, source, provider, poster_path, backdrop_path)
-		VALUES (uid(1), 'remote', 'tmdb', '/abc.jpg', NULL), (uid(1), 'local', 'tmdb', '/Volumes/Films/M (2001)/poster.jpg', 'thumbnails/local/7.jpg')`)
+		VALUES (uid(1), 'remote', 'tmdb', '/abc.jpg', NULL), (uid(1), 'local', 'tmdb', ?, 'thumbnails/local/7.jpg')`, filepath.FromSlash("/Volumes/Films/M (2001)/poster.jpg"))
 	var tb replica.Table
 	for _, x := range replica.V1.Tables {
 		if x.Name == "item_metadata" {

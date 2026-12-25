@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -45,7 +44,7 @@ func ConvertFile(ctx context.Context, j Job, out string, durationMs int64, busy 
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 	// A process paused for live playback still has to die when cancelled.
 	cmd.Cancel = func() error {
-		_ = cmd.Process.Signal(syscall.SIGCONT)
+		_ = resume(cmd.Process)
 		return cmd.Process.Kill()
 	}
 	var stderr stderrTail
@@ -58,7 +57,7 @@ func ConvertFile(ctx context.Context, j Job, out string, durationMs int64, busy 
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("%w: %w", ErrEncoder, err)
 	}
-	_ = syscall.Setpriority(syscall.PRIO_PROCESS, cmd.Process.Pid, 19)
+	lowerPriority(cmd.Process)
 	done := make(chan struct{})
 	go yield(cmd.Process, busy, done)
 	read(stdout, durationMs, progress, log)
@@ -84,11 +83,11 @@ func yield(p *os.Process, busy func() bool, done <-chan struct{}) {
 			return
 		case <-t.C:
 			if b := busy(); b != stopped {
-				sig := syscall.SIGCONT
+				signal := resume
 				if b {
-					sig = syscall.SIGSTOP
+					signal = pause
 				}
-				if p.Signal(sig) == nil {
+				if signal(p) == nil {
 					stopped = b
 				}
 			}

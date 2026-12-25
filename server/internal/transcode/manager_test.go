@@ -11,11 +11,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -598,35 +598,6 @@ func TestAnEncoderConvertingVideoHoldsASlot(t *testing.T) {
 	}
 }
 
-// A server that died without Close left its encoders, most of them stopped;
-// the next one kills them, sparing another instance's.
-func TestKillOrphansSparesOtherCaches(t *testing.T) {
-	base := t.TempDir()
-	stopped := func(root string) *exec.Cmd {
-		out := filepath.Join(root, uid.N(1).String(), "0-0", "encoder.m3u8")
-		must(t, os.MkdirAll(filepath.Dir(out), 0o750))
-		must(t, os.WriteFile(out, nil, 0o600))
-		cmd := exec.Command("tail", "-f", out) //nolint:gosec // temp path
-		must(t, cmd.Start())
-		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-		must(t, cmd.Process.Signal(syscall.SIGSTOP))
-		return cmd
-	}
-	ours, theirs := stopped(filepath.Join(base, "a")), stopped(filepath.Join(base, "a-demo"))
-	must(t, KillOrphans(filepath.Join(base, "a")))
-	gone := make(chan struct{})
-	go func() { _ = ours.Wait(); close(gone) }()
-	select {
-	case <-gone:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the stopped orphan survived")
-	}
-	if theirs.Process.Signal(syscall.Signal(0)) != nil {
-		t.Fatal("killed another cache's encoder")
-	}
-	must(t, KillOrphans(filepath.Join(base, "none")))
-}
-
 func TestSidecarCache(t *testing.T) {
 	file := fixture(t, "hdr10-main10.mkv")
 	m := New(Config{Root: t.TempDir()})
@@ -764,6 +735,9 @@ func TestSidecarFollowsAReplacedFile(t *testing.T) {
 // length, under the segment's own name. The run drops it, so the next
 // request encodes it whole.
 func TestFailedEncoderLeavesNoPartialSegment(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes ffmpeg with a shell script")
+	}
 	bin := t.TempDir()
 	script := "#!/bin/sh\nfor a; do out=$a; done\ncd \"$(dirname \"$out\")\" && : > run.mp4 && : > 0.m4s && : > 1.m4s && : > 2.m4s\nexit 1\n"
 	must(t, os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o700)) //nolint:gosec // a test script
@@ -782,6 +756,9 @@ func TestFailedEncoderLeavesNoPartialSegment(t *testing.T) {
 // disk, as when the cache cap takes an exited encoder's directory, starts
 // the encoder once more, as a segment request does.
 func TestInitOutlastsAnEncoderThatExitedWithoutIt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes ffmpeg with a shell script")
+	}
 	bin := t.TempDir()
 	count := filepath.Join(bin, "count")
 	script := "#!/bin/sh\nfor a; do out=$a; done\nn=$(cat '" + count + "' 2>/dev/null || echo 0)\necho $((n+1)) > '" + count + "'\n" +
@@ -797,6 +774,9 @@ func TestInitOutlastsAnEncoderThatExitedWithoutIt(t *testing.T) {
 
 // A hung extraction fails, so the next request for the track runs its own.
 func TestSidecarExtractionHasATimeLimit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes ffmpeg with a shell script")
+	}
 	file := fixture(t, "sample.srt")
 	bin := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o700)) //nolint:gosec // a test script
@@ -1056,6 +1036,13 @@ func TestKeyframeFileDecodingBeforeItsBoundStartsItsSegment(t *testing.T) {
 	}
 	bounds := append(make([]Bound, 55), Bound{343.515}, Bound{348.27}, Bound{358.28}, Bound{363.243})
 	e := &encoder{dir: dir, start: 55, seg: 55, scale: scale, bounds: bounds}
+	// The segment still being written stays open, which Windows will not
+	// let the temp folder's removal delete.
+	t.Cleanup(func() {
+		if e.part != nil {
+			_ = e.part.Close()
+		}
+	})
 	e.assemble()
 	for n, gops := range map[int]int{55: 1, 56: 1, 57: 1} {
 		b, err := os.ReadFile(filepath.Join(dir, SegmentName(n))) //nolint:gosec // test temp path

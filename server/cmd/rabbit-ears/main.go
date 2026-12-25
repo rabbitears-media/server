@@ -32,6 +32,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/httpapi"
 	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/library"
+	"github.com/rabbitears-media/server/server/internal/lifetime"
 	"github.com/rabbitears-media/server/server/internal/live"
 	"github.com/rabbitears-media/server/server/internal/logstore"
 	"github.com/rabbitears-media/server/server/internal/mediafile"
@@ -78,7 +79,7 @@ func dbPath() (string, error) {
 	if p := os.Getenv("RABBIT_EARS_DB"); p != "" {
 		return p, nil
 	}
-	dir, err := os.UserConfigDir()
+	dir, err := appDir()
 	if err != nil {
 		return "", err
 	}
@@ -305,14 +306,15 @@ func newServer(ctx context.Context, h http.Handler) *http.Server {
 const shutdownTimeout = 5 * time.Second
 
 const usage = `Usage:
-  rabbit-ears                         Start the server
+  rabbit-ears                         Start the server, on Windows also as a service (sc.exe create);
+                                      a service reads this environment from its registry key's Environment
   ` + resetPasswordUsage + `  Give the adult account with <email> a temporary password and print it
   rabbit-ears --help, -h              Print this help
   rabbit-ears --version, -V           Print the version
 
 Environment:
   RABBIT_EARS_PORT      TCP port for HTTP and HTTPS, and UDP port for discovery (default 8477)
-  RABBIT_EARS_DB        Database file (default Rabbit Ears/rabbit-ears.db in the user config folder)
+  RABBIT_EARS_DB        Database file (default Rabbit Ears/rabbit-ears.db in the user config folder; on Windows %LocalAppData%)
   RABBIT_EARS_DATA      Folder for caches, images, thumbnails and previews (default the database's folder)
   RABBIT_EARS_URL       Address reached from outside the network, such as https://media.example.com (default none).
                         A reverse proxy on this host must set X-Forwarded-For to the visitor's address.
@@ -367,16 +369,25 @@ func main() {
 	if code, serve := command(os.Args[1:], os.Stdout, os.Stderr); !serve {
 		os.Exit(code)
 	}
-	if err := run(); err != nil {
+	if served, err := serveAsService(); served {
+		if err != nil {
+			slog.Error("rabbit-ears stopped", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if err := run(context.Background(), os.Interrupt, syscall.SIGTERM); err != nil {
 		slog.Error("rabbit-ears stopped", "err", err)
 		os.Exit(1)
 	}
 }
 
-// run serves until SIGINT or SIGTERM, then stops accepting, drains requests,
-// stops the scheduler, watcher and discovery responder, kills running
-// encoders and closes the database, in that order.
-func run() error {
+// run serves until parent ends or one of the stopOn signals arrives, then
+// stops accepting, drains requests, stops the scheduler, watcher and
+// discovery responder, kills running encoders and closes the database, in
+// that order. A Windows service takes no signals: Go turns any user's
+// logoff into SIGTERM there.
+func run(parent context.Context, stopOn ...os.Signal) error {
 	public, err := publicURL()
 	if err != nil {
 		return err
@@ -389,6 +400,9 @@ func run() error {
 		return err
 	}
 	defer func() { _ = ln.Close() }()
+	if err := lifetime.BindChildren(); err != nil {
+		slog.Warn("Processes the server starts may outlive it", "err", err)
+	}
 	path, err := dbPath()
 	if err != nil {
 		return err
@@ -469,7 +483,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	var ctx context.Context
+	var stop context.CancelFunc
+	if len(stopOn) > 0 {
+		ctx, stop = signal.NotifyContext(parent, stopOn...)
+	} else {
+		ctx, stop = context.WithCancel(parent)
+	}
 	defer stop()
 	var bg sync.WaitGroup
 	bg.Add(7)

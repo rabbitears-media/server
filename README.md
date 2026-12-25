@@ -23,15 +23,18 @@ convenience, which don't often go together.
 
 ------------------------------------------------------------------------
 ## Building
-- Server: macOS on Apple silicon or Linux, Go, and `ffmpeg` with libx264
-  and libx265 and `ffprobe`; on Linux also `pkill` (procps).
+- Server: macOS on Apple silicon, Linux, or Windows on x64, Go, and
+  `ffmpeg` with libx264 and libx265 and `ffprobe`; on Linux also `pkill`
+  (procps). On Windows CI runs the server's tests from Git Bash with `make`;
+  the release archives, Windows' among them, build on macOS or Linux.
 - Fixtures, which the integration and end-to-end tests use: `python3` and
   `ffmpeg` with libmp3lame.
 - Web client, and the server's `make build`, which embeds it: Node LTS. Its
   end-to-end tests: Google Chrome.
 - `make deps` installs the rest.
-- LAN discovery: on Linux, `avahi-utils` with `avahi-daemon` running; in
-  Docker, host networking.
+- LAN discovery: on Linux, `avahi-utils` with `avahi-daemon` running; on
+  Windows, the `dns-sd.exe` of Apple's Bonjour on the `PATH`; in Docker, host
+  networking.
 - Each of these at its latest stable release; an older one, such as the
   ffmpeg 6 some distributions ship, is not supported.
 - `make release` tags a version once CI is green; the tag publishes the

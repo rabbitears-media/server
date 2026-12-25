@@ -3,6 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../fixtures"
 
+# ffprobe on Windows ends its lines with CRLF; the comparisons below want LF.
+ffprobe() { command ffprobe "$@" | tr -d '\r'; }
+
 fail() { echo "fixtures: $*" >&2; exit 1; }
 # probe <file> <stream selector> <entries>  -> comma-joined values
 probe() { ffprobe -v error -select_streams "$2" -show_entries "$3" -of csv=p=0 "$1" | tr '\n' ' ' | sed 's/ *$//'; }

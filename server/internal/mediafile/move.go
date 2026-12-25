@@ -3,6 +3,7 @@ package mediafile
 import (
 	"database/sql"
 	"errors"
+	"path/filepath"
 	"slices"
 
 	"github.com/rabbitears-media/server/server/internal/db"
@@ -19,7 +20,7 @@ func ids(d db.DBTX, q string, args ...any) ([]uid.ID, error) {
 // that are recorded anywhere but under the folder dir.
 func (r *Repo) Outside(root uid.ID, dir string) (int, error) {
 	var n int
-	under := dir + "/"
+	under := dir + string(filepath.Separator)
 	err := r.d.QueryRow(`WITH RECURSIVE t(id) AS (SELECT ?1 UNION ALL SELECT i.id FROM item i JOIN t ON i.parent_id = t.id)
 		SELECT COUNT(DISTINCT f.id) FROM `+edition.ItemFile+` x JOIN media_file f ON f.id = x.media_file_id
 		WHERE x.item_id IN t AND substr(f.path, 1, length(?2)) != ?2`, root, under).Scan(&n)

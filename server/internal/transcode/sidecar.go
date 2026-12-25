@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/mediafile"
+	"github.com/rabbitears-media/server/server/internal/nice"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
 
@@ -97,7 +97,7 @@ func extractSidecars(ctx context.Context, input, dir string, ids []int, name fun
 	xctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sidecarTimeout)
 	defer cancel()
 	//nolint:gosec // arguments are built from probed facts and server paths
-	if b, err := exec.CommandContext(xctx, "nice", append([]string{"-n", "19", "ffmpeg"}, SidecarArgs(input, outs)...)...).CombinedOutput(); err != nil {
+	if b, err := nice.Command(xctx, "ffmpeg", SidecarArgs(input, outs)...).CombinedOutput(); err != nil {
 		return fmt.Errorf("%w: %w: %s", ErrEncoder, err, strings.TrimSpace(string(b)))
 	}
 	for _, i := range ids {

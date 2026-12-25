@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"errors"
 	"hash/fnv"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -520,13 +521,16 @@ func (r *Repo) Movie(libraryID uid.ID, title string, year int) (*Item, error) {
 		AND parsed_title = ? COLLATE NOCASE AND parsed_year = ? ORDER BY id LIMIT 1`, libraryID, title, year))
 }
 
+// sep separates the elements of the file paths stored.
+const sep = string(filepath.Separator)
+
 // MovieInFolder finds the library's movie, the oldest if several, that has
 // a file directly in dir.
 func (r *Repo) MovieInFolder(libraryID uid.ID, dir string) (*Item, error) {
 	return scan(r.d.QueryRow(`SELECT `+cols+` FROM item WHERE library_id = ?1 AND kind = 'movie' AND id IN (
 		SELECT x.item_id FROM `+edition.ItemFile+` x JOIN media_file f ON f.id = x.media_file_id
-		WHERE substr(f.path, 1, length(?2)) = ?2 AND instr(substr(f.path, length(?2) + 1), '/') = 0) ORDER BY id LIMIT 1`,
-		libraryID, strings.TrimSuffix(dir, "/")+"/"))
+		WHERE substr(f.path, 1, length(?2)) = ?2 AND instr(substr(f.path, length(?2) + 1), ?3) = 0) ORDER BY id LIMIT 1`,
+		libraryID, strings.TrimSuffix(dir, sep)+sep, sep))
 }
 
 // MovieDuplicates pairs each of the library's movies matched to the TMDB
@@ -572,7 +576,7 @@ func (r *Repo) ShowsTitled(libraryID uid.ID, title string) ([]*Item, error) {
 // directly under one of the library's folders, oldest first.
 func (r *Repo) ShowsNamed(libraryID uid.ID, name string) ([]*Item, error) {
 	return r.query(`SELECT `+cols+` FROM item WHERE library_id = ?1 AND kind = 'show' AND path IN (
-		SELECT rtrim(path, '/') || '/' || ?2 FROM library_folder WHERE library_id = ?1) ORDER BY id`, libraryID, name)
+		SELECT rtrim(path, ?3) || ?3 || ?2 FROM library_folder WHERE library_id = ?1) ORDER BY id`, libraryID, name, sep)
 }
 
 // Season finds a show's season by number.
@@ -697,29 +701,41 @@ const mcols = `item_id, provider, provider_id, status, title, overview, release_
 // shown reads what items show under the metadata settings.
 const shown = `SELECT ` + mcols + `, poster_from, backdrop_from FROM shown_metadata`
 
-func scanMeta(s db.Scanner, from ...any) (*Metadata, error) {
+// artFile is the stored image path p from provider as the file it names; a
+// TMDB image is a path at TMDB, which is no file whatever the system.
+func artFile(p, provider string) string {
+	if provider == TMDB {
+		return p
+	}
+	return db.DataAbs(p)
+}
+
+// scanMeta reads a row of mcols, followed by what each image is from when
+// shown; otherwise both are from the row's provider.
+func scanMeta(s db.Scanner, shown bool) (*Metadata, error) {
 	var m Metadata
 	var pid, rt, fetched, retry sql.NullInt64
 	var title, overview, date, rating, poster, backdrop, external sql.NullString
-	if err := s.Scan(append([]any{&m.ItemID, &m.Provider, &pid, &m.Status, &title, &overview, &date, &rt, &rating, &poster, &backdrop, &external,
-		&fetched, &retry}, from...)...); err != nil {
+	dest := []any{&m.ItemID, &m.Provider, &pid, &m.Status, &title, &overview, &date, &rt, &rating, &poster, &backdrop, &external, &fetched, &retry}
+	if shown {
+		dest = append(dest, &m.PosterFrom, &m.BackdropFrom)
+	}
+	if err := s.Scan(dest...); err != nil {
 		return nil, db.Wrap(err)
+	}
+	posterFrom, backdropFrom := m.Provider, m.Provider
+	if shown {
+		posterFrom, backdropFrom = m.PosterFrom, m.BackdropFrom
 	}
 	m.ProviderID, m.RuntimeMinutes = ptr64(pid), db.FromNullInt(rt)
 	m.Title, m.Overview, m.ReleaseDate = title.String, overview.String, date.String
-	m.ContentRating, m.PosterPath, m.BackdropPath, m.ExternalID = rating.String, db.DataAbs(poster.String), db.DataAbs(backdrop.String), external.String
+	m.ContentRating, m.ExternalID = rating.String, external.String
+	m.PosterPath, m.BackdropPath = artFile(poster.String, posterFrom), artFile(backdrop.String, backdropFrom)
 	m.FetchedAt, m.RetryAt = db.FromNullMs(fetched), db.FromNullMs(retry)
 	return &m, nil
 }
 
-func scanShown(s db.Scanner) (*Metadata, error) {
-	var poster, backdrop string
-	m, err := scanMeta(s, &poster, &backdrop)
-	if err == nil {
-		m.PosterFrom, m.BackdropFrom = poster, backdrop
-	}
-	return m, err
-}
+func scanShown(s db.Scanner) (*Metadata, error) { return scanMeta(s, true) }
 
 // Metadata returns what an item shows under the metadata settings, each
 // field from its local or remote row, or db.ErrNotFound when the settings
@@ -731,12 +747,12 @@ func (r *Repo) Metadata(itemID uid.ID) (*Metadata, error) {
 // Remote returns an item's remote row, as a provider last left it, or
 // db.ErrNotFound.
 func (r *Repo) Remote(itemID uid.ID) (*Metadata, error) {
-	return scanMeta(r.d.QueryRow(`SELECT `+mcols+` FROM item_metadata WHERE item_id = ? AND source = 'remote'`, itemID))
+	return scanMeta(r.d.QueryRow(`SELECT `+mcols+` FROM item_metadata WHERE item_id = ? AND source = 'remote'`, itemID), false)
 }
 
 // LocalRow returns an item's local row or db.ErrNotFound.
 func (r *Repo) LocalRow(itemID uid.ID) (*Metadata, error) {
-	return scanMeta(r.d.QueryRow(`SELECT `+mcols+` FROM item_metadata WHERE item_id = ? AND source = 'local'`, itemID))
+	return scanMeta(r.d.QueryRow(`SELECT `+mcols+` FROM item_metadata WHERE item_id = ? AND source = 'local'`, itemID), false)
 }
 
 // MetadataFor returns, as Metadata does, what those ids that have any show.
@@ -820,7 +836,7 @@ func (r *Repo) DeleteLocal(ids []uid.ID) error {
 func (r *Repo) DueForRetry(now time.Time, limit int) ([]*Metadata, error) {
 	rows, err := r.d.Query(`SELECT `+mcols+` FROM item_metadata WHERE source = 'remote' AND retry_at IS NOT NULL AND retry_at <= ?
 		ORDER BY retry_at LIMIT ?`, db.Ms(now), limit)
-	return db.Collect(rows, err, func(s db.Scanner) (*Metadata, error) { return scanMeta(s) })
+	return db.Collect(rows, err, func(s db.Scanner) (*Metadata, error) { return scanMeta(s, false) })
 }
 
 // MarkAllDue makes every movie, show and album with a remote row due for

@@ -2,7 +2,6 @@ package discovery
 
 import (
 	"context"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -55,8 +54,7 @@ func Advertise(ctx context.Context, tools []string, port int, name, id func() st
 		}
 	}
 	if path == "" {
-		logstore.Log("discovery").Warn("Bonjour LAN discovery is off: neither dns-sd nor avahi-publish-service was found; " +
-			"on Linux install avahi-utils and run avahi-daemon")
+		logstore.Log("discovery").Warn("Bonjour LAN discovery is off: neither dns-sd nor avahi-publish-service was found; " + toolHint)
 		return
 	}
 	for ctx.Err() == nil {
@@ -72,7 +70,7 @@ func Advertise(ctx context.Context, tools []string, port int, name, id func() st
 // on port, with id in a TXT record unless it is empty.
 func args(path, n string, port int, id string) []string {
 	out := []string{"-R", n, Service, ".", strconv.Itoa(port)}
-	if filepath.Base(path) == "avahi-publish-service" {
+	if strings.TrimSuffix(filepath.Base(path), ".exe") == "avahi-publish-service" {
 		out = []string{n, Service, strconv.Itoa(port)}
 	}
 	if id != "" {
@@ -81,40 +79,18 @@ func args(path, n string, port int, id string) []string {
 	return out
 }
 
-// leash runs its arguments as a command that is terminated once fd 3 reaches
-// end of file, which happens when every holder of the pipe's write end has
-// closed it or died. A background job's stdin is /dev/null, hence fd 3.
-const leash = `"$@" 3<&- &
-pid=$!
-{ read -r _ <&3; kill "$pid"; } &
-watcher=$!
-wait "$pid"
-kill "$watcher"`
-
 // register runs one registration of n and i until the tool exits, ctx ends
-// or the name or id changes. The tool runs on a leash held by this process,
-// so it stops however the server exits, and has stopped by the time
-// register returns.
+// or the name or id changes. The tool stops however the server exits (see
+// start), and has stopped by the time register returns.
 func register(ctx context.Context, path string, port int, n, i string, name, id func() string, every time.Duration) {
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	r, w, err := os.Pipe()
+	cmd, release, err := start(rctx, path, args(path, n, port, i))
 	if err != nil {
 		logstore.Log("discovery").Warn("Bonjour registration failed to start", "err", err)
 		return
 	}
-	defer func() { _ = w.Close() }()
-	//nolint:gosec // path is a Bonjour tool and the arguments a server name, port and id
-	cmd := exec.CommandContext(rctx, "/bin/sh", append([]string{"-c", leash, "sh", path}, args(path, n, port, i)...)...)
-	cmd.ExtraFiles = []*os.File{r}
-	cmd.Cancel = w.Close
-	cmd.WaitDelay = 5 * time.Second
-	err = cmd.Start()
-	_ = r.Close()
-	if err != nil {
-		logstore.Log("discovery").Warn("Bonjour registration failed to start", "err", err)
-		return
-	}
+	defer release()
 	exited := make(chan struct{})
 	go func() { _ = cmd.Wait(); close(exited) }()
 	t := time.NewTicker(every)

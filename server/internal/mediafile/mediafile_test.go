@@ -198,11 +198,13 @@ func TestChapters(t *testing.T) {
 	if err := r.ReplaceChapters(f.ID, cs); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.SetChapterThumbnail(cs[1].ID, "/cache/c1.jpg"); err != nil {
+	// Absolute on every OS: a stored path without a volume is not, on Windows.
+	thumb := filepath.Join(t.TempDir(), "c1.jpg")
+	if err := r.SetChapterThumbnail(cs[1].ID, thumb); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := r.Chapters(f.ID)
-	if len(got) != 2 || got[0].Title != "One" || got[1].ThumbnailPath != "/cache/c1.jpg" || got[1].Title != "" {
+	if len(got) != 2 || got[0].Title != "One" || got[1].ThumbnailPath != thumb || got[1].Title != "" {
 		t.Fatalf("%+v", got)
 	}
 	if err := r.ReplaceChapters(f.ID, []*mediafile.Chapter{{Position: 0}, {Position: 0}}); !errors.Is(err, db.ErrConflict) {

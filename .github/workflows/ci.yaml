@@ -10,8 +10,8 @@ on:
 
 jobs:
   # Style and lint read the same on every system, so they run on one; the
-  # server's lint reaches darwin's files through GOOS. -k and the loop let
-  # every stack report, whichever fails first.
+  # server's lint reaches darwin's and windows' files through GOOS. -k and
+  # the loop let every stack report, whichever fails first.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -50,7 +50,7 @@ jobs:
       stack: server
       tests: '["test-unit", "test-integration"]'
       # Each system the server supports; ffmpeg differs between them.
-      systems: '["ubuntu-latest", "macos-latest"]'
+      systems: '["ubuntu-latest", "macos-latest", "windows-latest"]'
 
   web:
     needs: checks

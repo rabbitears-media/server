@@ -2,7 +2,6 @@ package discovery
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,9 +9,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rabbitears-media/server/server/internal/faketool"
+	"github.com/rabbitears-media/server/server/internal/lifetime"
 )
 
 func TestInstanceNames(t *testing.T) {
@@ -24,6 +25,11 @@ func TestInstanceNames(t *testing.T) {
 	}
 }
 
+func TestMain(m *testing.M) {
+	faketool.Main()
+	os.Exit(m.Run())
+}
+
 // fakeDNSSD logs each registration's pid and bracketed arguments, then
 // lingers like dns-sd.
 func fakeDNSSD(t *testing.T) (bin, log string) { return fakeTool(t, "dns-sd") }
@@ -32,13 +38,7 @@ func fakeDNSSD(t *testing.T) (bin, log string) { return fakeTool(t, "dns-sd") }
 func fakeTool(t *testing.T, tool string) (bin, log string) {
 	t.Helper()
 	dir := t.TempDir()
-	bin, log = filepath.Join(dir, tool), filepath.Join(dir, "calls")
-	script := "#!/bin/sh\necho $$ >> " + log + ".pids\nprintf '<%s>' \"$@\" >> " + log + "\necho >> " + log + "\nexec sleep 30\n"
-	//nolint:gosec // a fake tool must be executable
-	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return bin, log
+	return faketool.Install(t, dir, tool), filepath.Join(dir, "calls")
 }
 
 // pids returns the pids the fake tool recorded, and kills any still running
@@ -52,13 +52,11 @@ func pids(t *testing.T, log string) []int {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+		t.Cleanup(func() { faketool.Kill(pid) })
 		out = append(out, pid)
 	}
 	return out
 }
-
-func alive(pid int) bool { return !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) }
 
 // calls waits for at least want registrations and returns them.
 func calls(t *testing.T, log string, want int) []string {
@@ -108,7 +106,7 @@ func TestAdvertiseRegistersAndFollowsTheNameAndID(t *testing.T) {
 		t.Fatal("Advertise did not stop with its context")
 	}
 	for _, pid := range pids(t, log) {
-		if alive(pid) {
+		if faketool.Alive(pid) {
 			t.Errorf("dns-sd %d outlived Advertise", pid)
 		}
 	}
@@ -139,6 +137,7 @@ func TestArgs(t *testing.T) {
 		{"/usr/bin/dns-sd", "", []string{"-R", "Den", Service, ".", "8484"}},
 		{"/usr/bin/avahi-publish-service", "abc", []string{"Den", Service, "8484", "id=abc"}},
 		{"/usr/bin/avahi-publish-service", "", []string{"Den", Service, "8484"}},
+		{"/bin/avahi-publish-service.exe", "abc", []string{"Den", Service, "8484", "id=abc"}},
 	} {
 		if got := args(c.path, "Den", 8484, c.id); !slices.Equal(got, c.want) {
 			t.Errorf("%s %q: %q", c.path, c.id, got)
@@ -152,6 +151,10 @@ const helperTool = "DISCOVERY_HELPER_TOOL"
 
 func TestAdvertiserDiesWithTheServer(t *testing.T) {
 	if bin := os.Getenv(helperTool); bin != "" {
+		// As main does: on Windows the advertiser dies with the job.
+		if err := lifetime.BindChildren(); err != nil {
+			t.Fatal(err)
+		}
 		Advertise(context.Background(), []string{"no-such-dns-sd", bin}, 8484, func() string { return "Den" }, func() string { return "abc" }, time.Hour)
 		return
 	}
@@ -173,7 +176,7 @@ func TestAdvertiserDiesWithTheServer(t *testing.T) {
 			}
 			_ = server.Wait()
 			for range 300 {
-				if !alive(advertiser) {
+				if !faketool.Alive(advertiser) {
 					return
 				}
 				time.Sleep(10 * time.Millisecond)

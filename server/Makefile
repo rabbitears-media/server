@@ -35,28 +35,35 @@ build: generate ## Generate from the spec, build the web client into the binary,
 	go build -o build/rabbit-ears ./cmd/rabbit-ears
 
 VERSION = $(shell sed -n 's/^  version: *//p' api/openapi.yaml | head -1)
-DIST_PLATFORMS := darwin/arm64 linux/amd64 linux/arm64
+DIST_PLATFORMS := darwin/arm64 linux/amd64 linux/arm64 windows/amd64
 
 # Without cgo every platform builds on any host. macOS ties a permission it
 # granted the server, such as reading the media volume, to the binary's
-# signature, and asks again for every unsigned build.
+# signature, and asks again for every unsigned build. Windows takes a .zip
+# of an unsigned rabbit-ears.exe, which SmartScreen warns about once.
 dist: build ## Release archives into build/dist/ (CODESIGN_P12 and CODESIGN_P12_PASSWORD_FILE sign the macOS binary)
 	rm -rf build/dist build/stage
 	mkdir -p build/dist
 	@set -e; for p in $(DIST_PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; name=rabbit-ears-server-v$(VERSION)-$$os-$$arch; \
+		bin=rabbit-ears; [ $$os != windows ] || bin=rabbit-ears.exe; \
 		mkdir -p build/stage/$$name; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags='-s -w' -o build/stage/$$name/rabbit-ears ./cmd/rabbit-ears; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags='-s -w' -o build/stage/$$name/$$bin ./cmd/rabbit-ears; \
 		if [ $$os = darwin ] && [ -n "$$CODESIGN_P12" ]; then \
 			rcodesign sign --binary-identifier enterprises.legitimate.rabbit-ears.server \
 				--p12-file "$$CODESIGN_P12" --p12-password-file "$$CODESIGN_P12_PASSWORD_FILE" \
 				build/stage/$$name/rabbit-ears; \
 		fi; \
 		cp ../LICENSE build/stage/$$name/; \
-		COPYFILE_DISABLE=1 tar -C build/stage -czf build/dist/$$name.tar.gz $$name; \
-		echo "build/dist/$$name.tar.gz"; \
+		if [ $$os = windows ]; then \
+			(cd build/stage && zip -qrX ../dist/$$name.zip $$name); \
+			echo "build/dist/$$name.zip"; \
+		else \
+			COPYFILE_DISABLE=1 tar -C build/stage -czf build/dist/$$name.tar.gz $$name; \
+			echo "build/dist/$$name.tar.gz"; \
+		fi; \
 	done
-	cd build/dist && shasum -a 256 *.tar.gz > SHA256SUMS
+	cd build/dist && shasum -a 256 *.tar.gz *.zip > SHA256SUMS
 
 run: ## Run the server on PORT (default 8477)
 	RABBIT_EARS_PORT=$(PORT) RABBIT_EARS_DEVELOPMENT=1 go run ./cmd/rabbit-ears
@@ -67,10 +74,12 @@ test-unit: ## go test without the tests that need ffmpeg or fixtures/
 	go test -short -timeout 30m ./...
 
 # Every test, the unit tier included: `go test` has no way to run only the
-# rest. httpapi alone outlasts go test's 10-minute default on a slow runner.
+# rest. httpapi alone outlasts go test's 10-minute default on a slow runner,
+# and replica takes most of 30 minutes on Windows.
+GO_TEST_TIMEOUT ?= 30m
 test-integration: ## go test with ffmpeg against fixtures/, fetched when missing
 	../scripts/fetch-fixtures.sh
-	go test -timeout 30m ./...
+	go test -timeout $(GO_TEST_TIMEOUT) ./...
 
 # Not a CI tier: the race detector instruments the SQLite driver, itself Go,
 # so a package that queries much runs many times slower.
@@ -86,7 +95,7 @@ format: ## gofmt in place
 
 # GOOS reaches the files only the other system builds.
 lint: drift $(GOLANGCI_LINT) ## golangci-lint for each supported system, and spec drift
-	@for os in linux darwin; do \
+	@for os in linux darwin windows; do \
 		echo "golangci-lint ($$os)"; GOOS=$$os $(GOLANGCI_LINT) run ./... || exit 1; \
 	done
 

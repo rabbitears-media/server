@@ -341,7 +341,7 @@ func TestLibraryFoldersListAndGet(t *testing.T) {
 	e.expect(201, "POST", "/libraries/"+itoa(lib)+"/folders", e.admin.token, map[string]any{"path": "/media/a"}, &a)
 	var page api.FolderPage
 	e.expect(200, "GET", "/libraries/"+itoa(lib)+"/folders", e.admin.token, nil, &page)
-	if len(page.Items) != 2 || page.Items[0].Path != "/media/a" {
+	if len(page.Items) != 2 || page.Items[0].Path != filepath.FromSlash("/media/a") {
 		t.Fatalf("%+v", page)
 	}
 	var got api.Folder

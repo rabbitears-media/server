@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -513,6 +514,7 @@ func TestPositionReportPacesTheEncoder(t *testing.T) {
 	e := newEnv(t)
 	root := t.TempDir()
 	e.svc.Playback.Engine = transcode.New(transcode.Config{Root: root, Ahead: 1})
+	t.Cleanup(e.svc.Playback.Engine.Close)
 	must(t, e.svc.Server.SetReadAhead(60))
 	looped := filepath.Join(t.TempDir(), "looped.mp4")
 	if out, err := exec.Command("ffmpeg", "-v", "error", "-stream_loop", "23", "-i", fixturePath(t, "h264-high41.mp4"), "-c", "copy", looped).CombinedOutput(); err != nil { //nolint:gosec // test inputs are fixtures and temp paths
@@ -606,6 +608,9 @@ func TestPlayabilityMatchesPlay(t *testing.T) {
 // A player abandoning a request, as players do on a seek or a rung switch,
 // is not a server failure: the entry stays good and the next request plays.
 func TestAbandonedRequestFailsNoEntry(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes ffprobe with a shell script")
+	}
 	e := newEnv(t)
 	m := e.probed("h264-high41.mp4", "")
 	real, err := exec.LookPath("ffprobe")
@@ -764,6 +769,9 @@ func TestConvertedStreamListsOnlyWhatItsEncoderWrites(t *testing.T) {
 // the returned file.
 func failingProbe(t *testing.T) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes ffprobe with a shell script")
+	}
 	dir := t.TempDir()
 	count := filepath.Join(dir, "count")
 	script := "#!/bin/sh\necho x >> '" + count + "'\nexit 1\n"
@@ -808,6 +816,9 @@ func TestKeyframeWaitFitsASlowDiskInsideAVPlayersPatience(t *testing.T) {
 // the video, so the player starts on one that converts it at once; the
 // probe finishes behind it and is kept.
 func TestSlowKeyframeProbeFallsBackToConversion(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes ffprobe with a shell script")
+	}
 	e := newEnv(t)
 	m := e.probed("h264-high41.mp4", "")
 	real, err := exec.LookPath("ffprobe")
