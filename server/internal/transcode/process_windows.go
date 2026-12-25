@@ -38,15 +38,15 @@ func callNT(proc *windows.LazyProc, p *os.Process) error {
 // open opens p's process for access, or reports os.ErrProcessDone once
 // Wait has reaped p, after which its pid may name another process. Go holds
 // p's own handle open until then, so a pid opened before that still
-// named p.
+// named p. Signal answers EWINDOWS only while Go holds that handle.
 func open(p *os.Process, access uint32) (windows.Handle, error) {
 	h, err := windows.OpenProcess(access, false, uint32(p.Pid)) //nolint:gosec // a pid is positive
 	if err != nil {
 		return 0, err
 	}
-	if err := p.Signal(syscall.Signal(0)); errors.Is(err, os.ErrProcessDone) {
+	if err := p.Signal(syscall.Signal(0)); !errors.Is(err, syscall.EWINDOWS) {
 		_ = windows.CloseHandle(h)
-		return 0, err
+		return 0, os.ErrProcessDone
 	}
 	return h, nil
 }
