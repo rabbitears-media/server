@@ -14,30 +14,32 @@ import (
 const qsvOpen = "-init_hw_device vaapi=va:/dev/dri/renderD129,driver=iHD -init_hw_device qsv=qs@va -filter_hw_device qs"
 
 // qsvMatrix is the Intel GPU on renderD129 as probed: it decodes 8-bit
-// H.264 and HDR10 HEVC, encodes both outputs, scales, and tone-maps when
-// toneMap.
+// H.264 and 10-bit SDR and HDR10 HEVC, encodes both outputs, scales 8-bit
+// and 10-bit frames to 8 bits, and tone-maps when toneMap.
 func qsvMatrix(toneMap bool) hwaccel.Matrix {
 	return hwaccel.Matrix{
 		Device: hwaccel.Device{Adapter: "qsv", ID: "qsv:renderD129", Name: "Intel Quick Sync renderD129", Vendor: "intel", Node: "/dev/dri/renderD129"},
 		Decode: map[hwaccel.Codec][]hwaccel.Result{
 			hwaccel.H264: {{Variant: sdr8, OK: true, Seconds: 0.01}},
-			hwaccel.HEVC: {{Variant: hdr, OK: true, Seconds: 0.02}},
+			hwaccel.HEVC: {{Variant: hwaccel.Variant{Depth: 10, Chroma: "420"}, OK: true, Seconds: 0.02}, {Variant: hdr, OK: true, Seconds: 0.02}},
 		},
 		Encode: map[hwaccel.Codec][]hwaccel.Result{
 			hwaccel.H264: {{Variant: sdr8, OK: true, Seconds: 0.1}},
 			hwaccel.HEVC: {{Variant: hdr, OK: true, Seconds: 0.2}},
 		},
-		Filters: map[hwaccel.Filter]hwaccel.Result{hwaccel.Scale: {OK: true}, hwaccel.ToneMap: {OK: toneMap}},
+		Filters: map[hwaccel.Filter]hwaccel.Result{hwaccel.Scale: {OK: true}, hwaccel.ScaleTo8Bit: {OK: true}, hwaccel.ToneMap: {OK: toneMap}},
 	}
 }
 
 // A hardware entry ranked onto an Intel GPU runs on Quick Sync from end to
 // end: the device opened on its own node, decoded by its QSV decoder,
-// scaled and tone-mapped there, and encoded with keyframes a segment may
+// scaled and tone-mapped there, handed on at the encoder's depth, and
+// encoded with keyframes a segment may
 // start on. Where the device decodes but cannot tone-map, it decodes and
 // tone-maps in software and encodes the software frames.
 func TestQuickSyncPipelines(t *testing.T) {
 	h264 := &mediafile.Track{StreamIndex: 0, Kind: mediafile.Video, Codec: "h264", Width: new(1920), Height: new(804), PixelFormat: "yuv420p"}
+	sdr10 := &mediafile.Track{StreamIndex: 0, Kind: mediafile.Video, Codec: "hevc", Width: new(1920), Height: new(804), BitDepth: new(10), PixelFormat: "yuv420p10le"}
 	hdr10 := &mediafile.Track{StreamIndex: 0, Kind: mediafile.Video, Codec: "hevc", Width: new(3840), Height: new(1608), BitDepth: new(10), PixelFormat: "yuv420p10le", HDRFormat: "hdr10"}
 	const toneMap = "hwmap=derive_device=vaapi,format=vaapi,tonemap_vaapi=format=nv12:p=bt709:t=bt709:m=bt709:extra_hw_frames=32,hwmap=derive_device=qsv,format=qsv"
 	const rc = " -preset veryfast -mbbrc 1 -bf 0 -forced_idr 1"
@@ -53,6 +55,10 @@ func TestQuickSyncPipelines(t *testing.T) {
 			"-y " + qsvOpen + " -hwaccel qsv -hwaccel_output_format qsv -c:v h264_qsv -ss 12 -copyts -i /in.mkv",
 			"-map 0:0 -vf scale_qsv=w=1280:h=536:format=nv12 -c:v h264_qsv" + rc + " -profile:v high -b:v 4000000",
 		}, nil},
+		{"10-bit SDR to H.264", sdr10, "h264", true, []string{
+			"-y " + qsvOpen + " -hwaccel qsv -hwaccel_output_format qsv -c:v hevc_qsv -ss 12",
+			"-vf scale_qsv=w=1280:h=536:format=nv12 -c:v h264_qsv" + rc + " -profile:v high",
+		}, []string{"p010", "tonemap"}},
 		{"HDR10 to SDR H.264", hdr10, "h264", true, []string{
 			qsvOpen + " -hwaccel qsv -hwaccel_output_format qsv -c:v hevc_qsv -ss 12",
 			"-vf scale_qsv=w=1280:h=536:format=p010," + toneMap + " -c:v h264_qsv" + rc + " -profile:v high",
