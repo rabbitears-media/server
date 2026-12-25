@@ -1,15 +1,13 @@
 // Package sysinfo reads the host's hardware and load for the admin
 // Settings and Dashboard, and names its time zone. Each supported
-// operating system supplies the readings in its own file: cpuModel,
-// memoryTotal, memoryUsed and a cpuMeter.
+// operating system supplies the readings in its own files: cpuModel,
+// memoryTotal, memoryUsed, a cpuMeter and diskUsage.
 package sysinfo
 
 import (
 	"runtime"
 	"sync"
 	"time"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/rabbitears-media/server/server/internal/transcode"
 )
@@ -20,7 +18,7 @@ type Facts struct {
 	CPUModel     string
 	Cores        int
 	CPUPercent   float64 // whole machine, 0 to 100
-	MemoryUsed   uint64  // bytes held by apps and the kernel: as Activity Monitor counts it without compression on macOS, all but MemAvailable on Linux
+	MemoryUsed   uint64  // bytes held by apps and the kernel: as Activity Monitor counts it without compression on macOS, all but MemAvailable on Linux, all but the available physical memory on Windows
 	MemoryTotal  uint64
 	DiskFree     uint64 // of the volume holding the path sampled
 	DiskTotal    uint64
@@ -60,12 +58,9 @@ func (d *sampler) Sample(path string) (Facts, error) {
 	f := d.static
 	f.CPUPercent = d.cpuPercent()
 	f.MemoryUsed, _ = memoryUsed()
-	var st unix.Statfs_t
-	if err := unix.Statfs(path, &st); err != nil {
-		return f, err
-	}
-	f.DiskFree, f.DiskTotal = st.Bavail*uint64(st.Bsize), st.Blocks*uint64(st.Bsize) //nolint:gosec // a block size is positive
-	return f, nil
+	var err error
+	f.DiskFree, f.DiskTotal, err = diskUsage(path)
+	return f, err
 }
 
 func (d *sampler) cpuPercent() float64 {
