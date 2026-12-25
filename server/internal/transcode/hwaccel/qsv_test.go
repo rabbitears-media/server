@@ -37,6 +37,10 @@ func TestQSVDevices(t *testing.T) {
 
 var qsvDevice = Device{Adapter: "qsv", ID: "qsv:renderD129", Node: "/dev/dri/renderD129"}
 
+func init() {
+	optionChecks["qsv"] = optionCheck{adapter: quickSync{}, device: qsvDevice}
+}
+
 // qsvInit opens qsvDevice.
 const qsvInit = "-init_hw_device vaapi=va:/dev/dri/renderD129,driver=iHD -init_hw_device qsv=qs@va -filter_hw_device qs"
 
