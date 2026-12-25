@@ -114,3 +114,29 @@ func TestSegmentsFollowTheSetting(t *testing.T) {
 	}
 	e.expect(403, "PUT", "/settings", e.plain.token, map[string]any{"serverName": "Den", "skipSegments": false}, nil)
 }
+
+// Me tells every profile, admin or not, whether the setting is on, so clients
+// offer the intro and credits preferences only while it is.
+func TestMeReportsSkipSegments(t *testing.T) {
+	e := newEnv(t)
+	k := e.kid(e.plain, "Kid")
+	kid := e.kidDevice(e.plain, k.Id)
+	reported := func(tok string) *bool {
+		var me struct {
+			SkipSegments *bool `json:"skipSegments"`
+		}
+		e.expect(200, "GET", "/me", tok, nil, &me)
+		return me.SkipSegments
+	}
+	for _, tok := range []string{e.plain.token, kid} {
+		if got := reported(tok); got == nil || *got {
+			t.Fatalf("off from the start: %v", got)
+		}
+	}
+	e.expect(200, "PUT", "/settings", e.admin.token, map[string]any{"serverName": "Den", "skipSegments": true}, nil)
+	for _, tok := range []string{e.plain.token, kid} {
+		if got := reported(tok); got == nil || !*got {
+			t.Fatalf("on once the admin turns it on: %v", got)
+		}
+	}
+}

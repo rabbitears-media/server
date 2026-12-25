@@ -29,10 +29,16 @@ const open = (
     account = {},
     active = 1,
     gravatar = false,
+    skipSegments = false,
     ...routes
-  }: { account?: object; active?: number; gravatar?: boolean } & Record<string, unknown> = {},
+  }: {
+    account?: object;
+    active?: number;
+    gravatar?: boolean;
+    skipSegments?: boolean;
+  } & Record<string, unknown> = {},
 ) => {
-  const m = mine(account, active, { gravatar });
+  const m = mine(account, active, { gravatar, skipSegments });
   return renderApp(
     path,
     shell({
@@ -340,8 +346,19 @@ describe("playback", () => {
     );
   });
 
+  it("offers intros and credits only while the server finds them", async () => {
+    open("/settings/playback");
+    expect(await screen.findByLabelText("Skip back")).toBeTruthy();
+    expect(screen.queryByLabelText("Intros")).toBeNull();
+    expect(screen.queryByLabelText("Credits")).toBeNull();
+  });
+
   it("saves what intros and credits do, each on its own, a kid's for the kid", async () => {
-    open("/settings/playback", { active: 2, [`PUT /profiles/${uid(2)}/preferences`]: {} });
+    open("/settings/playback", {
+      active: 2,
+      skipSegments: true,
+      [`PUT /profiles/${uid(2)}/preferences`]: {},
+    });
     const intros = (await screen.findByLabelText("Intros")) as HTMLSelectElement;
     expect([...intros.options].map((o) => o.textContent)).toEqual([
       "Show Skip Intro",
@@ -361,7 +378,10 @@ describe("playback", () => {
   });
 
   it("starts intros and credits from the profile's own", async () => {
-    open("/settings/playback", { account: { introSkip: "off", creditsSkip: "auto" } });
+    open("/settings/playback", {
+      account: { introSkip: "off", creditsSkip: "auto" },
+      skipSegments: true,
+    });
     expect(((await screen.findByLabelText("Intros")) as HTMLSelectElement).value).toBe("off");
     expect((screen.getByLabelText("Credits") as HTMLSelectElement).value).toBe("auto");
   });

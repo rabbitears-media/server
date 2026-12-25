@@ -247,7 +247,7 @@ function SegmentSelect({ label, kind }: { label: string; kind: Segment["kind"] }
 }
 
 export function Playback() {
-  const { profile } = useSession();
+  const { me, profile } = useSession();
   const { save } = usePrefs();
   return (
     <>
@@ -274,18 +274,22 @@ export function Playback() {
       <Row title="Skip back" text="How far the player’s back button and ← jump.">
         <SkipSelect label="Skip back" field="skipBackSeconds" />
       </Row>
-      <Row
-        title="Intros"
-        text="What the player does in a title’s intro, once the server has found it."
-      >
-        <SegmentSelect label="Intros" kind="intro" />
-      </Row>
-      <Row
-        title="Credits"
-        text="What the player does in the credits; skipping credits that run to the end goes on to what’s up next."
-      >
-        <SegmentSelect label="Credits" kind="credits" />
-      </Row>
+      {me.skipSegments && (
+        <>
+          <Row
+            title="Intros"
+            text="What the player does in a title’s intro, once the server has found it."
+          >
+            <SegmentSelect label="Intros" kind="intro" />
+          </Row>
+          <Row
+            title="Credits"
+            text="What the player does in the credits; skipping credits that run to the end goes on to what’s up next."
+          >
+            <SegmentSelect label="Credits" kind="credits" />
+          </Row>
+        </>
+      )}
     </>
   );
 }

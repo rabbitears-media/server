@@ -5575,6 +5575,8 @@ export interface components {
             requests: boolean;
             /** @description The server's gravatar setting is on. Clients show the "use Gravatar" switch (Account.useGravatar) only while it is true. */
             gravatar: boolean;
+            /** @description The server's skipSegments setting is on. Clients offer the intro and credits preferences (Account.introSkip and Account.creditsSkip) only while it is true. */
+            skipSegments: boolean;
         };
         /** @description The server's identity and TLS key, the same for the server's lifetime. The server's one port takes TLS with this certificate as well as plain HTTP. A client keeps this at sign in, trusts only this key over TLS, and finds the server again on the local network by serverId: Bonjour's TXT record id, then Health.serverId over a connection with this key. */
         ServerKey: {

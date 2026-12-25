@@ -8599,7 +8599,7 @@ components:
 
     Me:
       type: object
-      required: [device, account, activeProfileId, profiles, requests, gravatar]
+      required: [device, account, activeProfileId, profiles, requests, gravatar, skipSegments]
       properties:
         device: { $ref: "#/components/schemas/Device" }
         account: { $ref: "#/components/schemas/Account" }
@@ -8629,6 +8629,12 @@ components:
           description: >-
             The server's gravatar setting is on. Clients show the "use
             Gravatar" switch (Account.useGravatar) only while it is true.
+        skipSegments:
+          type: boolean
+          description: >-
+            The server's skipSegments setting is on. Clients offer the
+            intro and credits preferences (Account.introSkip and
+            Account.creditsSkip) only while it is true.
 
     ServerKey:
       type: object
