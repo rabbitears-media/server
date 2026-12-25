@@ -1,0 +1,35 @@
+name: jellyfin-ffmpeg
+description: >
+  The jellyfin-ffmpeg portable build for linux64 that the Linux packages
+  ship, checked against its SHA-256: the ffmpeg whose options the hardware
+  adapters write for. Its version and checksum match the apt repository's
+  packages/rabbit-ears-ffmpeg/upstream.env.
+inputs:
+  version:
+    description: The jellyfin-ffmpeg release, without its leading v.
+    default: 8.1.3-2
+  sha256:
+    description: The SHA-256 of that release's portable linux64 archive.
+    default: 1df84d04c4322902dba81c290508cdf3d89524d210b9fe03154bea6c4e3bfbb6
+outputs:
+  ffmpeg:
+    description: The path of the ffmpeg binary.
+    value: ${{ steps.unpack.outputs.ffmpeg }}
+runs:
+  using: composite
+  steps:
+    - id: unpack
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        SHA256: ${{ inputs.sha256 }}
+      run: |
+        dir="$RUNNER_TEMP/jellyfin-ffmpeg"
+        archive="$RUNNER_TEMP/jellyfin-ffmpeg.tar.xz"
+        mkdir -p "$dir"
+        curl --fail --silent --show-error --location --retry 3 --output "$archive" \
+          "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v$VERSION/jellyfin-ffmpeg_${VERSION}_portable_linux64-gpl.tar.xz"
+        echo "$SHA256  $archive" | sha256sum --check --strict
+        tar -xJf "$archive" -C "$dir"
+        "$dir/ffmpeg" -hide_banner -version | head -1
+        echo "ffmpeg=$dir/ffmpeg" >> "$GITHUB_OUTPUT"
