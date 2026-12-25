@@ -2,6 +2,7 @@ package seekpreview_test
 
 import (
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -27,21 +28,24 @@ func TestPutReplacesPerFileAndCascades(t *testing.T) {
 		fs = append(fs, f)
 	}
 	r := seekpreview.New(d)
-	a := &seekpreview.SeekPreview{MediaFileID: fs[0].ID, Dir: "/data/previews/1", IntervalMs: 10000, Count: 3, Width: 320, Height: 180}
+	// Absolute on every OS: a stored path without a volume is not, on Windows.
+	root := t.TempDir()
+	dir1, dir2 := filepath.Join(root, "1"), filepath.Join(root, "2")
+	a := &seekpreview.SeekPreview{MediaFileID: fs[0].ID, Dir: dir1, IntervalMs: 10000, Count: 3, Width: 320, Height: 180}
 	if err := r.Put(a); err != nil || a.ID.IsZero() {
 		t.Fatal(a, err)
 	}
-	b := &seekpreview.SeekPreview{MediaFileID: fs[1].ID, Dir: "/data/previews/2", IntervalMs: 10000, Count: 9, Width: 320, Height: 136}
+	b := &seekpreview.SeekPreview{MediaFileID: fs[1].ID, Dir: dir2, IntervalMs: 10000, Count: 9, Width: 320, Height: 136}
 	if err := r.Put(b); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(2 * time.Millisecond) // a later modified_at
-	again := &seekpreview.SeekPreview{MediaFileID: fs[0].ID, Dir: "/data/previews/1", IntervalMs: 10000, Count: 4, Width: 320, Height: 180}
+	again := &seekpreview.SeekPreview{MediaFileID: fs[0].ID, Dir: dir1, IntervalMs: 10000, Count: 4, Width: 320, Height: 180}
 	if err := r.Put(again); err != nil {
 		t.Fatal(err)
 	}
 	got, err := r.ByMediaFile(fs[0].ID)
-	if err != nil || got.Count != 4 || got.ID != again.ID || again.ID != a.ID || got.Dir != "/data/previews/1" ||
+	if err != nil || got.Count != 4 || got.ID != again.ID || again.ID != a.ID || got.Dir != dir1 ||
 		!again.CreatedAt.Equal(a.CreatedAt) || !again.ModifiedAt.After(a.ModifiedAt) {
 		t.Fatalf("%+v %v", got, err)
 	}

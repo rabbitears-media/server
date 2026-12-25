@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -37,7 +38,7 @@ func TestLibrariesCRUDAndPaging(t *testing.T) {
 		t.Fatalf("%+v", lib)
 	}
 	e.expect(200, "GET", id, e.admin.token, nil, &lib)
-	if len(lib.Folders) != 1 || lib.Folders[0].Path != "/media/films" {
+	if len(lib.Folders) != 1 || lib.Folders[0].Path != filepath.FromSlash("/media/films") {
 		t.Fatalf("folders: %+v", lib.Folders)
 	}
 	// Server paths are the admin's.
@@ -122,12 +123,12 @@ func TestLibraryFolderChangesRequestAScan(t *testing.T) {
 	folder := id + "/folders/" + itoa(f.Id)
 	var got api.Folder
 	e.expect(200, "PUT", folder, e.admin.token, map[string]any{"path": "/media/films"}, &got)
-	if got.Id != f.Id || got.LibraryId != lib || got.Path != "/media/films" {
+	if got.Id != f.Id || got.LibraryId != lib || got.Path != filepath.FromSlash("/media/films") {
 		t.Fatalf("%+v", got)
 	}
 	requested("change")
 	e.expect(200, "GET", folder, e.admin.token, nil, &got)
-	if got.Path != "/media/films" {
+	if got.Path != filepath.FromSlash("/media/films") {
 		t.Fatalf("stored path: %+v", got)
 	}
 	e.expect(409, "PUT", folder, e.admin.token, map[string]any{"path": "/media/tv"}, nil)
