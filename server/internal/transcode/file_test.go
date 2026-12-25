@@ -24,7 +24,7 @@ func TestFileArgs(t *testing.T) {
 	a := &mediafile.Track{StreamIndex: 1, Kind: mediafile.Audio, Codec: "truehd", Channels: new(8)}
 	j := Job{Input: "/in.mkv", Entry: &session.PlanEntry{VideoAction: "convert", AudioAction: "convert", AudioChannels: 6, VideoCodec: "h264",
 		Encoder: session.EncoderHardware, ToneMap: true}, Video: v, Audio: a, Rung: playback.Rung{Width: 1280, Height: 720, Bitrate: 4e6}}
-	got := joined(FileArgs(j, "/out/7.mp4.part"))
+	got := joined(FileArgs(vt(j, true), "/out/7.mp4.part"))
 	for _, want := range []string{"-i /in.mkv", "-map 0:0", "-c:v h264_videotoolbox", "-b:v 4000000", "-map 0:1", "-c:a aac -ac 6 -b:a 384000",
 		"-movflags +faststart", "-f mp4 /out/7.mp4.part", "-progress pipe:1"} {
 		if !strings.Contains(got, want) {

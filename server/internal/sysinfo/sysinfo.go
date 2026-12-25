@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/rabbitears-media/server/server/internal/transcode"
+	"github.com/rabbitears-media/server/server/internal/transcode/hwaccel"
 )
 
 // Facts is one reading of the host. A reading the host does not offer is
@@ -24,7 +25,7 @@ type Facts struct {
 	MemoryTotal  uint64
 	DiskFree     uint64 // of the volume holding the path sampled
 	DiskTotal    uint64
-	VideoToolbox bool // ffmpeg offers the VideoToolbox hardware encoders
+	VideoToolbox bool // VideoToolbox encodes H.264 here, as probed
 }
 
 // Sampler reads Facts for the volume holding path. Only that volume being
@@ -55,7 +56,9 @@ func (d *sampler) Sample(path string) (Facts, error) {
 		d.static.CPUModel = cpuModel()
 		d.static.Cores = runtime.NumCPU()
 		d.static.MemoryTotal = memoryTotal()
-		d.static.VideoToolbox = transcode.Hardware()
+		for _, m := range transcode.Accel().Devices {
+			d.static.VideoToolbox = d.static.VideoToolbox || m.Device.Adapter == "videotoolbox" && m.Encodes(hwaccel.H264)
+		}
 	})
 	f := d.static
 	f.CPUPercent = d.cpuPercent()

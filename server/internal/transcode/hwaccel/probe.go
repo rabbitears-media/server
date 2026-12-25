@@ -93,7 +93,13 @@ func (m Matrix) decodes(c Codec, v Variant) (Result, bool) {
 	return Result{}, false
 }
 
-// encodes reports whether m encodes c as the server emits it.
+// Encodes reports whether m encodes c as the server emits it.
+func (m Matrix) Encodes(c Codec) bool {
+	_, ok := m.encodes(c)
+	return ok
+}
+
+// encodes is m's result for c as the server emits it, and whether it worked.
 func (m Matrix) encodes(c Codec) (Result, bool) {
 	rs := m.Encode[c]
 	if len(rs) == 0 {

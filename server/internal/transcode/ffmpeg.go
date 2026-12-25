@@ -16,6 +16,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/mediafile"
 	"github.com/rabbitears-media/server/server/internal/playback"
 	"github.com/rabbitears-media/server/server/internal/session"
+	"github.com/rabbitears-media/server/server/internal/transcode/hwaccel"
 )
 
 // SegmentSeconds is the HLS segment length. Converted video forces a
@@ -60,6 +61,9 @@ type Job struct {
 	// at in a run past segment zero; nil starts it where the run's first
 	// segment nominally does.
 	AudioFrom *int64
+	// Pipeline converts the video, as pick sets it for a hardware entry;
+	// the zero Pipeline converts in software.
+	Pipeline hwaccel.Pipeline
 }
 
 // gops reports whether the encoder writes one file per keyframe.
@@ -71,12 +75,71 @@ func (j Job) gops() bool {
 // copying video against Bounds.
 func gopName(n int, ts bool) string { return "g" + segmentName(n, ts) }
 
-// vtDecodes is the source codecs every Apple silicon VideoToolbox decodes. The
-// hardware path keeps frames on the GPU, so a source outside it must decode
-// in software; the encoder stays in hardware either way.
-var vtDecodes = map[string]bool{"h264": true, "hevc": true, "mpeg2video": true, "prores": true}
+// device is the adapter and device converting j's video; ok is false for
+// software.
+func (j Job) device() (a hwaccel.Adapter, d hwaccel.Device, ok bool) {
+	if j.Pipeline.Device == nil {
+		return nil, hwaccel.Device{}, false
+	}
+	return j.Pipeline.Adapter(), *j.Pipeline.Device, true
+}
 
-const sdr = "color_matrix=bt709:color_primaries=bt709:color_transfer=bt709"
+// hwInput is the options before j's video input that open its device and,
+// when it decodes there, decode on it.
+func (j Job) hwInput() []string {
+	a, d, ok := j.device()
+	convert, _, hwDecode := j.modes()
+	if !ok || !convert {
+		return nil
+	}
+	in := slices.Clone(a.Init(d))
+	if hwDecode {
+		in = append(in, a.Decode(d, hwaccel.Codec(j.Video.Codec))...)
+	}
+	return in
+}
+
+// accelJob is j's video as the hardware ranking sees it.
+func (j Job) accelJob() hwaccel.Job {
+	t := j.Video
+	v := hwaccel.Variant{Depth: 8, Chroma: "420", HDR: t.HDRFormat != ""}
+	if t.BitDepth != nil {
+		v.Depth = *t.BitDepth
+	}
+	switch {
+	case strings.Contains(t.PixelFormat, "422"):
+		v.Chroma = "422"
+	case strings.Contains(t.PixelFormat, "444"):
+		v.Chroma = "444"
+	}
+	_, burn, _ := j.modes()
+	return hwaccel.Job{Source: hwaccel.Codec(t.Codec), Variant: v, Output: outCodec(j.Entry), ToneMap: j.Entry.ToneMap, Software: burn}
+}
+
+func outCodec(e *session.PlanEntry) hwaccel.Codec {
+	if e.VideoCodec == "hevc" {
+		return hwaccel.HEVC
+	}
+	return hwaccel.H264
+}
+
+// pick sets j's Pipeline to the best accel ranks for it on a device not
+// in tried, when j converts video for a hardware entry; with none left it
+// is ErrEncoder, and the plan's software entry follows. Only a hardware
+// entry calls accel, which may probe.
+func (j Job) pick(accel func() *hwaccel.State, tried []string) (Job, error) {
+	j.Pipeline = hwaccel.Pipeline{}
+	if convert, _, _ := j.modes(); !convert || j.Entry.Encoder != session.EncoderHardware {
+		return j, nil
+	}
+	for _, p := range accel().Pipelines(j.accelJob()) {
+		if p.Device != nil && !slices.Contains(tried, p.Device.ID) {
+			j.Pipeline = p
+			return j, nil
+		}
+	}
+	return j, fmt.Errorf("%w: no hardware device left that converts %s to %s", ErrEncoder, j.Video.Codec, j.Entry.VideoCodec)
+}
 
 // lead is how many seconds after the source's timeline every run's sits. A
 // muxer handed a time before zero, as a run from the start is by leading
@@ -103,13 +166,10 @@ func Shift(ts bool) float64 {
 // frames continue the run before's (see audioArgs).
 func Args(j Job) []string {
 	e := j.Entry
-	convert, _, hwDecode := j.modes()
+	convert, _, _ := j.modes()
 	start := j.Segment * SegmentSeconds
 	gops, aligned := j.gops(), j.aligned()
-	a := []string{"-hide_banner", "-nostdin", "-v", "error", "-y"}
-	if hwDecode {
-		a = append(a, "-hwaccel", "videotoolbox", "-hwaccel_output_format", "videotoolbox_vld")
-	}
+	a := append([]string{"-hide_banner", "-nostdin", "-v", "error", "-y"}, j.hwInput()...)
 	audioIn := 0
 	if aligned && j.Video == nil {
 		a = append(append(a, j.audioSeek()...), "-copyts", "-i", j.Input)
@@ -161,12 +221,12 @@ func Args(j Job) []string {
 }
 
 // modes reports whether j converts video, burns a subtitle into it, and
-// decodes it in hardware.
+// decodes it on its pipeline's device.
 func (j Job) modes() (convert, burn, hwDecode bool) {
 	e := j.Entry
 	convert = e.VideoAction == session.ActionConvert && j.Video != nil
 	burn = convert && e.SubtitleAction == session.SubtitleBurn && j.Subtitle != nil
-	hwDecode = convert && e.Encoder == session.EncoderHardware && !burn && vtDecodes[j.Video.Codec]
+	hwDecode = convert && !burn && j.Pipeline.Device != nil && j.Pipeline.Decode
 	return
 }
 
@@ -196,18 +256,18 @@ func streamArgs(j Job, audioIn int, aligned bool) []string {
 				overlay += ":format=yuv420p10"
 			}
 			a = append(a, "-filter_complex", fmt.Sprintf("[%s]%s%s[v];[%s]%s[s];[v][s]%s,format=%s[out]",
-				stream(j.Video), size, swToneMap(e), stream(j.Subtitle), size, overlay, pixFmt(e)), "-map", "[out]")
+				stream(j.Video), size, swToneMap(e), stream(j.Subtitle), size, overlay, pixFmt(j)), "-map", "[out]")
 		case hwDecode:
-			vf := fmt.Sprintf("scale_vt=w=%d:h=%d", j.Rung.Width, j.Rung.Height)
-			if e.ToneMap {
-				vf += ":" + sdr
-			}
+			ad, d, _ := j.device()
+			// The ranking decodes on a device only when it scales, and tone-maps
+			// when e does.
+			vf, _ := ad.Filter(d, hwaccel.Frames{Width: j.Rung.Width, Height: j.Rung.Height, Depth: j.accelJob().Variant.Depth, ToneMap: e.ToneMap})
 			a = append(a, "-map", stream(j.Video), "-vf", vf)
 		default:
-			a = append(a, "-map", stream(j.Video), "-vf", fmt.Sprintf("scale=w=%d:h=%d%s,format=%s", j.Rung.Width, j.Rung.Height, swToneMap(e), pixFmt(e)))
+			a = append(a, "-map", stream(j.Video), "-vf", fmt.Sprintf("scale=w=%d:h=%d%s,format=%s", j.Rung.Width, j.Rung.Height, swToneMap(e), pixFmt(j)))
 		}
 		if convert {
-			a = append(a, videoEncoder(e)...)
+			a = append(a, videoEncoder(j)...)
 			b := j.Rung.Bitrate
 			// A huge GOP leaves the forced boundary keyframes as the only ones.
 			a = append(a, "-b:v", strconv.FormatInt(b, 10), "-maxrate", strconv.FormatInt(b, 10), "-bufsize", strconv.FormatInt(2*b, 10),
@@ -229,11 +289,7 @@ func streamArgs(j Job, audioIn int, aligned bool) []string {
 // M4A for a song) at out, whole and with its index first so it plays
 // while still arriving. ffmpeg reports its progress on stdout.
 func FileArgs(j Job, out string) []string {
-	_, _, hwDecode := j.modes()
-	a := []string{"-hide_banner", "-nostdin", "-v", "error", "-y", "-progress", "pipe:1", "-nostats"}
-	if hwDecode {
-		a = append(a, "-hwaccel", "videotoolbox", "-hwaccel_output_format", "videotoolbox_vld")
-	}
+	a := append([]string{"-hide_banner", "-nostdin", "-v", "error", "-y", "-progress", "pipe:1", "-nostats"}, j.hwInput()...)
 	a = append(append(a, "-i", j.Input), streamArgs(j, 0, false)...)
 	return append(a, "-map_metadata", "-1", "-movflags", "+faststart", "-f", "mp4", out)
 }
@@ -370,32 +426,40 @@ func swToneMap(e *session.PlanEntry) string {
 	return ":out_transfer=bt709:out_primaries=bt709:out_color_matrix=bt709:intent=perceptual"
 }
 
-func pixFmt(e *session.PlanEntry) string {
-	switch {
-	case e.VideoCodec != "hevc":
-		return "yuv420p"
-	case e.Encoder == session.EncoderHardware:
-		return "p010le"
+// pixFmt is the software pixel format j's encoder takes, followed on a
+// device by the chain that uploads it there.
+func pixFmt(j Job) string {
+	depth := 8
+	if j.Entry.VideoCodec == "hevc" {
+		depth = 10
 	}
-	return "yuv420p10le"
+	if a, d, ok := j.device(); ok {
+		pix, up := a.Upload(d, depth)
+		if up != "" {
+			pix += "," + up
+		}
+		return pix
+	}
+	if depth > 8 {
+		return "yuv420p10le"
+	}
+	return "yuv420p"
 }
 
-// videoEncoder names the encoder for e. The software ones make no B-frames:
+// videoEncoder names the encoder for j. The software ones make no B-frames:
 // those shift only a run that starts at zero, off every other run's timeline.
-func videoEncoder(e *session.PlanEntry) []string {
-	hw := e.Encoder == session.EncoderHardware
-	if e.VideoCodec == "hevc" {
-		enc := []string{"-c:v", "libx265", "-preset", "fast", "-bf", "0", "-x265-params", "log-level=error:hdr10=1"}
-		if hw {
-			enc = []string{"-c:v", "hevc_videotoolbox"}
-		}
-		return append(enc, "-profile:v", "main10", "-tag:v", "hvc1",
-			"-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc")
+func videoEncoder(j Job) []string {
+	c := outCodec(j.Entry)
+	var enc []string
+	switch a, d, ok := j.device(); {
+	case ok:
+		enc = a.Encode(d, c)
+	case c == hwaccel.HEVC:
+		enc = []string{"-c:v", "libx265", "-preset", "fast", "-bf", "0", "-x265-params", "log-level=error:hdr10=1"}
+	default:
+		enc = []string{"-c:v", "libx264", "-preset", "veryfast", "-bf", "0"}
 	}
-	if hw {
-		return []string{"-c:v", "h264_videotoolbox", "-profile:v", "high"}
-	}
-	return []string{"-c:v", "libx264", "-preset", "veryfast", "-bf", "0", "-profile:v", "high"}
+	return append(slices.Clone(enc), hwaccel.Profile(c)...)
 }
 
 // SidecarArgs extracts text subtitle tracks as WebVTT in one read of input:

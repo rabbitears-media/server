@@ -76,7 +76,7 @@ func TestArgsPerVerdict(t *testing.T) {
 	if !strings.Contains(audio, "-c:a aac -ac 2") {
 		t.Errorf("audio: %s", audio)
 	}
-	hw := joined(Args(job(&session.PlanEntry{VideoAction: "convert", AudioAction: "convert", AudioChannels: 2, VideoCodec: "h264", Encoder: session.EncoderHardware, ToneMap: true}, nil)))
+	hw := joined(Args(vt(job(&session.PlanEntry{VideoAction: "convert", AudioAction: "convert", AudioChannels: 2, VideoCodec: "h264", Encoder: session.EncoderHardware, ToneMap: true}, nil), true)))
 	for _, want := range []string{"-hwaccel videotoolbox", "scale_vt=w=1280:h=720:color_matrix=bt709:color_primaries=bt709:color_transfer=bt709", "-c:v h264_videotoolbox", "-b:v 4000000",
 		"-force_key_frames expr:gte(t,n_forced*6)"} {
 		if !strings.Contains(hw, want) {
@@ -87,7 +87,7 @@ func TestArgsPerVerdict(t *testing.T) {
 	if strings.Contains(sw, "videotoolbox") || !strings.Contains(sw, "-c:v libx264") || !strings.Contains(sw, "out_transfer=bt709") {
 		t.Errorf("software: %s", sw)
 	}
-	burn := Args(job(&session.PlanEntry{VideoAction: "convert", AudioAction: "copy", VideoCodec: "h264", Encoder: session.EncoderHardware, SubtitleAction: "burn"}, s))
+	burn := Args(vt(job(&session.PlanEntry{VideoAction: "convert", AudioAction: "copy", VideoCodec: "h264", Encoder: session.EncoderHardware, SubtitleAction: "burn"}, s), true))
 	if j := joined(burn); strings.Contains(j, "-hwaccel") || !strings.Contains(j, "[0:0]") || !strings.Contains(j, "[0:3]scale=w=1280:h=720[s];[v][s]overlay") || !strings.Contains(j, "h264_videotoolbox") {
 		t.Errorf("burn-in decodes in software, overlays, encodes in hardware: %s", j)
 	}
@@ -96,13 +96,13 @@ func TestArgsPerVerdict(t *testing.T) {
 	}
 	for _, codec := range []string{"mpeg4", "av1", "vp9"} {
 		v.Codec = codec
-		j := joined(Args(job(&session.PlanEntry{VideoAction: "convert", AudioAction: "copy", VideoCodec: "h264", Encoder: session.EncoderHardware}, nil)))
+		j := joined(Args(vt(job(&session.PlanEntry{VideoAction: "convert", AudioAction: "copy", VideoCodec: "h264", Encoder: session.EncoderHardware}, nil), false)))
 		if strings.Contains(j, "-hwaccel") || !strings.Contains(j, "scale=w=1280:h=720,format=yuv420p") || !strings.Contains(j, "h264_videotoolbox") {
 			t.Errorf("%s decodes in software, encodes in hardware: %s", codec, j)
 		}
 	}
 	v.Codec = "hevc"
-	hdr := joined(Args(job(&session.PlanEntry{VideoAction: "convert", AudioAction: "copy", VideoCodec: "hevc", Encoder: session.EncoderHardware}, nil)))
+	hdr := joined(Args(vt(job(&session.PlanEntry{VideoAction: "convert", AudioAction: "copy", VideoCodec: "hevc", Encoder: session.EncoderHardware}, nil), true)))
 	if !strings.Contains(hdr, "hevc_videotoolbox") || !strings.Contains(hdr, "-color_trc smpte2084") || strings.Contains(hdr, "color_transfer=bt709") {
 		t.Errorf("HDR kept: %s", hdr)
 	}
@@ -113,6 +113,10 @@ func encode(t *testing.T, j Job) *probe.Result {
 	t.Helper()
 	if _, err := exec.LookPath("ffmpeg"); err != nil || testing.Short() {
 		t.Skip("ffmpeg not installed")
+	}
+	j, err := j.pick(Accel, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
 	j.OutDir = t.TempDir()
 	out, err := exec.Command("ffmpeg", Args(j)...).CombinedOutput() //nolint:gosec // test inputs are fixtures and temp paths
@@ -319,6 +323,10 @@ func TestSegmentTiming(t *testing.T) {
 	clip := longClip(t)
 	j := convertJob(clip)
 	j.Entry.Encoder = hostEncoder()
+	j, err := j.pick(Accel, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	j.Segment, j.OutDir = 2, t.TempDir()
 	if out, err := exec.Command("ffmpeg", Args(j)...).CombinedOutput(); err != nil { //nolint:gosec // test inputs are fixtures and temp paths
 		t.Fatalf("%v %s", err, out)
