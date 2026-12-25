@@ -514,6 +514,7 @@ func TestPositionReportPacesTheEncoder(t *testing.T) {
 	e := newEnv(t)
 	root := t.TempDir()
 	e.svc.Playback.Engine = transcode.New(transcode.Config{Root: root, Ahead: 1})
+	t.Cleanup(e.svc.Playback.Engine.Close)
 	must(t, e.svc.Server.SetReadAhead(60))
 	looped := filepath.Join(t.TempDir(), "looped.mp4")
 	if out, err := exec.Command("ffmpeg", "-v", "error", "-stream_loop", "23", "-i", fixturePath(t, "h264-high41.mp4"), "-c", "copy", looped).CombinedOutput(); err != nil { //nolint:gosec // test inputs are fixtures and temp paths
