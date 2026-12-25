@@ -58,6 +58,13 @@ export const possessive = (name: string) =>
   // eslint-disable-next-line no-restricted-syntax -- the one place a possessive is formed
   !name || /[’']$/.test(name) ? name : /[sS]$/.test(name) ? `${name}’` : `${name}’s`;
 
+/** How a sentence names a household: its own name, else its owner's possessive and "household". */
+export const householdLabel = (household: { name: string } | undefined, owner: string) =>
+  household?.name ?? `${possessive(owner)} household`;
+
+/** The name a household gets when nobody gives one, as the server names it: "Ada’s house". */
+export const defaultHouseholdName = (owner: string) => (owner ? `${possessive(owner)} house` : "");
+
 /** "a moment ago", "5 minutes ago", "3 hours ago". */
 export const ago = (iso: string, now = Date.now()) => {
   const min = Math.floor((now - Date.parse(iso)) / 60000);

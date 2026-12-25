@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, ok } from "@rabbit-ears/core";
-import { ago, possessive } from "@rabbit-ears/core/format";
+import { ago, householdLabel } from "@rabbit-ears/core/format";
 import {
   Avatar,
   Brand,
@@ -62,7 +62,7 @@ const NeedsAdult = () => (
 );
 
 export default function LinkPage() {
-  const { api, profile, signOut } = useSession();
+  const { api, me, profile, signOut } = useSession();
   const [params] = useSearchParams();
   const [code, setCode] = useState(() => dashed(params.get("code") ?? ""));
   const [acting, setActing] = useState(false);
@@ -96,6 +96,7 @@ export default function LinkPage() {
     );
 
   const found = look.data;
+  const household = householdLabel(me.household, profile.name);
   const err = failure ?? (look.error && lookStatus !== 401 ? problem(look.error) : undefined);
   const decide = async (yes: boolean) => {
     if (!found) return;
@@ -106,7 +107,7 @@ export default function LinkPage() {
         await ok(api.POST("/link/{code}/approve", path));
         setOutcome({
           title: "TV linked",
-          text: `${found.deviceName} will sign in to ${possessive(profile.name)} household.`,
+          text: `${found.deviceName} will sign in to ${household}.`,
         });
       } else {
         await ok(api.POST("/link/{code}/deny", path));
@@ -174,9 +175,7 @@ export default function LinkPage() {
                 Cancel
               </button>
             </div>
-            <p className="sub">
-              The TV will show {possessive(profile.name)} household. PINs still apply.
-            </p>
+            <p className="sub">The TV will show {household}. PINs still apply.</p>
           </>
         ) : null}
       </div>

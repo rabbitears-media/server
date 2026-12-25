@@ -7,7 +7,7 @@ import { createApi } from "@rabbit-ears/core";
 import { uid } from "@rabbit-ears/core/uid";
 import { profileTabs } from "./device";
 import { music, musicFor } from "./music/engine";
-import { acct, calls, health, json, me, page, renderApp, shell, until } from "./test-support";
+import { acct, calls, health, json, me, page, renderApp, shell, ts, until } from "./test-support";
 
 const token = () => localStorage.getItem("rabbit-ears.admin.token");
 
@@ -234,6 +234,35 @@ describe("who's watching", () => {
     renderApp("/who", shell());
     await screen.findByRole("heading", { name: "Who’s watching?" });
     expect(music()).toBeUndefined();
+  });
+
+  it("names the household by its own name", async () => {
+    const house = {
+      id: uid(1),
+      name: "The Helgas",
+      adultId: uid(1),
+      createdAt: ts,
+      modifiedAt: ts,
+    };
+    renderApp("/who", shell({ "GET /me": () => me(1, { household: house }) }));
+    expect(await screen.findByText(/This device is in/)).toHaveProperty(
+      "textContent",
+      "This device is in The Helgas. Not you? Sign in as someone else",
+    );
+  });
+
+  it("names the owner's household when the device has none, an s taking an apostrophe alone", async () => {
+    const chris = acct(1, "Chris", "adult", { isAdmin: true });
+    renderApp(
+      "/who",
+      shell({
+        "GET /me": () => me(1, { account: chris, profiles: [chris], household: undefined }),
+      }),
+    );
+    expect(await screen.findByText(/This device is in/)).toHaveProperty(
+      "textContent",
+      "This device is in Chris’ household. Not you? Sign in as someone else",
+    );
   });
 
   it("locks once per visit: the pick's reload does not lock the device again", async () => {

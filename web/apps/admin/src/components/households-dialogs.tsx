@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MOVIE_RATINGS, ok, serverUrl, TV_RATINGS, type Schemas } from "@rabbit-ears/core";
 import { local } from "@rabbit-ears/core/admin-format";
-import { possessive } from "@rabbit-ears/core/format";
+import { defaultHouseholdName, possessive } from "@rabbit-ears/core/format";
 import { Dialog, ErrorLine, Field, Input, messageOf } from "@rabbit-ears/web-ui";
 import { useAdmin } from "../session";
 import { Confirming, Dangers, FormEnd, Setting, Sheet, Sub } from "./common";
@@ -693,9 +693,11 @@ export function AddProfileDialog({
   const [where, setWhere] = useState(
     households.some((x) => x.id === first) ? first : (households[0]?.id ?? NEW),
   );
-  const [householdName, setHouseholdName] = useState("");
+  const [typedHouseholdName, setHouseholdName] = useState<string>();
   const [kind, setKind] = useState("adult");
   const [name, setName] = useState("");
+  // Suggested from the owner's name until the admin types one.
+  const householdName = typedHouseholdName ?? defaultHouseholdName(name.trim());
   const [email, setEmail] = useState("");
   const [birthday, setBirthday] = useState("");
   const [mode, setMode] = useState("ratings");
