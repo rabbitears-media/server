@@ -52,8 +52,11 @@ func TestSettingsReadAndEdit(t *testing.T) {
 	if got.Gravatar == nil || *got.Gravatar || got.Metadata.Source == nil || got.Metadata.Mode == nil {
 		t.Fatalf("gravatar starts off, and the metadata settings are always present: %+v", got)
 	}
-	got.Gravatar, got.Metadata.Source, got.Metadata.Mode = nil, nil, nil
-	if got != want || s.path != "/data/rabbit-ears" {
+	if got.Hardware.Accelerators == nil || len(got.Hardware.Accelerators) != len(transcode.Accel().Devices) {
+		t.Fatalf("every probed device is served, in a list even when none: %+v", got.Hardware)
+	}
+	got.Gravatar, got.Metadata.Source, got.Metadata.Mode, got.Hardware.Accelerators = nil, nil, nil, nil
+	if !reflect.DeepEqual(got, want) || s.path != "/data/rabbit-ears" {
 		t.Fatalf("%+v sampled %q", got, s.path)
 	}
 	e.expect(200, "PUT", "/settings", e.admin.token, map[string]any{"serverName": "Attic", "tasksPaused": true}, &got)

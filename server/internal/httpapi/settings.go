@@ -32,7 +32,8 @@ func (s *Server) settings() (api.Settings, error) {
 		RequestsEnabled: info.RequestsEnabled, RequestsAutoApprove: info.RequestsAutoApprove,
 		Storage: api.StorageFacts{TranscodeCacheBytes: s.svc.Playback.Engine.Usage(), TranscodeCacheCapBytes: info.TranscodeCacheCapBytes,
 			DiskFreeBytes: int64(f.DiskFree), DiskTotalBytes: int64(f.DiskTotal)}, //nolint:gosec // disk sizes fit int64
-		Hardware: api.HardwareFacts{CpuModel: f.CPUModel, Cores: f.Cores, MemoryBytes: int64(f.MemoryTotal), VideoToolbox: f.VideoToolbox}, //nolint:gosec // memory fits int64
+		Hardware: api.HardwareFacts{CpuModel: f.CPUModel, Cores: f.Cores, MemoryBytes: int64(f.MemoryTotal), VideoToolbox: f.VideoToolbox, //nolint:gosec // memory fits int64
+			Accelerators: accelerators(transcode.Accel())},
 		Metadata: api.MetadataSources{HasTmdbKey: s.svc.TMDB.Configured(), OwnTmdbKey: info.TMDBKey != "", Source: optEnum[api.MetadataSource](info.Metadata.Source),
 			Mode: optEnum[api.MetadataMode](info.Metadata.Mode)}, Email: toEmailSettings(info.Email)}
 	out.Metadata.TmdbConfigured = out.Metadata.HasTmdbKey

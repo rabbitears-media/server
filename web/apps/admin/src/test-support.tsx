@@ -54,6 +54,7 @@ export const serverSettings = {
     cores: 12,
     memoryBytes: 32_000_000_000,
     videoToolbox: true,
+    accelerators: [],
   },
   metadata: { hasTmdbKey: true, ownTmdbKey: true },
   requestsEnabled: false,

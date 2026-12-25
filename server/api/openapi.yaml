@@ -11371,12 +11371,61 @@ components:
 
     HardwareFacts:
       type: object
-      required: [cpuModel, cores, memoryBytes, videoToolbox]
+      required: [cpuModel, cores, memoryBytes, videoToolbox, accelerators]
       properties:
         cpuModel: { type: string }
         cores: { type: integer }
         memoryBytes: { type: integer, format: int64 }
         videoToolbox: { type: boolean, description: VideoToolbox hardware encoding is available. }
+        accelerators:
+          type: array
+          items: { $ref: "#/components/schemas/HardwareAccelerator" }
+          description: The video hardware the server probed at boot, and what each does.
+
+    HardwareAccelerator:
+      type: object
+      required: [id, mechanism, name, vendor, decode, encode, filters, failuresInARow, demoted]
+      properties:
+        id: { type: string }
+        mechanism: { type: string, description: "The mechanism driving the device, as videotoolbox." }
+        name: { type: string }
+        vendor: { type: string, description: "apple, intel, amd or nvidia." }
+        decode: { type: array, items: { $ref: "#/components/schemas/HardwareCodecCell" } }
+        encode:
+          type: array
+          items: { $ref: "#/components/schemas/HardwareCodecCell" }
+          description: Each codec as the server emits it.
+        filters: { type: array, items: { $ref: "#/components/schemas/HardwareFilterRow" } }
+        failuresInARow: { type: integer, description: Hardware runs on the device that failed in a row since boot. }
+        lastFailure: { type: string, description: The last failed run's error; absent when none. }
+        demoted: { type: boolean, description: Enough runs failed in a row that jobs no longer use the device. }
+
+    HardwareCodecCell:
+      type: object
+      required: [codec, variants]
+      properties:
+        codec: { type: string, description: "As ffmpeg names it: h264, hevc, av1, vp9, mpeg2video or prores." }
+        variants: { type: array, items: { $ref: "#/components/schemas/HardwareVariant" } }
+
+    HardwareVariant:
+      type: object
+      required: [bitDepth, chroma, hdr, interlaced, supported, seconds]
+      properties:
+        bitDepth: { type: integer }
+        chroma: { type: string, description: "The subsampling, 420 or 422." }
+        hdr: { type: boolean }
+        interlaced: { type: boolean }
+        supported: { type: boolean }
+        seconds: { type: number, format: double, description: "The probe's wall time, its benchmark; lower is faster." }
+        reason: { type: string, description: Why not supported; absent when supported. }
+
+    HardwareFilterRow:
+      type: object
+      required: [filter, supported]
+      properties:
+        filter: { type: string, enum: [scale, tone_map, deinterlace, upload, download] }
+        supported: { type: boolean }
+        reason: { type: string, description: Why not supported; absent when supported or untried. }
 
     MetadataSources:
       type: object

@@ -7627,6 +7627,53 @@ export interface components {
             memoryBytes: number;
             /** @description VideoToolbox hardware encoding is available. */
             videoToolbox: boolean;
+            /** @description The video hardware the server probed at boot, and what each does. */
+            accelerators: components["schemas"]["HardwareAccelerator"][];
+        };
+        HardwareAccelerator: {
+            id: string;
+            /** @description The mechanism driving the device, as videotoolbox. */
+            mechanism: string;
+            name: string;
+            /** @description apple, intel, amd or nvidia. */
+            vendor: string;
+            decode: components["schemas"]["HardwareCodecCell"][];
+            /** @description Each codec as the server emits it. */
+            encode: components["schemas"]["HardwareCodecCell"][];
+            filters: components["schemas"]["HardwareFilterRow"][];
+            /** @description Hardware runs on the device that failed in a row since boot. */
+            failuresInARow: number;
+            /** @description The last failed run's error; absent when none. */
+            lastFailure?: string;
+            /** @description Enough runs failed in a row that jobs no longer use the device. */
+            demoted: boolean;
+        };
+        HardwareCodecCell: {
+            /** @description As ffmpeg names it: h264, hevc, av1, vp9, mpeg2video or prores. */
+            codec: string;
+            variants: components["schemas"]["HardwareVariant"][];
+        };
+        HardwareVariant: {
+            bitDepth: number;
+            /** @description The subsampling, 420 or 422. */
+            chroma: string;
+            hdr: boolean;
+            interlaced: boolean;
+            supported: boolean;
+            /**
+             * Format: double
+             * @description The probe's wall time, its benchmark; lower is faster.
+             */
+            seconds: number;
+            /** @description Why not supported; absent when supported. */
+            reason?: string;
+        };
+        HardwareFilterRow: {
+            /** @enum {string} */
+            filter: "scale" | "tone_map" | "deinterlace" | "upload" | "download";
+            supported: boolean;
+            /** @description Why not supported; absent when supported or untried. */
+            reason?: string;
         };
         MetadataSources: {
             /** @description A TMDB key is in use, saved in Settings or else from the server's environment; the key itself is never served. */
