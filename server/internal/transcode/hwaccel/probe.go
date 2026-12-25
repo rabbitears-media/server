@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -14,14 +15,17 @@ import (
 	"time"
 )
 
-// Runner runs ffmpeg with args and returns what it wrote; an exit other
-// than zero is an error.
-type Runner func(ctx context.Context, args []string) (stdout, stderr []byte, err error)
+// Runner runs ffmpeg with args, env added to its environment, and returns
+// what it wrote; an exit other than zero is an error.
+type Runner func(ctx context.Context, env, args []string) (stdout, stderr []byte, err error)
 
 // Exec runs the ffmpeg on PATH.
-func Exec(ctx context.Context, args []string) (stdout, stderr []byte, err error) {
+func Exec(ctx context.Context, env, args []string) (stdout, stderr []byte, err error) {
 	var o, e bytes.Buffer
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...) //nolint:gosec // arguments are the prober's own
+	if env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	cmd.Stdout, cmd.Stderr = &o, &e
 	err = cmd.Run()
 	return o.Bytes(), e.Bytes(), err
@@ -145,7 +149,7 @@ func (p Prober) Probe(ctx context.Context) (devices []Matrix, software Matrix, e
 	if len(found) == 0 {
 		return nil, software, nil
 	}
-	encoders, _, _ := p.Run(ctx, []string{"-hide_banner", "-encoders"})
+	encoders, _, _ := p.Run(ctx, nil, []string{"-hide_banner", "-encoders"})
 	samples := map[Codec][]sample{}
 	for _, col := range DecodeColumns {
 		for _, v := range col.Variants {
@@ -240,11 +244,11 @@ func (p Prober) sample(ctx context.Context, encoders string, c Codec, v Variant)
 	if v.HDR {
 		args = append(args, "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc")
 	}
-	if _, stderr, err := p.Run(ctx, append(args, path)); err != nil {
+	if _, stderr, err := p.Run(ctx, nil, append(args, path)); err != nil {
 		return sample{reason: "the " + string(c) + " sample could not be made: " + failure(err, stderr)}
 	}
 	start := p.Now()
-	out, stderr, err := p.Run(ctx, []string{"-hide_banner", "-nostdin", "-v", "error", "-i", path, "-vf", "format=" + SemiPlanar(v), "-f", "framemd5", "-"})
+	out, stderr, err := p.Run(ctx, nil, []string{"-hide_banner", "-nostdin", "-v", "error", "-i", path, "-vf", "format=" + SemiPlanar(v), "-f", "framemd5", "-"})
 	if err != nil {
 		return sample{reason: "the " + string(c) + " sample does not decode in software: " + failure(err, stderr)}
 	}
@@ -288,10 +292,11 @@ func (p Prober) device(ctx context.Context, d Device, samples map[Codec][]sample
 			m.Encode[col.Codec] = append(m.Encode[col.Codec], p.encode(ctx, a, d, col.Codec, v))
 		}
 	}
-	m.Filters[Scale] = p.filter(ctx, a, d, m, samples, H264, sdr8, Frames{Width: 320, Height: 180, Depth: 8}, "scale=w=320:h=180", minScaleSSIM)
-	m.Filters[ToneMap] = p.filter(ctx, a, d, m, samples, HEVC, hdr10, Frames{Width: 640, Height: 360, Depth: 10, ToneMap: true},
+	m.Filters[Scale] = p.filter(ctx, a, d, m, samples, H264, sdr8, Frames{Width: 320, Height: 180, Depth: 8, Out: 8}, "scale=w=320:h=180", minScaleSSIM)
+	m.Filters[ScaleTo8Bit] = p.filter(ctx, a, d, m, samples, HEVC, sdr10, Frames{Width: 320, Height: 180, Depth: 10, Out: 8}, "scale=w=320:h=180", minScaleSSIM)
+	m.Filters[ToneMap] = p.filter(ctx, a, d, m, samples, HEVC, hdr10, Frames{Width: 640, Height: 360, Depth: 10, Out: 8, ToneMap: true},
 		"scale=w=640:h=360:out_transfer=bt709:out_primaries=bt709:out_color_matrix=bt709:intent=perceptual", minToneMapSSIM)
-	m.Filters[Deinterlace] = p.filter(ctx, a, d, m, samples, H264, interlaced, Frames{Width: 640, Height: 360, Depth: 8, Deinterlace: true}, "bwdif", minDeinterlaceSSIM)
+	m.Filters[Deinterlace] = p.filter(ctx, a, d, m, samples, H264, interlaced, Frames{Width: 640, Height: 360, Depth: 8, Out: 8, Deinterlace: true}, "bwdif", minDeinterlaceSSIM)
 	m.Filters[Upload] = anyOK(m.Encode, "no encode took uploaded frames")
 	m.Filters[Download] = anyOK(m.Decode, "no decode was downloaded")
 	return m
@@ -333,7 +338,7 @@ func (p Prober) decode(ctx context.Context, a Adapter, d Device, c Codec, v Vari
 	in := append(append(slices.Clone(a.Init(d)), dec...), "-i", s.path)
 	start := p.Now()
 	if exact(c) {
-		out, stderr, err := p.Run(ctx, append([]string{"-hide_banner", "-nostdin", "-v", "error"}, append(in, "-vf", a.Download(d, v), "-f", "framemd5", "-")...))
+		out, stderr, err := p.Run(ctx, a.Env(d), append([]string{"-hide_banner", "-nostdin", "-v", "error"}, append(in, "-vf", a.Download(d, v, v.Depth), "-f", "framemd5", "-")...))
 		r.Seconds = p.Now().Sub(start).Seconds()
 		switch got := hashes(out); {
 		case err != nil:
@@ -345,11 +350,15 @@ func (p Prober) decode(ctx context.Context, a Adapter, d Device, c Codec, v Vari
 		}
 		return r
 	}
-	ssim, err := p.ssim(ctx, append(in, "-i", s.path), a.Download(d, v), "null", v)
+	ssim, err := p.ssim(ctx, a.Env(d), append(in, "-i", s.path), a.Download(d, v, v.Depth), "null", v)
 	r.Seconds = p.Now().Sub(start).Seconds()
 	r.OK, r.Reason = judge(ssim, err, minDecodeSSIM)
 	return r
 }
+
+// probeBitrate is the rate the encode probes run at, as a conversion runs
+// at its rung's: enough for 720p.
+const probeBitrate = 4_000_000
 
 func (p Prober) encode(ctx context.Context, a Adapter, d Device, c Codec, v Variant) Result {
 	r := Result{Variant: v}
@@ -365,8 +374,9 @@ func (p Prober) encode(ctx context.Context, a Adapter, d Device, c Codec, v Vari
 	}
 	args := append([]string{"-hide_banner", "-nostdin", "-v", "error"}, a.Init(d)...)
 	args = append(append(append(args, "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24", "-frames:v", "48", "-vf", vf), enc...), Profile(c)...)
+	args = append(args, Rate(probeBitrate, 1)...)
 	start := p.Now()
-	_, stderr, err := p.Run(ctx, append(args, "-f", "null", "-"))
+	_, stderr, err := p.Run(ctx, a.Env(d), append(args, "-f", "null", "-"))
 	r.Seconds = p.Now().Sub(start).Seconds()
 	if err != nil {
 		r.Reason = failure(err, stderr)
@@ -377,7 +387,7 @@ func (p Prober) encode(ctx context.Context, a Adapter, d Device, c Codec, v Vari
 }
 
 // filter compares d's chain for f on the sample of v of c, decoded on d,
-// with the software chain sw on the same sample.
+// with the software chain sw on the same sample, at f.Out bits.
 func (p Prober) filter(ctx context.Context, a Adapter, d Device, m Matrix, samples map[Codec][]sample, c Codec, v Variant, f Frames, sw string, floor float64) Result {
 	chain, ok := a.Filter(d, f)
 	if !ok {
@@ -394,7 +404,7 @@ func (p Prober) filter(ctx context.Context, a Adapter, d Device, m Matrix, sampl
 	}
 	in := append(append(slices.Clone(a.Init(d)), a.Decode(d, c)...), "-i", path, "-i", path)
 	start := p.Now()
-	ssim, err := p.ssim(ctx, in, chain+","+a.Download(d, v), sw, v)
+	ssim, err := p.ssim(ctx, a.Env(d), in, chain+","+a.Download(d, v, f.Out), sw, Variant{Depth: f.Out, Chroma: v.Chroma})
 	r := Result{Seconds: p.Now().Sub(start).Seconds()}
 	r.OK, r.Reason = judge(ssim, err, floor)
 	return r
@@ -413,11 +423,11 @@ var ssimAll = regexp.MustCompile(`All:([0-9.]+)`)
 
 // ssim runs inputs, the first through hw and the second through sw, and
 // measures the first against the second in v's software format.
-func (p Prober) ssim(ctx context.Context, inputs []string, hw, sw string, v Variant) (float64, error) {
+func (p Prober) ssim(ctx context.Context, env, inputs []string, hw, sw string, v Variant) (float64, error) {
 	cmp := "format=" + swFormat(v)
 	graph := fmt.Sprintf("[0:v]%s,%s[a];[1:v]%s,%s[b];[a][b]ssim", hw, cmp, sw, cmp)
 	args := append(append([]string{"-hide_banner", "-nostdin", "-nostats"}, inputs...), "-filter_complex", graph, "-f", "null", "-")
-	_, stderr, err := p.Run(ctx, args)
+	_, stderr, err := p.Run(ctx, env, args)
 	if err != nil {
 		return 0, errors.New(failure(err, stderr))
 	}

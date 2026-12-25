@@ -11423,7 +11423,7 @@ components:
       type: object
       required: [filter, supported]
       properties:
-        filter: { type: string, enum: [scale, tone_map, deinterlace, upload, download] }
+        filter: { type: string, enum: [scale, scale_to_8_bit, tone_map, deinterlace, upload, download] }
         supported: { type: boolean }
         reason: { type: string, description: Why not supported; absent when supported or untried. }
 

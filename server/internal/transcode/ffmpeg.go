@@ -99,10 +99,11 @@ func (j Job) hwInput() []string {
 	return in
 }
 
-// accelJob is j's video as the hardware ranking sees it.
+// accelJob is j's video as the hardware ranking sees it. HDR there is PQ
+// alone: HLG is 10-bit SDR to the ranking, so no device tone-maps it.
 func (j Job) accelJob() hwaccel.Job {
 	t := j.Video
-	v := hwaccel.Variant{Depth: 8, Chroma: "420", HDR: t.HDRFormat != ""}
+	v := hwaccel.Variant{Depth: 8, Chroma: "420", HDR: t.HDRFormat != "" && t.HDRFormat != "hlg" && t.ColorTransfer != "arib-std-b67"}
 	if t.BitDepth != nil {
 		v.Depth = *t.BitDepth
 	}
@@ -259,19 +260,16 @@ func streamArgs(j Job, audioIn int, aligned bool) []string {
 				stream(j.Video), size, swToneMap(e), stream(j.Subtitle), size, overlay, pixFmt(j)), "-map", "[out]")
 		case hwDecode:
 			ad, d, _ := j.device()
-			// The ranking decodes on a device only when it scales, and tone-maps
-			// when e does.
-			vf, _ := ad.Filter(d, hwaccel.Frames{Width: j.Rung.Width, Height: j.Rung.Height, Depth: j.accelJob().Variant.Depth, ToneMap: e.ToneMap})
+			// The ranking decodes on a device only when its chain does what e
+			// needs, at the depths it needs.
+			vf, _ := ad.Filter(d, hwaccel.Frames{Width: j.Rung.Width, Height: j.Rung.Height, Depth: j.accelJob().Variant.Depth,
+				Out: hwaccel.OutDepth(outCodec(e)), ToneMap: e.ToneMap})
 			a = append(a, "-map", stream(j.Video), "-vf", vf)
 		default:
 			a = append(a, "-map", stream(j.Video), "-vf", fmt.Sprintf("scale=w=%d:h=%d%s,format=%s", j.Rung.Width, j.Rung.Height, swToneMap(e), pixFmt(j)))
 		}
 		if convert {
-			a = append(a, videoEncoder(j)...)
-			b := j.Rung.Bitrate
-			// A huge GOP leaves the forced boundary keyframes as the only ones.
-			a = append(a, "-b:v", strconv.FormatInt(b, 10), "-maxrate", strconv.FormatInt(b, 10), "-bufsize", strconv.FormatInt(2*b, 10),
-				"-g", "100000", "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%d)", SegmentSeconds))
+			a = append(append(a, videoEncoder(j)...), hwaccel.Rate(j.Rung.Bitrate, SegmentSeconds)...)
 		}
 	}
 	if j.Audio != nil {
@@ -429,10 +427,7 @@ func swToneMap(e *session.PlanEntry) string {
 // pixFmt is the software pixel format j's encoder takes, followed on a
 // device by the chain that uploads it there.
 func pixFmt(j Job) string {
-	depth := 8
-	if j.Entry.VideoCodec == "hevc" {
-		depth = 10
-	}
+	depth := hwaccel.OutDepth(outCodec(j.Entry))
 	if a, d, ok := j.device(); ok {
 		pix, up := a.Upload(d, depth)
 		if up != "" {

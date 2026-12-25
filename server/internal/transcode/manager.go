@@ -598,6 +598,9 @@ func (m *Manager) start(st Stream, n int) (*encoder, error) {
 	args := Args(j)
 	//nolint:gosec // arguments are built from probed facts and server paths
 	cmd := exec.Command("ffmpeg", args...)
+	if env := j.Pipeline.Env(); env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	e := &encoder{key: st.Key, dir: dir, ts: j.Entry.TS, start: n, begun: time.Now().Truncate(time.Second), cmd: cmd, done: make(chan struct{}), stderr: &stderrTail{}, newest: n, ahead: m.ahead(st), reach: m.cfg.Reach, asked: time.Now(), seg: n}
 	if j.gops() {
 		e.bounds = j.Bounds
@@ -620,7 +623,7 @@ func (m *Manager) start(st Stream, n int) (*encoder, error) {
 		}
 		// A run stopped on purpose says nothing of its device.
 		if !e.killed.Load() {
-			m.record(j.Pipeline, failed, e.err)
+			m.record(j.Pipeline, failed, e.err, e.stderr.String())
 		}
 		m.Rest(st.SessionID)
 	}()
@@ -715,10 +718,14 @@ func keyframeAudio(j Job) *int64 {
 	return &k
 }
 
-// record counts a run on p's device as failed with err, or as working.
-func (m *Manager) record(p hwaccel.Pipeline, failed bool, err error) {
+// record counts a run on p's device as failed with err, saying stderr, or
+// as working. A run that failed only because the device was busy counts
+// as neither.
+func (m *Manager) record(p hwaccel.Pipeline, failed bool, err error, stderr string) {
 	switch {
 	case p.Device == nil:
+	case failed && p.Busy(stderr):
+		logstore.Log("transcode").Warn(fmt.Sprintf("Hardware pipeline on %s was busy", p.Device.Name), "device", p.Device.ID)
 	case failed:
 		m.accel().Fail(p.Device.ID, err)
 		f := m.accel().Failures(p.Device.ID)

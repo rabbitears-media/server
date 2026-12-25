@@ -11,7 +11,7 @@ type Job struct {
 	Source  Codec
 	Variant Variant // of the source
 	Output  Codec   // H264 or HEVC
-	ToneMap bool    // HDR to SDR on the way
+	ToneMap bool    // HDR to SDR on the way, which a device does only from PQ
 	// Software is set when the frames come out of a software filter
 	// graph, as when a subtitle is burned in, so no device decodes.
 	Software bool
@@ -31,6 +31,21 @@ func (p Pipeline) Adapter() Adapter {
 		return nil
 	}
 	return lookup(p.Device.Adapter)
+}
+
+// Env is the variables ffmpeg adds to its environment to run on p's
+// device; nil for software.
+func (p Pipeline) Env() []string {
+	if p.Device == nil {
+		return nil
+	}
+	return p.Adapter().Env(*p.Device)
+}
+
+// Busy reports whether a run on p that failed, saying stderr, failed only
+// because p's device was busy; software never is.
+func (p Pipeline) Busy(stderr string) bool {
+	return p.Device != nil && p.Adapter().Busy(*p.Device, stderr)
 }
 
 // demoteAfter is how many runs in a row a device fails before jobs stop
@@ -59,8 +74,8 @@ func NewState(devices []Matrix, software Matrix) *State {
 
 // Pipelines ranks the ways to convert j, fastest by the probes first:
 // every device that encodes j's output and is not demoted, decoding there
-// when it decodes j's source and scales, and tone-maps if j does, then
-// software, always last.
+// when it decodes j's source and filters it as j needs, then software,
+// always last.
 func (s *State) Pipelines(j Job) []Pipeline {
 	var out []Pipeline
 	sw, _ := s.Software.decodes(j.Source, j.Variant)
@@ -71,8 +86,7 @@ func (s *State) Pipelines(j Job) []Pipeline {
 			continue
 		}
 		p := Pipeline{Device: &m.Device, Seconds: enc.Seconds + sw.Seconds}
-		filters := m.Filters[Scale].OK && (!j.ToneMap || m.Filters[ToneMap].OK)
-		if dec, ok := m.decodes(j.Source, j.Variant); ok && filters && !j.Software {
+		if dec, ok := m.decodes(j.Source, j.Variant); ok && m.filters(j) && !j.Software {
 			p.Decode, p.Seconds = true, enc.Seconds+dec.Seconds
 		}
 		out = append(out, p)
@@ -81,6 +95,20 @@ func (s *State) Pipelines(j Job) []Pipeline {
 		return cmp.Or(cmp.Compare(a.Seconds, b.Seconds), cmp.Compare(a.Device.ID, b.Device.ID))
 	})
 	return append(out, Pipeline{})
+}
+
+// filters reports whether m's chain takes j's frames from its decode to
+// its encoder: scaling, handing 10-bit frames on to an 8-bit encoder, and
+// tone-mapping, each as probed.
+func (m Matrix) filters(j Job) bool {
+	ok := m.Filters[Scale].OK
+	switch {
+	case j.ToneMap:
+		ok = ok && j.Variant.HDR && m.Filters[ToneMap].OK
+	case j.Variant.Depth > OutDepth(j.Output):
+		ok = ok && m.Filters[ScaleTo8Bit].OK
+	}
+	return ok
 }
 
 // Encodes reports whether any device not demoted encodes c.

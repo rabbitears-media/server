@@ -27,8 +27,15 @@ func (videoToolbox) Decode(_ Device, c Codec) []string {
 }
 
 // Download names the frames' own format, the only one VideoToolbox hands
-// over.
-func (videoToolbox) Download(_ Device, v Variant) string { return "hwdownload,format=" + SemiPlanar(v) }
+// over, and converts to depth bits in software, as the encoders convert
+// inside.
+func (videoToolbox) Download(_ Device, v Variant, depth int) string {
+	vf := "hwdownload,format=" + SemiPlanar(v)
+	if depth != v.Depth {
+		vf += ",format=" + SemiPlanar(Variant{Depth: depth, Chroma: v.Chroma})
+	}
+	return vf
+}
 
 func (videoToolbox) Upload(_ Device, depth int) (string, string) {
 	if depth > 8 {
@@ -38,7 +45,8 @@ func (videoToolbox) Upload(_ Device, depth int) (string, string) {
 }
 
 // Filter scales with scale_vt, which tone-maps as it converts colors and
-// keeps the frames' depth.
+// keeps the frames' depth: VideoToolbox's encoders take frames of either
+// depth, and convert them to their profile's.
 func (videoToolbox) Filter(_ Device, f Frames) (string, bool) {
 	vf := fmt.Sprintf("scale_vt=w=%d:h=%d", f.Width, f.Height)
 	if f.ToneMap {
@@ -59,3 +67,7 @@ func (videoToolbox) Encode(_ Device, c Codec) []string {
 	}
 	return nil
 }
+
+func (videoToolbox) Env(Device) []string { return nil }
+
+func (videoToolbox) Busy(Device, string) bool { return false }

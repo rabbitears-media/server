@@ -7670,7 +7670,7 @@ export interface components {
         };
         HardwareFilterRow: {
             /** @enum {string} */
-            filter: "scale" | "tone_map" | "deinterlace" | "upload" | "download";
+            filter: "scale" | "scale_to_8_bit" | "tone_map" | "deinterlace" | "upload" | "download";
             supported: boolean;
             /** @description Why not supported; absent when supported or untried. */
             reason?: string;
