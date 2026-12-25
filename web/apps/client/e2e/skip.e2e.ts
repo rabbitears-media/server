@@ -79,7 +79,7 @@ test.beforeAll(async ({ request }) => {
         await (await request.get(`${api}/media-files?itemId=${e.id}`, { headers })).json()
       ).items;
       const intro = files[0]?.segments?.find((s: Segment) => s.kind === "intro");
-      expect(intro, `episode ${e.episodeNumber}'s intro`).toBeTruthy();
+      expect(intro, `intro of episode ${e.episodeNumber}`).toBeTruthy();
       episodes.set(e.episodeNumber, { id: e.id, intro });
     }
   }).toPass({ timeout: 180_000, intervals: [3000] });
