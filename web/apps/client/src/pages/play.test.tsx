@@ -97,21 +97,22 @@ const episodeFile = (segments?: unknown[]) => ({
 });
 const skipControl = () => screen.queryByRole("button", { name: /^Skip (Intro|Credits)$/ });
 /**
- * The element's playhead, 1000 s long, as a browser moves it: a seek tells of it, and reaching
- * the end ends playback. to plays on to s.
+ * The element's playhead as a browser moves it: a seek tells of it, and reaching the end ends
+ * playback. to plays on to s.
  */
-const playhead = (at = 0) => {
+const playhead = (at = 0, length = 1000) => {
   let now = at;
   Object.defineProperty(video(), "currentTime", {
     configurable: true,
     get: () => now,
     set: (v: number) => {
       now = v;
-      for (const e of ["seeked", "timeupdate", ...(v >= 1000 ? ["ended"] : [])])
+      for (const e of ["seeked", "timeupdate", ...(v >= length ? ["ended"] : [])])
         video().dispatchEvent(new Event(e));
     },
   });
-  Object.defineProperty(video(), "duration", { configurable: true, get: () => 1000 });
+  Object.defineProperty(video(), "duration", { configurable: true, get: () => length });
+  Object.defineProperty(video(), "ended", { configurable: true, get: () => now >= length });
   return {
     at: () => now,
     to: (s: number) =>
@@ -857,6 +858,45 @@ describe("skip segments", () => {
     expect(document.querySelector(".upnext")!.textContent).toContain("Next up: T22 in 10s");
   });
 
+  it("lets Skip Credits go at the end, where the element runs a little short of the credits", async () => {
+    await playing({}, [segment(1, "credits", 900_000, 1_000_000)], {
+      [`GET /profiles/${uid(1)}/up-next/${uid(5)}`]: {
+        itemId: uid(22),
+        kind: "movie",
+        title: "T22",
+      },
+    });
+    await until(() => screen.queryByRole("button", { name: "Next" }));
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const p = playhead(0, 999.99);
+    p.to(950);
+    expect(skipControl()!.textContent).toBe("Skip Credits");
+    p.to(999.99);
+    expect(skipControl()).toBeNull();
+    // The last timeupdate can come before the end.
+    p.to(999.9);
+    expect(skipControl()).not.toBeNull();
+    fire("ended");
+    expect(skipControl()).toBeNull();
+    key("s");
+    expect(p.at()).toBe(999.9);
+  });
+
+  it("still skips by auto an intro the seek bar was dragged across and let go of before", async () => {
+    const p = await playing({ introSkip: "auto" });
+    const bar = document.querySelector<HTMLElement>(".seek")!;
+    bar.getBoundingClientRect = () => ({ left: 0, width: 1000 }) as DOMRect;
+    const drag = (type: string, x: number, on: EventTarget = window) =>
+      act(() => void on.dispatchEvent(new MouseEvent(type, { clientX: x })));
+    drag("pointerdown", 1, bar);
+    drag("pointermove", 30);
+    drag("pointermove", 2);
+    drag("pointerup", 2);
+    expect(p.at()).toBe(2);
+    p.to(5.25);
+    expect(p.at()).toBe(60);
+  });
+
   it("skips with S, Enter and Space on the control, while Space elsewhere still plays", async () => {
     let plays = 0;
     HTMLMediaElement.prototype.play = async () => void plays++;
@@ -1162,6 +1202,37 @@ describe("Watch Together", () => {
     act(() => skipControl()!.click());
     await until(() => states().length === 1);
     expect(states()[0].body).toMatchObject({ playing: false, positionMs: 60_000 });
+  });
+
+  it("never skips an intro it showed Skip for once this device leaves", async () => {
+    await open(() => wt({ positionMs: 10_000 }), {
+      "GET /me": { ...me(1), profiles: [acct(1, "Helga", "adult", { introSkip: "auto" })] },
+      "GET /media-files": page([episodeFile([segment(0, "intro", 5_000, 60_000)])]),
+      "POST /playback/sessions": () => json(stream({ mediaFileId: uid(9) }), 201),
+    });
+    const p = playhead(10);
+    p.to(10.25);
+    expect(skipControl()!.textContent).toBe("Skip Intro");
+    act(() => chip().querySelector<HTMLElement>(".leave")!.click());
+    await until(() => deletes().length === 1);
+    p.to(10.5);
+    expect(p.at()).toBe(10.5);
+    expect(skipControl()!.textContent).toBe("Skip Intro");
+  });
+
+  it("skips credits that run to the end to just short of it, so the others follow too", async () => {
+    const states = () => calls.filter((c) => c.key === `PUT /watch-together/${uid(3)}/state`);
+    await open(() => wt({ positionMs: 950_000 }), {
+      "GET /media-files": page([episodeFile([segment(1, "credits", 900_000, 998_000)])]),
+      "POST /playback/sessions": () => json(stream({ mediaFileId: uid(9) }), 201),
+      [`PUT /watch-together/${uid(3)}/state`]: () => wt({ positionMs: 999_000, version: 2 }),
+    });
+    const p = playhead(950);
+    p.to(950.25);
+    act(() => skipControl()!.click());
+    await until(() => states().length === 1);
+    expect(states()[0].body).toMatchObject({ playing: false, positionMs: 999_000 });
+    expect(deletes()).toHaveLength(0);
   });
 
   it("starts a session ended in a long pause again, and the viewer's play still reaches the others", async () => {

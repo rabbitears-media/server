@@ -21,6 +21,12 @@ describe("segmentAt", () => {
     expect(segmentAt([intro, credits], 60_000)).toBeUndefined();
     expect(segmentAt([intro, credits], 920_000)).toBe(credits);
   });
+
+  it("ends at the file's end where that comes first", () => {
+    const toEnd = seg("c", "credits", 900_000, 1_000_000);
+    expect(segmentAt([toEnd], 999_980, 999_990)).toBe(toEnd);
+    expect(segmentAt([toEnd], 999_990, 999_990)).toBeUndefined();
+  });
 });
 
 describe("skipMode", () => {
@@ -39,12 +45,19 @@ describe("skipTo", () => {
     expect(skipTo(seg("c", "credits", 900_000, 994_999), 1_000_000)).toBe(994_999);
     expect(skipTo(seg("i", "intro", 900_000, 999_000), 1_000_000)).toBe(999_000);
   });
+
+  it("lands short of the file's end in a Watch together, so the seek reaches everyone", () => {
+    expect(skipTo(seg("c", "credits", 900_000, 998_000), 1_000_000, true)).toBe(999_000);
+    expect(skipTo(intro, 1_000_000, true)).toBe(60_000);
+  });
 });
 
 describe("Skips", () => {
-  const skips = (intro: SkipMode, credits: SkipMode = "button") =>
-    new Skips([seg("i", "intro", 5_000, 60_000), seg("c", "credits", 900_000, 940_000)], (k) =>
-      k === "intro" ? intro : credits,
+  const skips = (intro: SkipMode, credits: SkipMode = "button", together = () => false) =>
+    new Skips(
+      [seg("i", "intro", 5_000, 60_000), seg("c", "credits", 900_000, 940_000)],
+      (k) => (k === "intro" ? intro : credits),
+      together,
     );
 
   it("shows the control inside a segment by button, and nothing outside or by off", () => {
@@ -66,5 +79,14 @@ describe("Skips", () => {
     s.seeked(30_000);
     s.seeked(200_000);
     expect(s.at(30_000)).toEqual({ show: expect.objectContaining({ id: "i" }) });
+  });
+
+  it("shows the control by auto in a Watch together, and never skips one it showed after", () => {
+    let together = true;
+    const s = skips("auto", "auto", () => together);
+    expect(s.at(10_000)).toEqual({ show: expect.objectContaining({ id: "i" }) });
+    together = false;
+    expect(s.at(10_250)).toEqual({ show: expect.objectContaining({ id: "i" }) });
+    expect(s.at(900_250).skip?.id).toBe("c");
   });
 });
