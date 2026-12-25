@@ -24,6 +24,7 @@ type encoder struct {
 	err      error
 	killed   atomic.Bool // stopped on purpose, so its exit is not a failure
 	stderr   *stderrTail
+	device   string // ID of the device the run converts on; empty for software
 	mu       sync.Mutex
 	newest   int       // newest segment requested
 	ahead    int       // segments written past newest before the run pauses
