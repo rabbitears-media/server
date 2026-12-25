@@ -147,7 +147,8 @@ func backup(ctx context.Context, conn *sql.Conn, v int) error {
 	if _, err := conn.ExecContext(ctx, `VACUUM INTO ?`, tmp); err != nil {
 		return err
 	}
-	f, err := os.Open(tmp) //nolint:gosec // the copy just written beside the database
+	// Windows flushes only a handle opened for writing.
+	f, err := os.OpenFile(tmp, os.O_RDWR, 0) //nolint:gosec // the copy just written beside the database
 	if err != nil {
 		return err
 	}
