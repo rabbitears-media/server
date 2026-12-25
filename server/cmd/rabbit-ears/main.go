@@ -376,16 +376,18 @@ func main() {
 		}
 		return
 	}
-	if err := run(context.Background()); err != nil {
+	if err := run(context.Background(), os.Interrupt, syscall.SIGTERM); err != nil {
 		slog.Error("rabbit-ears stopped", "err", err)
 		os.Exit(1)
 	}
 }
 
-// run serves until SIGINT or SIGTERM or the end of parent, then stops
-// accepting, drains requests, stops the scheduler, watcher and discovery
-// responder, kills running encoders and closes the database, in that order.
-func run(parent context.Context) error {
+// run serves until parent ends or one of the stopOn signals arrives, then
+// stops accepting, drains requests, stops the scheduler, watcher and
+// discovery responder, kills running encoders and closes the database, in
+// that order. A Windows service takes no signals: Go turns any user's
+// logoff into SIGTERM there.
+func run(parent context.Context, stopOn ...os.Signal) error {
 	public, err := publicURL()
 	if err != nil {
 		return err
@@ -481,7 +483,13 @@ func run(parent context.Context) error {
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+	var ctx context.Context
+	var stop context.CancelFunc
+	if len(stopOn) > 0 {
+		ctx, stop = signal.NotifyContext(parent, stopOn...)
+	} else {
+		ctx, stop = context.WithCancel(parent)
+	}
 	defer stop()
 	var bg sync.WaitGroup
 	bg.Add(7)

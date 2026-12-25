@@ -136,8 +136,6 @@ func TestServerReportsThePublicURLItStartedWith(t *testing.T) {
 	}
 }
 
-// TestHelperServer is the server itself, started by the shutdown test in a
-// child process.
 // serveAttr starts each server serve runs; Windows sets it.
 var serveAttr *syscall.SysProcAttr
 
@@ -146,6 +144,8 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// TestHelperServer is the server itself, started by the shutdown test in a
+// child process.
 func TestHelperServer(t *testing.T) {
 	if os.Getenv("RABBIT_EARS_TEST_SERVER") != "1" {
 		t.Skip("child process only")
