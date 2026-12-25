@@ -55,11 +55,15 @@ func TestDiskUsage(t *testing.T) {
 	}
 }
 
-// Go ignores TZ on Windows, keeping local time in the zone Windows
-// reports, which has no IANA name.
-func TestTimeZoneHasNoName(t *testing.T) {
+// The zone named is the one Windows keeps local time in, which Go follows
+// whatever TZ says.
+func TestTimeZoneIsLocalTime(t *testing.T) {
 	t.Setenv("TZ", "Asia/Tokyo")
-	if got := TimeZone(); got != "" {
-		t.Fatalf("%q", got)
+	name := TimeZone()
+	zone, err := time.LoadLocation(name)
+	now := time.Now()
+	_, here := now.Zone()
+	if _, there := now.In(zone).Zone(); name == "" || err != nil || there != here {
+		t.Fatalf("%q is not local time: %v", name, err)
 	}
 }
