@@ -60,3 +60,9 @@ jobs:
     with:
       stack: web
       tests: '["test-unit", "test-e2e-chrome", "test-e2e-firefox", "test-e2e-webkit"]'
+
+  qsv:
+    needs: checks
+    uses: ./.github/workflows/hwaccel-options.yaml
+    with:
+      adapter: qsv
