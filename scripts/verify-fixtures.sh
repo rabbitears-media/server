@@ -57,4 +57,20 @@ for f in "$bench/poster.jpg" "$bench/tvshow.nfo" "$first.nfo" "$first.info.json"
     "$bench/Season 2020/s2020e040100 - Unfinished.mp4.part" "$bench/Season 2020/s2020e050100 - Audio Only.m4a"; do
     [ -s "$f" ] || fail "missing $f"
 done
+# The skip-segments library; the detector's tests hold where each file's
+# intro and credits lie, so each file must last as long as they expect.
+segs="segments/TV"
+hill="$segs/Signal Hill/Season 01/Signal Hill - S01E0"
+for want in "${hill}1.mkv:180" "${hill}2.mkv:183.3" "${hill}3.mkv:187.65" "${hill}5.mkv:182.85" "${hill}6.mkv:185.1" \
+    "$segs/Tidewater/Season 01/Tidewater - S01E01.mkv:150" "$segs/Tidewater/Season 01/Tidewater - S01E02.mkv:150" \
+    "$segs/Tidewater/Season 01/Tidewater - S01E03.mkv:150" "$segs/Lantern Row/Season 01/Lantern Row - S01E01.mkv:150" \
+    "segments/Movies/Quiet Harbor (2024)/Quiet Harbor (2024).mkv:150" "$segs/Chapter Bay/Season 01/Chapter Bay - S01E01.mkv:150"; do
+    f="${want%:*}"
+    expect "$(probe "$f" v stream=codec_name) $(probe "$f" a stream=codec_name)" "h264 aac" "segments streams $f"
+    ffprobe -v error -show_entries format=duration -of csv=p=0 "$f" | awk -v d="${want##*:}" '{ exit !($1 > d - 0.25 && $1 < d + 0.25) }' \
+        || fail "$f not ${want##*:}s"
+done
+[ ! -e "${hill}4.mkv" ] || fail "Signal Hill S01E04 must be missing"
+expect "$(ffprobe -v error -show_entries chapter=start_time,end_time:chapter_tags=title -of csv=p=0 \
+    "$segs/Chapter Bay/Season 01/Chapter Bay - S01E01.mkv" | sed -n 2p)" "8.000000,38.000000,Opening" "chapter bay opening"
 echo "fixtures ok"
