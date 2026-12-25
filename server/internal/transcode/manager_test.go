@@ -1036,6 +1036,13 @@ func TestKeyframeFileDecodingBeforeItsBoundStartsItsSegment(t *testing.T) {
 	}
 	bounds := append(make([]Bound, 55), Bound{343.515}, Bound{348.27}, Bound{358.28}, Bound{363.243})
 	e := &encoder{dir: dir, start: 55, seg: 55, scale: scale, bounds: bounds}
+	// The segment still being written stays open, which Windows will not
+	// let the temp folder's removal delete.
+	t.Cleanup(func() {
+		if e.part != nil {
+			_ = e.part.Close()
+		}
+	})
 	e.assemble()
 	for n, gops := range map[int]int{55: 1, 56: 1, 57: 1} {
 		b, err := os.ReadFile(filepath.Join(dir, SegmentName(n))) //nolint:gosec // test temp path
