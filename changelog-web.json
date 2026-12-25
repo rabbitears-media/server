@@ -3,7 +3,8 @@
     "date": "2026-12-24",
     "changes": [
       "A title's watched mark shows how much is watched: a dot until it is started, then a ring with a slice for what is left, in steps of 5%, and its label says how much, as in 35% watched.",
-      "A details page's Watched button keeps the text color once the title is watched, as the Favorite star does when off."
+      "A details page's Watched button keeps the text color once the title is watched, as the Favorite star does when off.",
+      "A name ending in s takes an apostrophe alone wherever the app or the admin says whose something is, as in Enter Chris’ PIN."
     ]
   },
   {
