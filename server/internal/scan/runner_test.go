@@ -788,3 +788,60 @@ func TestDiscoverTaskRunsDaily(t *testing.T) {
 		t.Fatalf("%+v %v", last, err)
 	}
 }
+
+// The Skip segments task, when set, runs last of the tasks a tick finds
+// due, waits while Busy unless requested, gives way while Busy, and is due
+// again when it gives way.
+func TestSkipSegmentsTask(t *testing.T) {
+	e := newEnv(t, library.Movies, "")
+	r, tasks := newRunner(t, e)
+	must(t, r.Sync())
+	if _, err := tasks.ByName("Skip segments"); err == nil {
+		t.Fatal("no task without Segments")
+	}
+	busy, gaveWay := false, []bool{}
+	r.Busy = func() bool { return busy }
+	r.Segments = func(_ context.Context, progress func(float64), yield func() bool) (string, bool, error) {
+		progress(0.5)
+		more := yield()
+		gaveWay = append(gaveWay, more)
+		if more {
+			return "1 file, more to do", true, nil
+		}
+		return "2 files", false, nil
+	}
+	must(t, r.Sync())
+	sg, err := tasks.ByName("Skip segments")
+	if err != nil || sg.Kind != SegmentsKind || sg.IntervalSeconds != nil || !sg.Enabled || sg.NextRunAt == nil {
+		t.Fatalf("an on-demand task, due at once: %+v %v", sg, err)
+	}
+	must(t, r.Tick(context.Background()))
+	pt, _ := tasks.ByName("Seek previews")
+	prev, _ := tasks.LastRun(pt.ID)
+	run, err := tasks.LastRun(sg.ID)
+	if err != nil || run.Summary != "2 files" || run.ID.Compare(prev.ID) < 0 {
+		t.Fatalf("after Seek previews: %+v %+v %v", run, prev, err)
+	}
+
+	busy = true
+	must(t, r.makeDue(SegmentsKind))
+	must(t, r.Tick(context.Background()))
+	if again, _ := tasks.LastRun(sg.ID); again.ID != run.ID {
+		t.Fatal("a due run waits while busy")
+	}
+	must(t, tasks.RequestRun(sg.ID, *e.clock))
+	must(t, r.Tick(context.Background()))
+	run, _ = tasks.LastRun(sg.ID)
+	if sg, _ = tasks.ByName("Skip segments"); run.Summary != "1 file, more to do" || run.Status != task.Succeeded || sg.NextRunAt == nil {
+		t.Fatalf("a requested run starts, gives way and is due again: %+v %+v", run, sg)
+	}
+	must(t, r.Tick(context.Background()))
+	if again, _ := tasks.LastRun(sg.ID); again.ID != run.ID {
+		t.Fatal("still busy")
+	}
+	busy = false
+	must(t, r.Tick(context.Background()))
+	if again, _ := tasks.LastRun(sg.ID); again.Summary != "2 files" || len(gaveWay) != 3 || !gaveWay[1] || gaveWay[2] {
+		t.Fatalf("it carries on once idle: %+v %v", again, gaveWay)
+	}
+}

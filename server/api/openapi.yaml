@@ -8792,6 +8792,18 @@ components:
           description: >-
             Always present. How far a player's skip back control jumps; 10
             for a new profile. Set with setProfilePreferences.
+        introSkip:
+          $ref: "#/components/schemas/SkipMode"
+          description: >-
+            Always present. What a player does in a file's intro
+            (MediaSegment kind intro); button for a new profile. Set with
+            setProfilePreferences.
+        creditsSkip:
+          $ref: "#/components/schemas/SkipMode"
+          description: >-
+            Always present. What a player does in a file's credits
+            (MediaSegment kind credits); button for a new profile. Set
+            with setProfilePreferences.
         homeRows:
           type: array
           description: >-
@@ -8863,6 +8875,12 @@ components:
         skipBackSeconds:
           $ref: "#/components/schemas/SkipSeconds"
           description: The active profile's own, or an adult's for a kid of the household.
+        introSkip:
+          $ref: "#/components/schemas/SkipMode"
+          description: The active profile's own, or an adult's for a kid of the household.
+        creditsSkip:
+          $ref: "#/components/schemas/SkipMode"
+          description: The active profile's own, or an adult's for a kid of the household.
         homeRows:
           type: array
           maxItems: 5
@@ -8925,6 +8943,15 @@ components:
             row, which move and show together.
           enum: [next_up, on_now, occasion, recently_added, new_videos]
         enabled: { type: boolean }
+
+    SkipMode:
+      type: string
+      description: >-
+        What a player does while the playhead is in a MediaSegment of a
+        kind: button offers its Skip control (Skip Intro, Skip Credits);
+        auto skips it by itself; off does neither. Any other value is a
+        bad_request.
+      enum: [button, auto, "off"]
 
     SkipSeconds:
       type: integer
@@ -10415,6 +10442,13 @@ components:
         chapters:
           type: array
           items: { $ref: "#/components/schemas/Chapter" }
+        segments:
+          type: array
+          description: >-
+            The file's intro and credits, by startMs, while the server's
+            skipSegments setting is on; absent while it is off. The Skip
+            segments task writes them; read-only here.
+          items: { $ref: "#/components/schemas/MediaSegment" }
         missingAt:
           type: string
           format: date-time
@@ -10614,6 +10648,38 @@ components:
         channelLayout: { type: string }
         sampleRate: { type: integer }
         subtitleIsText: { type: boolean }
+
+    MediaSegment:
+      type: object
+      description: |
+        A stretch of a file a viewer may skip: its intro or its credits.
+        Every player treats one alike, by the playing profile's introSkip
+        or creditsSkip:
+        - While the playhead is at or past startMs and before endMs, button
+          shows the Skip control, Skip Intro or Skip Credits; off shows
+          nothing.
+        - Auto skips the segment by itself, once per playback, when play
+          starts in it or plays into it; a seek by the viewer into it
+          shows the Skip control instead, as button does.
+        - Skipping seeks to endMs, except credits that end within 5 s of
+          the file's end: those end playback, as reaching the end does, so
+          Up next follows.
+        - In a Watch together auto shows the Skip control instead; a
+          member's skip is a seek, which every member follows.
+        - A station's stream offers no skip.
+      required: [id, kind, startMs, endMs, source]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        kind: { type: string, enum: [intro, credits] }
+        startMs: { type: integer, format: int64 }
+        endMs: { type: integer, format: int64 }
+        source:
+          type: string
+          enum: [audio, chapter]
+          description: >-
+            audio: the file's audio shares it with other episodes of the
+            season. chapter: a chapter's title names it, as Intro, Opening,
+            Credits or Ending.
 
     Chapter:
       type: object
@@ -11198,9 +11264,9 @@ components:
       description: |
         Server settings. Only serverName, tasksPaused, gravatar, the
         read-ahead, the transcode limit and cache cap, the metadata source
-        and mode, the write-only TMDB key, requests, automatic approval and
-        email are editable.
-      required: [serverName, tasksPaused, dataDir, port, databasePath, storage, hardware, metadata, maxTranscodes, transcodeCacheCapBytes, readAheadSeconds, requestsEnabled, requestsAutoApprove, email]
+        and mode, the write-only TMDB key, requests, automatic approval,
+        skip segments and email are editable.
+      required: [serverName, tasksPaused, dataDir, port, databasePath, storage, hardware, metadata, maxTranscodes, transcodeCacheCapBytes, readAheadSeconds, requestsEnabled, requestsAutoApprove, skipSegments, email]
       properties:
         serverName: { type: string }
         tasksPaused:
@@ -11258,6 +11324,19 @@ components:
             Whether a new request starts approved instead of pending. Starts
             off. It stands whether or not requests are on, and removing the
             TMDB key leaves it. Turning it on leaves pending requests pending.
+        skipSegments:
+          type: boolean
+          description: >-
+            Whether the server finds the intros and credits of episodes and
+            movies (MediaFile.segments) for players to skip. Starts off.
+            While on, the Skip segments task analyzes each file not yet
+            analyzed as it stands on disk: an episode's audio against other
+            episodes of its season, and any file's chapter titles. It runs
+            after each library scan, after the other tasks a scan makes due,
+            gives way to them and to video transcodes, and decodes audio at
+            the lowest CPU priority, one file at a time. While off it
+            analyzes nothing and files show no segments; those found are
+            kept for when it is on again.
         email: { $ref: "#/components/schemas/EmailSettings" }
 
     SettingsInput:
@@ -11307,6 +11386,9 @@ components:
         requestsAutoApprove:
           type: boolean
           description: Absent keeps the setting. Needs neither requests on nor a TMDB key.
+        skipSegments:
+          type: boolean
+          description: Absent keeps the setting. Turning it on makes the Skip segments task due.
         email: { $ref: "#/components/schemas/EmailSettingsInput" }
 
     EmailSettings:

@@ -250,6 +250,9 @@ var V1 = Schema{
 			"pixel_format", "color_primaries", "color_transfer", "hdr_format", "channels", "channel_layout", "sample_rate",
 			"subtitle_is_text")},
 		{Name: "chapter", Source: "chapter", Key: []string{"id"}, Cols: plain("id", "media_file_id", "position", "start_ms", "end_ms", "title")},
+		// Only while the skip_segments setting is on, as files show them.
+		{Name: "media_segment", Source: "media_segment", Key: []string{"id"}, Cols: plain("id", "media_file_id", "kind", "start_ms", "end_ms",
+			"source"), Scope: `(SELECT skip_segments FROM server_info WHERE id = 1) = 1`},
 		// Only active occasions. One without a month and day names, as its
 		// holiday, the key of its dates in the snapshot's holiday_date.
 		{Name: "occasion", Source: "occasion", Key: []string{"id"}, Cols: append(plain("id", "name"),
@@ -279,7 +282,7 @@ var V1 = Schema{
 		{Name: "account", Source: "account", Key: []string{"id"}, Cols: slices.Concat(plain("id", "kind", "email", "name", "is_admin",
 			"household_id", "birthday", "filter_mode", "movie_ceiling", "tv_ceiling", "revoked_at", "created_at", "modified_at"),
 			editors, plain("hide_kids_content", "color", "no_autoplay", "no_gravatar", "skip_forward_seconds", "skip_back_seconds",
-				"audio_language", "subtitle_language"),
+				"audio_language", "subtitle_language", "intro_skip", "credits_skip"),
 			[]Col{{Name: "has_pin", Expr: `COALESCE(pin_hash, '') <> ''`, Watch: []string{"pin_hash"}}, pending}),
 			Scope: `id IN (` + members + `)`},
 		// The other accounts members see, as a share shows them.
@@ -413,10 +416,11 @@ var V1 = Schema{
 		"edition":         {"created_at", "modified_at"},
 		"track":           {"dv_profile", "created_at", "modified_at"},
 		"chapter":         {"thumbnail_path", "created_at", "modified_at"},
+		"media_segment":   {"created_at", "modified_at"},
 		"station_program": {"created_at", "modified_at"},
 		"server_info": {"created_at", "modified_at", "tasks_paused", "tmdb_key", "gravatar", "read_ahead_seconds", "max_transcodes",
 			"transcode_cache_cap_bytes", "requests_enabled", "requests_auto_approve", "email_enabled", "smtp_host", "smtp_port", "smtp_encryption", "smtp_username", "smtp_password",
-			"email_from", "server_id", "tls_key", "tls_certificate", "created_by", "modified_by"},
+			"email_from", "server_id", "tls_key", "tls_certificate", "created_by", "modified_by", "skip_segments"},
 		"account":          {"pin_failures", "pin_locked_until"},
 		"household_member": {"created_at"},
 		// A station's time range and a cover show no audit field in a
@@ -439,7 +443,9 @@ var V1 = Schema{
 		"occasion": {Update: []string{"active"}},
 		// A change of the metadata settings rewrites what every item shows,
 		// which a snapshot carries more cheaply than a diff.
-		"server_info": {Update: []string{"metadata_source", "metadata_mode"}},
+		// So does turning skip segments on or off, which adds or takes
+		// away every media_segment row.
+		"server_info": {Update: []string{"metadata_source", "metadata_mode", "skip_segments"}},
 		// A snapshot alone carries the dates, as holiday_date.
 		"occasion_date": {Rows: true, Update: []string{"at"}},
 	},
@@ -532,7 +538,7 @@ var V1 = Schema{
 		"account_identity", "client_log_entry", "conversion", "device_link", "identity_evidence", "identity_evidence_country", "identity_review", "join_code",
 		"library_folder", "log_entry", "log_part", "playback_session", "seek_preview", "session_plan_entry", "song_release",
 		"sso_provider", "task", "task_run", "throughput_sample", "watch_together", "watch_together_member", "keyframe_probe", "keyframe",
-		"schema_migration", "sync_clock", "sync_scope", "sync_tombstone", "sync_action", "smart_group", "smart_condition",
+		"segment_analysis", "schema_migration", "sync_clock", "sync_scope", "sync_tombstone", "sync_action", "smart_group", "smart_condition",
 		"play", "default_playlist_given", "password_reset", "api_key", "media_request", "media_request_season", "media_request_requester",
 		"api_key_operation", "webhook", "webhook_kind", "extension", "extension_nav", "extension_credit",
 	},

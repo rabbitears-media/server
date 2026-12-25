@@ -42,6 +42,8 @@ import (
 	"github.com/rabbitears-media/server/server/internal/review"
 	"github.com/rabbitears-media/server/server/internal/scan"
 	"github.com/rabbitears-media/server/server/internal/seekpreview"
+	"github.com/rabbitears-media/server/server/internal/segment"
+	"github.com/rabbitears-media/server/server/internal/segment/detect"
 	"github.com/rabbitears-media/server/server/internal/serverinfo"
 	"github.com/rabbitears-media/server/server/internal/service"
 	"github.com/rabbitears-media/server/server/internal/task"
@@ -139,6 +141,16 @@ func startScanning(ctx context.Context, wg *sync.WaitGroup, d *sql.DB, client *t
 		i, err := info.Get()
 		return err == nil && i.TasksPaused
 	}
+	files := mediafile.New(d)
+	runner.Segments = (&segment.Analyzer{Repo: segment.New(d), On: info.SkipSegmentsOn, Chapters: func(id uid.ID) ([]detect.Chapter, error) {
+		cs, err := files.Chapters(id)
+		out := make([]detect.Chapter, len(cs))
+		for i, c := range cs {
+			out[i] = detect.Chapter{StartMs: c.StartMs, EndMs: c.EndMs, Title: c.Title}
+		}
+		return out, err
+	}}).Run
+	runner.Busy = engine.Busy
 	w, err := scan.NewWatcher(libs, func(id uid.ID) {
 		if err := runner.Trigger(id); err != nil {
 			logstore.Log("scan").Warn("Watch trigger failed", "err", err)

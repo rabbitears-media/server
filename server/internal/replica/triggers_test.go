@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -521,15 +522,18 @@ func TestSortTitlesReachReplicas(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	// The first schema's account has no skip amounts and its items no
-	// audience, so no trigger of that release reads them; nor did one re-send
-	// rows leaving a household's scope, which reads later tables.
+	// The first schema's account has no skip amounts or modes and its items
+	// no audience, nor its server row skip segments, so no trigger of that
+	// release reads them; nor did one re-send rows leaving a household's
+	// scope, which reads later tables.
 	first := replica.V1
 	first.Rereads = slices.DeleteFunc(slices.Clone(first.Rereads), func(r replica.Reread) bool { return r.Leave })
+	first.Defines = maps.Clone(first.Defines)
+	first.Defines["server_info"] = replica.Defines{Update: []string{"metadata_source", "metadata_mode"}}
 	first.Tables = slices.Clone(first.Tables)
 	for i, tb := range first.Tables {
 		first.Tables[i].Cols = slices.DeleteFunc(slices.Clone(tb.Cols), func(c replica.Col) bool {
-			return strings.HasPrefix(c.Name, "skip_") || strings.HasSuffix(c.Name, "_language") || c.Name == "no_gravatar" || c.Name == "audience" || c.Name == "kids_content" || c.Name == "shown_audience"
+			return strings.HasPrefix(c.Name, "skip_") || strings.HasSuffix(c.Name, "_skip") || strings.HasSuffix(c.Name, "_language") || c.Name == "no_gravatar" || c.Name == "audience" || c.Name == "kids_content" || c.Name == "shown_audience"
 		})
 	}
 	for _, q := range first.Triggers() {

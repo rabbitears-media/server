@@ -29,7 +29,7 @@ func (s *Server) settings() (api.Settings, error) {
 	}
 	out := api.Settings{ServerName: info.Name, TasksPaused: info.TasksPaused, Gravatar: &info.Gravatar, DataDir: s.svc.DataDir, Port: s.svc.Port, DatabasePath: s.svc.DatabasePath, PublicUrl: optStr(s.svc.PublicURL),
 		MaxTranscodes: info.MaxTranscodes, TranscodeCacheCapBytes: info.TranscodeCacheCapBytes, ReadAheadSeconds: info.ReadAheadSeconds,
-		RequestsEnabled: info.RequestsEnabled, RequestsAutoApprove: info.RequestsAutoApprove,
+		RequestsEnabled: info.RequestsEnabled, RequestsAutoApprove: info.RequestsAutoApprove, SkipSegments: info.SkipSegments,
 		Storage: api.StorageFacts{TranscodeCacheBytes: s.svc.Playback.Engine.Usage(), TranscodeCacheCapBytes: info.TranscodeCacheCapBytes,
 			DiskFreeBytes: int64(f.DiskFree), DiskTotalBytes: int64(f.DiskTotal)}, //nolint:gosec // disk sizes fit int64
 		Hardware: api.HardwareFacts{CpuModel: f.CPUModel, Cores: f.Cores, MemoryBytes: int64(f.MemoryTotal), VideoToolbox: f.VideoToolbox}, //nolint:gosec // memory fits int64
@@ -154,6 +154,17 @@ func (s *Server) ReplaceSettings(ctx context.Context, r api.ReplaceSettingsReque
 		}
 		audit(ctx, fmt.Sprintf("Turned automatic request approval %s", map[bool]string{true: "on", false: "off"}[auto]))
 	}
+	if skip := or(r.Body.SkipSegments, info.SkipSegments); skip != info.SkipSegments {
+		if err := s.svc.Server.SetSkipSegments(skip); err != nil {
+			return nil, err
+		}
+		if skip {
+			if err := s.segmentsDue(); err != nil {
+				return nil, err
+			}
+		}
+		audit(ctx, fmt.Sprintf("Turned skip segments %s", map[bool]string{true: "on", false: "off"}[skip]))
+	}
 	if email != info.Email {
 		if err := s.svc.Server.SetEmail(email); err != nil {
 			return nil, err
@@ -232,6 +243,24 @@ func (s *Server) runMetadata(now time.Time) error {
 	for _, t := range tasks {
 		if t.Kind == scan.MetadataKind {
 			if err := s.svc.Tasks.Repo().RequestRun(t.ID, now); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// segmentsDue makes the Skip segments task due now, as a scan does, so it
+// waits while tasks are paused.
+func (s *Server) segmentsDue() error {
+	tasks, err := s.svc.Tasks.Repo().List()
+	if err != nil {
+		return err
+	}
+	for _, t := range tasks {
+		if t.Kind == scan.SegmentsKind {
+			now := time.Now().UTC()
+			if err := s.svc.Tasks.Repo().Reschedule(t.ID, &now, t.RunRequestedAt); err != nil {
 				return err
 			}
 		}

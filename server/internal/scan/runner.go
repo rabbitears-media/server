@@ -44,6 +44,9 @@ const (
 	DiscoverKind  = "discover" // kind of the Refresh discovery task
 	discoverName  = "Refresh discovery"
 	discoverEvery = 24 * time.Hour
+
+	SegmentsKind = "segments" // kind of the Skip segments task, made due by every scan
+	segmentsName = "Skip segments"
 )
 
 // Runner owns the scan and metadata tasks: it keeps their rows in step with
@@ -69,6 +72,15 @@ type Runner struct {
 	// Discover, when set, is the daily Refresh discovery task, and reports
 	// what it did.
 	Discover func(context.Context) (string, error)
+	// Segments, when set, is the on-demand Skip segments task: it finds
+	// intros and credits a file at a time, after each stopping if yield
+	// reports, and reports what it found and whether it gave way with
+	// more to do.
+	Segments func(ctx context.Context, progress func(float64), yield func() bool) (string, bool, error)
+	// Busy, when it reports true, as while a video transcode runs, holds
+	// due Skip segments runs, and a running one gives way; a requested run
+	// still starts.
+	Busy func() bool
 	// Requests, when set, runs after every library scan and Refresh
 	// metadata run, to mark the requests the library now answers. Its
 	// failure is logged and never fails the run.
@@ -100,7 +112,8 @@ func ScanKind(libraryID uid.ID) string { return scanKindPrefix + libraryID.Strin
 
 // Sync creates a nightly scan task for each library (due at once, so a new
 // library scans promptly), the hourly metadata task, the on-demand Seek
-// previews and Local metadata tasks, with Stations set the hourly Schedule
+// previews and Local metadata tasks, with Segments set the on-demand Skip
+// segments task, with Stations set the hourly Schedule
 // stations task, with Purge set the daily Purge sync history task and with
 // Smart set the hourly Smart lists task, with Discover set the daily Refresh
 // discovery task, and removes the scan tasks of
@@ -125,7 +138,11 @@ func (r *Runner) Sync() error {
 			return err
 		}
 	}
-	for _, k := range [][2]string{{PreviewsKind, previewsName}, {LocalKind, localName}} {
+	onDemand := [][2]string{{PreviewsKind, previewsName}, {LocalKind, localName}}
+	if r.Segments != nil {
+		onDemand = append(onDemand, [2]string{SegmentsKind, segmentsName})
+	}
+	for _, k := range onDemand {
 		if byKind[k[0]] == nil {
 			if err := r.Tasks.Create(&task.Task{Name: k[1], Kind: k[0], Enabled: true, NextRunAt: &now}, nil); err != nil {
 				return err
@@ -221,7 +238,8 @@ func (r *Runner) makeDue(kind string) error {
 // phase orders the tasks a tick runs: every library scan, with the quick
 // scheduled tasks, before any metadata, remote metadata before local, local
 // before smart lists, which read it, and those before thumbnails and seek
-// previews. A task gives way to one of an earlier phase that is waiting.
+// previews, then Skip segments. A task gives way to one of an earlier phase
+// that is waiting.
 func phase(kind string) int {
 	switch kind {
 	case MetadataKind:
@@ -232,6 +250,8 @@ func phase(kind string) int {
 		return 3
 	case PreviewsKind:
 		return 4
+	case SegmentsKind:
+		return 5
 	}
 	return 0
 }
@@ -258,9 +278,9 @@ func (r *Runner) Tick(ctx context.Context) error {
 	}
 }
 
-// waiting is every requested task and, unless paused, every due one, by
-// phase, then requested before due, then in the order they were requested
-// or fell due.
+// waiting is every requested task and, unless paused, every due one but a
+// Skip segments run while Busy, by phase, then requested before due, then
+// in the order they were requested or fell due.
 func (r *Runner) waiting() ([]*task.Task, error) {
 	ts, err := r.Tasks.Requested()
 	if err != nil {
@@ -271,7 +291,11 @@ func (r *Runner) waiting() ([]*task.Task, error) {
 		if err != nil {
 			return nil, err
 		}
+		busy := r.Busy != nil && r.Busy()
 		for _, t := range due {
+			if t.Kind == SegmentsKind && busy {
+				continue
+			}
 			if !slices.ContainsFunc(ts, func(d *task.Task) bool { return d.ID == t.ID }) {
 				ts = append(ts, t)
 			}
@@ -380,6 +404,13 @@ func (r *Runner) work(ctx context.Context, t *task.Task, progress func(float64))
 		return plain(r.Smart(ctx))
 	case t.Kind == DiscoverKind && r.Discover != nil:
 		return plain(r.Discover(ctx))
+	case t.Kind == SegmentsKind && r.Segments != nil:
+		ahead := r.ahead(t.Kind)
+		sum, more, err := r.Segments(ctx, progress, func() bool { return ahead() || r.Busy != nil && r.Busy() })
+		if more || ctx.Err() != nil {
+			err = errors.Join(err, r.makeDue(t.Kind))
+		}
+		return sum, more, err
 	case t.Kind == MetadataKind || t.Kind == PreviewsKind || t.Kind == LocalKind:
 		makeAll := r.S.MakePreviews
 		switch t.Kind {
@@ -417,7 +448,7 @@ func (r *Runner) work(ctx context.Context, t *task.Task, progress func(float64))
 		}
 		logstore.Msg("Scan of ", logstore.Library.Of(lib.ID, lib.Name), " finished: "+sum.String()).Info(log)
 		return sum.String(), false, errors.Join(r.S.Libraries.MarkScanned(id, r.S.Now().UTC()),
-			r.makeDue(MetadataKind), r.makeDue(LocalKind), r.makeDue(PreviewsKind))
+			r.makeDue(MetadataKind), r.makeDue(LocalKind), r.makeDue(PreviewsKind), r.makeDue(SegmentsKind))
 	}
 	return "", false, fmt.Errorf("unknown task kind %q", t.Kind)
 }
@@ -446,8 +477,8 @@ func (r *Runner) ahead(self string) func() bool {
 }
 
 // Run is the scheduler loop. It fails runs a crash left running, making an
-// interrupted Refresh metadata, Local metadata or Seek previews run due
-// again, so it resumes at once rather than at its next scan or hour, then
+// interrupted Refresh metadata, Local metadata, Seek previews or Skip
+// segments run due again, so it resumes at once rather than at its next scan or hour, then
 // syncs and ticks until ctx ends.
 func (r *Runner) Run(ctx context.Context) {
 	ids, err := r.Tasks.FailInterrupted(r.S.Now().UTC())
