@@ -54,6 +54,12 @@ jobs:
       # for one.
       systems: ${{ github.ref == 'refs/heads/main' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]' }}
 
+  nvenc:
+    needs: checks
+    uses: ./.github/workflows/hwaccel-options.yaml
+    with:
+      adapter: nvenc
+
   web:
     needs: checks
     uses: ./.github/workflows/stack.yaml
