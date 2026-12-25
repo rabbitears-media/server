@@ -40,7 +40,7 @@ func TestProbeWithoutDevicesRunsNothing(t *testing.T) {
 func TestDevicesFollowTheDeviceTree(t *testing.T) {
 	f := newFake()
 	f.softwareDecodes(0.1)
-	devices, _ := probe(t, linuxHost(VendorIntel, fakeVendor, fakeVendor), f)
+	devices, _ := probe(t, linuxHost("0x1af4", fakeVendor, fakeVendor), f)
 	var ids []string
 	for _, m := range devices {
 		ids = append(ids, m.Device.ID)
@@ -307,7 +307,7 @@ func TestEncodesRunsOnlyEncoders(t *testing.T) {
 			t.Errorf("ran more than an encoder: %s", c)
 		}
 	}
-	if (Prober{Host: linuxHost(VendorIntel), Run: f.run}).Encodes(context.Background(), H264) {
+	if (Prober{Host: linuxHost("0x1af4"), Run: f.run}).Encodes(context.Background(), H264) {
 		t.Error("no device, no encoder")
 	}
 }

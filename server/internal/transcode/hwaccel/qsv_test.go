@@ -1,0 +1,187 @@
+package hwaccel
+
+import (
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+// Quick Sync drives each Intel render node, and only Intel's, only on
+// Linux.
+func TestQSVDevices(t *testing.T) {
+	q := lookup("qsv")
+	got := q.Devices(linuxHost(VendorNVIDIA, VendorIntel, VendorAMD, VendorIntel))
+	want := []Device{
+		{Adapter: "qsv", ID: "qsv:renderD129", Name: "Intel Quick Sync renderD129", Vendor: "intel", Node: "/dev/dri/renderD129"},
+		{Adapter: "qsv", ID: "qsv:renderD131", Name: "Intel Quick Sync renderD131", Vendor: "intel", Node: "/dev/dri/renderD131"},
+	}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("devices %+v, want %+v", got, want)
+	}
+	if d := q.Devices(linuxHost(VendorAMD, VendorNVIDIA)); d != nil {
+		t.Errorf("a host without an Intel GPU: %+v", d)
+	}
+	if d := q.Devices(Host{OS: "linux", FS: fstest.MapFS{}}); d != nil {
+		t.Errorf("a host without /dev/dri: %+v", d)
+	}
+	unknown := Host{OS: "linux", FS: fstest.MapFS{"dev/dri/renderD128": &fstest.MapFile{}}}
+	if d := q.Devices(unknown); d != nil {
+		t.Errorf("a render node sysfs names no vendor of: %+v", d)
+	}
+	intelMac := linuxHost(VendorIntel)
+	intelMac.OS = "darwin"
+	if d := q.Devices(intelMac); d != nil {
+		t.Errorf("off Linux: %+v", d)
+	}
+}
+
+var qsvDevice = Device{Adapter: "qsv", ID: "qsv:renderD129", Node: "/dev/dri/renderD129"}
+
+// qsvInit opens qsvDevice.
+const qsvInit = "-init_hw_device vaapi=va:/dev/dri/renderD129,driver=iHD -init_hw_device qsv=qs@va -filter_hw_device qs"
+
+func TestQSVInitAndDecode(t *testing.T) {
+	q := lookup("qsv")
+	if got := strings.Join(q.Init(qsvDevice), " "); got != qsvInit {
+		t.Errorf("init %q", got)
+	}
+	for c, dec := range map[Codec]string{H264: "h264_qsv", HEVC: "hevc_qsv", AV1: "av1_qsv", VP9: "vp9_qsv", MPEG2: "mpeg2_qsv"} {
+		want := "-hwaccel qsv -hwaccel_output_format qsv -c:v " + dec
+		if got := strings.Join(q.Decode(qsvDevice, c), " "); got != want {
+			t.Errorf("decode %s: %q, want %q", c, got, want)
+		}
+	}
+	for _, c := range []Codec{"vc1", ProRes} {
+		if got := q.Decode(qsvDevice, c); got != nil {
+			t.Errorf("decode %s, which stays in software: %q", c, got)
+		}
+	}
+}
+
+func TestQSVFilters(t *testing.T) {
+	q := lookup("qsv")
+	const toneMap = "hwmap=derive_device=vaapi,format=vaapi,tonemap_vaapi=format=nv12:p=bt709:t=bt709:m=bt709:extra_hw_frames=32,hwmap=derive_device=qsv,format=qsv"
+	for _, c := range []struct {
+		f    Frames
+		want string
+	}{
+		{Frames{Width: 1280, Height: 536, Depth: 8}, "scale_qsv=w=1280:h=536:format=nv12"},
+		{Frames{Width: 1920, Height: 804, Depth: 10}, "scale_qsv=w=1920:h=804:format=p010"},
+		{Frames{Width: 720, Height: 404, Depth: 8, Deinterlace: true}, "deinterlace_qsv=mode=advanced,scale_qsv=w=720:h=404:format=nv12"},
+		{Frames{Width: 1280, Height: 536, Depth: 10, ToneMap: true}, "scale_qsv=w=1280:h=536:format=p010," + toneMap},
+		{Frames{Width: 1280, Height: 536, Depth: 10, ToneMap: true, Deinterlace: true}, "deinterlace_qsv=mode=advanced,scale_qsv=w=1280:h=536:format=p010," + toneMap},
+	} {
+		got, ok := q.Filter(qsvDevice, c.f)
+		if !ok || got != c.want {
+			t.Errorf("%+v: %q %v, want %q", c.f, got, ok, c.want)
+		}
+	}
+	if got := q.Download(qsvDevice, sdr8); got != "hwdownload,format=nv12" {
+		t.Errorf("download 8-bit: %q", got)
+	}
+	if got := q.Download(qsvDevice, hdr10); got != "format=qsv,vpp_qsv=format=p010,hwdownload,format=p010le" {
+		t.Errorf("download 10-bit: %q", got)
+	}
+	for depth, want := range map[int]string{8: "nv12", 10: "p010le"} {
+		if pix, up := q.Upload(qsvDevice, depth); pix != want || up != "" {
+			t.Errorf("upload %d-bit: %q %q, want %q and no chain", depth, pix, up, want)
+		}
+	}
+}
+
+// Every chain that takes the device's frames begins with a filter that
+// takes nothing else, so a decode ffmpeg left in software fails. vpp_qsv
+// and hwmap take software frames too, so neither may lead.
+func TestQSVChainsTakeOnlyDeviceFrames(t *testing.T) {
+	q := lookup("qsv")
+	deviceOnly := func(chain string) bool {
+		first, _, _ := strings.Cut(chain, ",")
+		name, _, _ := strings.Cut(first, "=")
+		return first == "format=qsv" || name == "scale_qsv" || name == "deinterlace_qsv" || name == "hwdownload"
+	}
+	var chains []string
+	for _, depth := range []int{8, 10} {
+		for _, tm := range []bool{false, true} {
+			for _, di := range []bool{false, true} {
+				vf, _ := q.Filter(qsvDevice, Frames{Width: 640, Height: 360, Depth: depth, ToneMap: tm, Deinterlace: di})
+				chains = append(chains, vf)
+			}
+		}
+	}
+	for _, col := range DecodeColumns {
+		for _, v := range col.Variants {
+			chains = append(chains, q.Download(qsvDevice, v))
+		}
+	}
+	for _, c := range chains {
+		if !deviceOnly(c) {
+			t.Errorf("chain does not begin with a filter of device frames alone: %q", c)
+		}
+	}
+}
+
+func TestQSVEncode(t *testing.T) {
+	q := lookup("qsv")
+	const rc = " -preset veryfast -mbbrc 1 -bf 0 -forced_idr 1"
+	for c, want := range map[Codec]string{H264: "-c:v h264_qsv" + rc, HEVC: "-c:v hevc_qsv" + rc} {
+		if got := strings.Join(q.Encode(qsvDevice, c), " "); got != want {
+			t.Errorf("encode %s: %q, want %q", c, got, want)
+		}
+	}
+	if got := q.Encode(qsvDevice, AV1); got != nil {
+		t.Errorf("AV1 encode: %q", got)
+	}
+}
+
+// The prober runs Quick Sync's pieces as ffmpeg command lines on the
+// Intel node alone: QSV decoders downloading for the comparison, encoders
+// from software frames, and the filters on the device's own decode.
+func TestProbeQSV(t *testing.T) {
+	f := newFake()
+	hw := "-hide_banner -nostdin -v error " + qsvInit + " -hwaccel qsv -hwaccel_output_format qsv -c:v "
+	f.on(hw+"h264_qsv -i /s/h264-8-420.mkv", "framemd5").stdout = frames("a", "b")
+	f.on(hw+"h264_qsv -i /s/h264-8-420-i.mkv", "framemd5").stdout = frames("a", "b")
+	f.on(hw+"hevc_qsv -i /s/hevc-10-420-hdr.mkv", "framemd5").stdout = frames("a", "b")
+	f.on("hevc_qsv -i /s/hevc-10-420-hdr.mkv -i /s/hevc-10-420-hdr.mkv", "tonemap_vaapi").stderr = "SSIM All:0.912000 (10.6)\n"
+	f.on("h264_qsv -i /s/h264-8-420.mkv -i /s/h264-8-420.mkv", "scale_qsv=w=320:h=180").stderr = "SSIM All:0.991000 (20.4)\n"
+	f.on("h264_qsv -i /s/h264-8-420-i.mkv -i", "deinterlace_qsv").stderr = "SSIM All:0.931000 (11.6)\n"
+	f.softwareDecodes(0.1)
+	devices, _ := probe(t, linuxHost(VendorNVIDIA, VendorIntel), f)
+	if len(devices) != 1 || devices[0].Device.ID != "qsv:renderD129" {
+		t.Fatalf("devices %+v", devices)
+	}
+	m := devices[0]
+
+	f.mustRun(t, hw+"h264_qsv -i /s/h264-8-420.mkv -vf hwdownload,format=nv12 -f framemd5 -")
+	f.mustRun(t, hw+"hevc_qsv -i /s/hevc-10-420-hdr.mkv -vf format=qsv,vpp_qsv=format=p010,hwdownload,format=p010le -f framemd5 -")
+	f.mustRun(t, hw+"av1_qsv -i /s/av1-10-420.mkv -vf format=qsv,vpp_qsv=format=p010,hwdownload,format=p010le -f framemd5 -")
+	f.mustRun(t, "-hide_banner -nostdin -nostats "+qsvInit+" -hwaccel qsv -hwaccel_output_format qsv -c:v mpeg2_qsv -i /s/mpeg2video-8-420.mkv -i /s/mpeg2video-8-420.mkv"+
+		" -filter_complex [0:v]hwdownload,format=nv12,format=yuv420p[a];[1:v]null,format=yuv420p[b];[a][b]ssim -f null -")
+	f.mustRun(t, "-hide_banner -nostdin -v error "+qsvInit+" -f lavfi -i testsrc2=s=1280x720:r=24 -frames:v 48 -vf format=nv12"+
+		" -c:v h264_qsv -preset veryfast -mbbrc 1 -bf 0 -forced_idr 1 -profile:v high -f null -")
+	f.mustRun(t, "-hide_banner -nostdin -v error "+qsvInit+" -f lavfi -i testsrc2=s=1280x720:r=24 -frames:v 48 -vf format=p010le"+
+		" -c:v hevc_qsv -preset veryfast -mbbrc 1 -bf 0 -forced_idr 1 -profile:v main10 -tag:v hvc1 -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -f null -")
+	f.mustRun(t, "-hide_banner -nostdin -nostats "+qsvInit+" -hwaccel qsv -hwaccel_output_format qsv -c:v hevc_qsv -i /s/hevc-10-420-hdr.mkv -i /s/hevc-10-420-hdr.mkv"+
+		" -filter_complex [0:v]scale_qsv=w=640:h=360:format=p010,hwmap=derive_device=vaapi,format=vaapi,tonemap_vaapi=format=nv12:p=bt709:t=bt709:m=bt709:extra_hw_frames=32,hwmap=derive_device=qsv,format=qsv,"+
+		"format=qsv,vpp_qsv=format=p010,hwdownload,format=p010le,format=yuv420p10le[a];"+
+		"[1:v]scale=w=640:h=360:out_transfer=bt709:out_primaries=bt709:out_color_matrix=bt709:intent=perceptual,format=yuv420p10le[b];[a][b]ssim -f null -")
+	f.mustRun(t, "-hide_banner -nostdin -nostats "+qsvInit+" -hwaccel qsv -hwaccel_output_format qsv -c:v h264_qsv -i /s/h264-8-420-i.mkv -i /s/h264-8-420-i.mkv"+
+		" -filter_complex [0:v]deinterlace_qsv=mode=advanced,scale_qsv=w=640:h=360:format=nv12,hwdownload,format=nv12,format=yuv420p[a];[1:v]bwdif,format=yuv420p[b];[a][b]ssim -f null -")
+
+	if c := cell(t, m.Decode[H264], sdr8); !c.OK {
+		t.Errorf("H.264 decode: %+v", c)
+	}
+	if c := cell(t, m.Decode[ProRes], pro422); c.OK || c.Reason != "not offered" {
+		t.Errorf("ProRes decode: %+v", c)
+	}
+	for _, c := range []Codec{H264, HEVC} {
+		if !m.Encodes(c) {
+			t.Errorf("%s encode: %+v", c, m.Encode[c])
+		}
+	}
+	for _, fl := range Filters {
+		if r := m.Filters[fl]; !r.OK {
+			t.Errorf("filter %s: %+v", fl, r)
+		}
+	}
+}
