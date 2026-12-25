@@ -37,8 +37,11 @@ func TestQSVDevices(t *testing.T) {
 
 var qsvDevice = Device{Adapter: "qsv", ID: "qsv:renderD129", Node: "/dev/dri/renderD129"}
 
+// Without the device, oneVPL finds no implementation for an encoder's own
+// session, and a decoder's QSV device cannot load the VA-API runtime.
 func init() {
-	optionChecks["qsv"] = optionCheck{adapter: quickSync{}, device: qsvDevice}
+	optionChecks["qsv"] = optionCheck{adapter: quickSync{}, device: qsvDevice,
+		deviceErrors: []string{"Error creating a MFX session", "failed to load library 'libva-drm.so.2'"}}
 }
 
 // qsvInit opens qsvDevice.
