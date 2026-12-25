@@ -238,3 +238,23 @@ func TestProbeThisHost(t *testing.T) {
 		}
 	}
 }
+
+// The boot check runs encoders alone: no sample is made or decoded.
+func TestEncodesRunsOnlyEncoders(t *testing.T) {
+	f := newFake()
+	p := Prober{Host: linuxHost(fakeVendor), Run: f.run, Dir: "/s", Now: f.now}
+	if !p.Encodes(context.Background(), H264) {
+		t.Error("the fake device encodes H.264")
+	}
+	if p.Encodes(context.Background(), HEVC) {
+		t.Error("it does not encode HEVC")
+	}
+	for _, c := range f.calls {
+		if !strings.Contains(c, "-frames:v 48") {
+			t.Errorf("ran more than an encoder: %s", c)
+		}
+	}
+	if (Prober{Host: linuxHost(VendorIntel), Run: f.run}).Encodes(context.Background(), H264) {
+		t.Error("no device, no encoder")
+	}
+}
