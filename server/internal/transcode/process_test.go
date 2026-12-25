@@ -2,6 +2,7 @@ package transcode
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"sync"
@@ -66,5 +67,20 @@ func TestPauseHoldsAProcessUntilResume(t *testing.T) {
 	must(t, resume(cmd.Process))
 	if !grows(held) {
 		t.Fatal("a resumed process stayed paused")
+	}
+}
+
+// Once Wait has reaped a process its pid may name another, which pausing
+// must leave alone.
+func TestPauseAfterWaitTouchesNothing(t *testing.T) {
+	cmd := exec.Command(os.Args[0], "-test.run=^$") //nolint:gosec // the test binary itself
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if err := pause(cmd.Process); !errors.Is(err, os.ErrProcessDone) {
+		t.Fatalf("pause: %v", err)
+	}
+	if err := resume(cmd.Process); !errors.Is(err, os.ErrProcessDone) {
+		t.Fatalf("resume: %v", err)
 	}
 }
