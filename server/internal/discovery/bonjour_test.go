@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/faketool"
+	"github.com/rabbitears-media/server/server/internal/lifetime"
 )
 
 func TestInstanceNames(t *testing.T) {
@@ -150,6 +151,10 @@ const helperTool = "DISCOVERY_HELPER_TOOL"
 
 func TestAdvertiserDiesWithTheServer(t *testing.T) {
 	if bin := os.Getenv(helperTool); bin != "" {
+		// As main does: on Windows the advertiser dies with the job.
+		if err := lifetime.BindChildren(); err != nil {
+			t.Fatal(err)
+		}
 		Advertise(context.Background(), []string{"no-such-dns-sd", bin}, 8484, func() string { return "Den" }, func() string { return "abc" }, time.Hour)
 		return
 	}
