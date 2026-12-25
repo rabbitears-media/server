@@ -187,6 +187,13 @@ const label = (t: Schemas["Track"]) => {
 };
 const labels = (ts: Schemas["Track"][]) => [...new Set(ts.map(label))].join(", ");
 
+
+/**
+ * The possessive form of a name: "James’", "Vijay’s".
+ */
+export const possessive = (name: string) =>
+  name.endsWith("s") ? `${name}’` : `${name}’s`;
+
 /**
  * The details Subtitles line, the same on every client: each track labeled, or past three
  * tracks the English ones and a count of the other languages.
