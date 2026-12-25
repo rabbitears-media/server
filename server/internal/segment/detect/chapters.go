@@ -34,7 +34,8 @@ const (
 )
 
 // FromChapters reads an intro and credits from chapter titles: the first
-// chapter of each within bounds; nil for each it does not find.
+// chapter of each within bounds, cut off where the file ends; nil for each
+// it does not find.
 func FromChapters(chs []Chapter, durationMs int64) (intro, credits *Span) {
 	d := durationMs
 	for _, c := range chs {
@@ -42,6 +43,9 @@ func FromChapters(chs []Chapter, durationMs int64) (intro, credits *Span) {
 	}
 	for _, c := range chs {
 		title, s := normalize(c.Title), Span{c.StartMs, c.EndMs}
+		if durationMs > 0 {
+			s.EndMs = min(s.EndMs, durationMs)
+		}
 		if s.len() < ChapterMinMs || notTitle.MatchString(title) {
 			continue
 		}
