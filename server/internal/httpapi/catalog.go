@@ -193,6 +193,9 @@ func (s *Server) AddLibraryFolder(ctx context.Context, r api.AddLibraryFolderReq
 	if _, err := s.svc.Libraries.Repo().Get(r.LibraryId); err != nil {
 		return nil, err
 	}
+	if err := rooted(r.Body.Path); err != nil {
+		return nil, err
+	}
 	f := &library.Folder{ID: or(r.Body.Id, uid.ID{}), LibraryID: r.LibraryId, Path: r.Body.Path}
 	if err := s.svc.Libraries.AddFolder(f, actor(ctx)); err != nil {
 		return nil, err
@@ -204,6 +207,9 @@ func (s *Server) AddLibraryFolder(ctx context.Context, r api.AddLibraryFolderReq
 // ReplaceLibraryFolder gives a folder of this library a new path.
 func (s *Server) ReplaceLibraryFolder(ctx context.Context, r api.ReplaceLibraryFolderRequestObject) (api.ReplaceLibraryFolderResponseObject, error) {
 	if err := sameID(r.Body.Id, r.FolderId); err != nil {
+		return nil, err
+	}
+	if err := rooted(r.Body.Path); err != nil {
 		return nil, err
 	}
 	f := &library.Folder{ID: r.FolderId, LibraryID: r.LibraryId, Path: r.Body.Path}
@@ -483,6 +489,16 @@ func (s *Server) mediaFile(f *mediafile.File, admin bool) (api.MediaFile, error)
 	return toMediaFile(f, tracks, chapters, admin), err
 }
 
+// rooted refuses a path that does not start at a root of this system: the
+// spec's pattern also passes Windows' drive and UNC paths, which are
+// relative on any other.
+func rooted(path string) error {
+	if filepath.IsAbs(path) || path != "" && filepath.VolumeName(path) == "" && os.IsPathSeparator(path[0]) {
+		return nil
+	}
+	return invalid("path", "must be an absolute path")
+}
+
 func mediaFileFrom(in *api.MediaFileInput, f *mediafile.File) {
 	f.ItemID, f.Path, f.SizeBytes, f.FileModifiedAt = &in.ItemId, in.Path, in.SizeBytes, in.FileModifiedAt
 	f.Container, f.DurationMs, f.Bitrate = or(in.Container, ""), in.DurationMs, in.Bitrate
@@ -565,6 +581,9 @@ func (s *Server) ProbeMediaFile(_ context.Context, r api.ProbeMediaFileRequestOb
 
 // CreateMediaFile registers a file before it is probed.
 func (s *Server) CreateMediaFile(_ context.Context, r api.CreateMediaFileRequestObject) (api.CreateMediaFileResponseObject, error) {
+	if err := rooted(r.Body.Path); err != nil {
+		return nil, err
+	}
 	var f mediafile.File
 	mediaFileFrom(r.Body, &f)
 	if err := s.svc.MediaFiles.Repo().CreateFile(&f); err != nil {
@@ -592,6 +611,9 @@ func (s *Server) GetMediaFile(ctx context.Context, r api.GetMediaFileRequestObje
 
 // ReplaceMediaFile rewrites a file's stat fields; probe results are kept.
 func (s *Server) ReplaceMediaFile(_ context.Context, r api.ReplaceMediaFileRequestObject) (api.ReplaceMediaFileResponseObject, error) {
+	if err := rooted(r.Body.Path); err != nil {
+		return nil, err
+	}
 	f, err := s.svc.MediaFiles.Repo().File(r.MediaFileId)
 	if err != nil {
 		return nil, err

@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -348,5 +349,30 @@ func TestItemsSortByAdded(t *testing.T) {
 	k := e.kid(e.plain, "Kid")
 	if got := order(e.kidDevice(e.plain, k.Id), "kind=movie&sort=added"); !slices.Equal(got, []uid.ID{c.g, c.pg}) {
 		t.Fatalf("a kid's newest are within the ceiling: %v", got)
+	}
+}
+
+// A Windows path, which the spec's pattern lets through, is relative on any
+// other system.
+func TestWindowsPathsAreRelativeElsewhere(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("absolute on Windows")
+	}
+	e := newEnv(t)
+	lib := e.library("movies")
+	folders := "/libraries/" + itoa(lib) + "/folders"
+	var f api.Folder
+	e.expect(201, "POST", folders, e.admin.token, map[string]any{"path": "/media/films"}, &f)
+	m := e.movie(lib, "Film")
+	file := func(p string) map[string]any {
+		return map[string]any{"itemId": m, "path": p, "sizeBytes": 1, "fileModifiedAt": "2026-01-01T00:00:00Z"}
+	}
+	var mf api.MediaFile
+	e.expect(201, "POST", "/media-files", e.admin.token, file("/media/films/film.mkv"), &mf)
+	for _, p := range []string{`C:\media`, `D:/media`, `\\nas\films`} {
+		e.expect(400, "POST", folders, e.admin.token, map[string]any{"path": p}, nil)
+		e.expect(400, "PUT", folders+"/"+itoa(f.Id), e.admin.token, map[string]any{"path": p}, nil)
+		e.expect(400, "POST", "/media-files", e.admin.token, file(p), nil)
+		e.expect(400, "PUT", "/media-files/"+itoa(mf.Id), e.admin.token, file(p), nil)
 	}
 }
