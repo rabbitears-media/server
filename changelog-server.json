@@ -3,7 +3,7 @@
     "date": "2026-12-25",
     "changes": [
       "Skip intros and credits, off until an admin turns on skip segments in Settings. The Skip segments task then finds an episode's intro and credits in the audio it shares with other episodes of its season, and an episode's or a movie's in chapters named for them, after each scan, one file at a time at the lowest priority, waiting while a video transcode runs. Files list them as segments, and synced copies hold them as media_segment, while the setting is on.",
-      "Each profile, kids included, picks what its players do in an intro and in credits: show a Skip button, skip by themselves, or neither (introSkip and creditsSkip); new and existing profiles show the button."
+      "Each profile, kids included, picks what its players do in an intro and in credits: show a Skip button, skip by themselves, or neither (introSkip and creditsSkip); new and existing profiles show the button. Me tells each profile whether the setting is on (skipSegments)."
     ]
   },
   {

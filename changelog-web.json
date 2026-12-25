@@ -3,7 +3,7 @@
     "date": "2026-12-25",
     "changes": [
       "The player offers Skip Intro and Skip Credits during a title's intro and credits once the server has found them; S skips too. Skipping credits that run to the end goes on to what's up next.",
-      "Settings' Playback sets what intros and credits do, each on its own: show the Skip button, skip automatically, or off. In Watch Together, skipping automatically shows the button instead, and a skip moves everyone.",
+      "While the server finds them, Settings' Playback sets what intros and credits do, each on its own: show the Skip button, skip automatically, or off. In Watch Together, skipping automatically shows the button instead, and a skip moves everyone.",
       "Admin: Settings can turn on finding intros and credits, which analyzes episodes' audio and titles' chapters in the background as the Skip segments task."
     ]
   },
