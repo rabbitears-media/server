@@ -5,6 +5,7 @@ import { CONTINUE_WATCHING, NEXT_UP } from "@rabbit-ears/core/copy";
 import { ok, type Schemas } from "@rabbit-ears/core";
 import { language, possessive } from "@rabbit-ears/core/format";
 import { day } from "@rabbit-ears/core/changelog";
+import { SKIP_LABEL, skipMode, type Segment, type SkipMode } from "@rabbit-ears/core/segments";
 import { Icon, webChangelog } from "@rabbit-ears/web-ui";
 import { remember, remembered } from "../device";
 import { useSession, type Me } from "../session";
@@ -215,6 +216,36 @@ function SkipSelect({
   );
 }
 
+function SegmentSelect({ label, kind }: { label: string; kind: Segment["kind"] }) {
+  const { profile } = useSession();
+  const { save } = usePrefs();
+  const field = kind === "intro" ? "introSkip" : "creditsSkip";
+  const [value, setValue] = useState<SkipMode>(skipMode(profile, kind));
+  const modes: [SkipMode, string][] = [
+    ["button", `Show ${SKIP_LABEL[kind]}`],
+    ["auto", "Skip automatically"],
+    ["off", "Off"],
+  ];
+  return (
+    <select
+      className="in"
+      aria-label={label}
+      value={value}
+      onChange={(e) => {
+        const m = e.target.value as SkipMode;
+        setValue(m);
+        void save({ [field]: m });
+      }}
+    >
+      {modes.map(([m, text]) => (
+        <option key={m} value={m}>
+          {text}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function Playback() {
   const { profile } = useSession();
   const { save } = usePrefs();
@@ -242,6 +273,18 @@ export function Playback() {
       </Row>
       <Row title="Skip back" text="How far the player’s back button and ← jump.">
         <SkipSelect label="Skip back" field="skipBackSeconds" />
+      </Row>
+      <Row
+        title="Intros"
+        text="What the player does in a title’s intro, once the server has found it."
+      >
+        <SegmentSelect label="Intros" kind="intro" />
+      </Row>
+      <Row
+        title="Credits"
+        text="What the player does in the credits; skipping credits that run to the end goes on to what’s up next."
+      >
+        <SegmentSelect label="Credits" kind="credits" />
       </Row>
     </>
   );

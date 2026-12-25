@@ -5661,6 +5661,10 @@ export interface components {
             skipForwardSeconds?: components["schemas"]["SkipSeconds"];
             /** @description Always present. How far a player's skip back control jumps; 10 for a new profile. Set with setProfilePreferences. */
             skipBackSeconds?: components["schemas"]["SkipSeconds"];
+            /** @description Always present. What a player does in a file's intro (MediaSegment kind intro); button for a new profile. Set with setProfilePreferences. */
+            introSkip?: components["schemas"]["SkipMode"];
+            /** @description Always present. What a player does in a file's credits (MediaSegment kind credits); button for a new profile. Set with setProfilePreferences. */
+            creditsSkip?: components["schemas"]["SkipMode"];
             /** @description On getMe, listProfiles and the profile operations: every kind of Home row after continue_watching, each once, in the order getHome shows them, with whether it does. A kind the profile set nothing for, as one a later server adds, follows the rest, on, in getHome's default order; a new profile has every one on in that order. Set with setProfilePreferences. */
             homeRows?: components["schemas"]["HomeRowSetting"][];
             /** @description The profile's default audio language; absent while blank, as for a new profile. Set with setProfilePreferences. A client that chooses the audio track itself, as for direct play, plays the first audio track in this language, compared ignoring case, when the file has one, else the file's default audio track; blank, the file's default. startPlayback, startStationPlayback, createDownload and resolveDownloads pick so when the request names no audio track. */
@@ -5693,6 +5697,10 @@ export interface components {
             skipForwardSeconds?: components["schemas"]["SkipSeconds"];
             /** @description The active profile's own, or an adult's for a kid of the household. */
             skipBackSeconds?: components["schemas"]["SkipSeconds"];
+            /** @description The active profile's own, or an adult's for a kid of the household. */
+            introSkip?: components["schemas"]["SkipMode"];
+            /** @description The active profile's own, or an adult's for a kid of the household. */
+            creditsSkip?: components["schemas"]["SkipMode"];
             /** @description Replaces the profile's Home rows, in this order; a kind left out follows them, on, in getHome's default order, so an empty list restores the defaults. A kind listed twice is a bad_request. The active profile's own, or an adult's for a kid of the household. */
             homeRows?: components["schemas"]["HomeRowSetting"][];
             /** @description Sets Account.audioLanguage; an empty string blanks it. The active profile's own, or an adult's for a kid of the household. */
@@ -5716,6 +5724,11 @@ export interface components {
             kind: "next_up" | "on_now" | "occasion" | "recently_added" | "new_videos";
             enabled: boolean;
         };
+        /**
+         * @description What a player does while the playhead is in a MediaSegment of a kind: button offers its Skip control (Skip Intro, Skip Credits); auto skips it by itself; off does neither. Any other value is a bad_request.
+         * @enum {string}
+         */
+        SkipMode: "button" | "auto" | "off";
         /**
          * @description The seconds one press of a skip control jumps. Any other value is a bad_request.
          * @enum {integer}
@@ -6786,6 +6799,8 @@ export interface components {
             /** @description Written by the prober; read-only here. */
             tracks: components["schemas"]["Track"][];
             chapters: components["schemas"]["Chapter"][];
+            /** @description The file's intro and credits, by startMs, while the server's skipSegments setting is on; absent while it is off. The Skip segments task writes them; read-only here. */
+            segments?: components["schemas"]["MediaSegment"][];
             /**
              * Format: date-time
              * @description When a scan, or a playback picking a file, first found the file gone from disk or its volume out of reach. Absent while it is there. A scan never deletes a missing file or its item; deleteMediaFile and deleteItem do.
@@ -6966,6 +6981,37 @@ export interface components {
             channelLayout?: string;
             sampleRate?: number;
             subtitleIsText?: boolean;
+        };
+        /**
+         * @description A stretch of a file a viewer may skip: its intro or its credits.
+         *     Every player treats one alike, by the playing profile's introSkip
+         *     or creditsSkip:
+         *     - While the playhead is at or past startMs and before endMs, button
+         *       shows the Skip control, Skip Intro or Skip Credits; off shows
+         *       nothing.
+         *     - Auto skips the segment by itself, once per playback, when play
+         *       starts in it or plays into it; a seek by the viewer into it
+         *       shows the Skip control instead, as button does.
+         *     - Skipping seeks to endMs, except credits that end within 5 s of
+         *       the file's end: those end playback, as reaching the end does, so
+         *       Up next follows.
+         *     - In a Watch together auto shows the Skip control instead; a
+         *       member's skip is a seek, which every member follows.
+         *     - A station's stream offers no skip.
+         */
+        MediaSegment: {
+            id: components["schemas"]["Id"];
+            /** @enum {string} */
+            kind: "intro" | "credits";
+            /** Format: int64 */
+            startMs: number;
+            /** Format: int64 */
+            endMs: number;
+            /**
+             * @description audio: the file's audio shares it with other episodes of the season. chapter: a chapter's title names it, as Intro, Opening, Credits or Ending.
+             * @enum {string}
+             */
+            source: "audio" | "chapter";
         };
         Chapter: {
             id: components["schemas"]["Id"];
@@ -7493,8 +7539,8 @@ export interface components {
         /**
          * @description Server settings. Only serverName, tasksPaused, gravatar, the
          *     read-ahead, the transcode limit and cache cap, the metadata source
-         *     and mode, the write-only TMDB key, requests, automatic approval and
-         *     email are editable.
+         *     and mode, the write-only TMDB key, requests, automatic approval,
+         *     skip segments and email are editable.
          */
         Settings: {
             serverName: string;
@@ -7529,6 +7575,8 @@ export interface components {
             requestsEnabled: boolean;
             /** @description Whether a new request starts approved instead of pending. Starts off. It stands whether or not requests are on, and removing the TMDB key leaves it. Turning it on leaves pending requests pending. */
             requestsAutoApprove: boolean;
+            /** @description Whether the server finds the intros and credits of episodes and movies (MediaFile.segments) for players to skip. Starts off. While on, the Skip segments task analyzes each file not yet analyzed as it stands on disk: an episode's audio against other episodes of its season, and any file's chapter titles. It runs after each library scan, after the other tasks a scan makes due, gives way to them and to video transcodes, and decodes audio at the lowest CPU priority, one file at a time. While off it analyzes nothing and files show no segments; those found are kept for when it is on again. */
+            skipSegments: boolean;
             email: components["schemas"]["EmailSettings"];
         };
         SettingsInput: {
@@ -7562,6 +7610,8 @@ export interface components {
             requestsEnabled?: boolean;
             /** @description Absent keeps the setting. Needs neither requests on nor a TMDB key. */
             requestsAutoApprove?: boolean;
+            /** @description Absent keeps the setting. Turning it on makes the Skip segments task due. */
+            skipSegments?: boolean;
             email?: components["schemas"]["EmailSettingsInput"];
         };
         /** @description The mail server the server sends invites, password resets, friend requests and profile offers through, as from serverName at `from`. Mail goes only while enabled and the server has a publicUrl, which its links need. */

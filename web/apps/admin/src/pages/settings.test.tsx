@@ -39,6 +39,7 @@ describe("settings", () => {
       "Server",
       "Profiles",
       "Transcoding",
+      "Intros and credits",
       "Email",
       "Metadata sources",
       "Requests",
@@ -351,6 +352,19 @@ describe("settings", () => {
       await card("Requests").findByText("requestsEnabled needs a TMDB key");
       expect(sw("Requests").checked).toBe(false);
     });
+  });
+
+  it("turns finding intros and credits on, which is off until then", async () => {
+    open();
+    await ready();
+    const sw = card("Intros and credits").getByRole<HTMLInputElement>("switch", {
+      name: "Find intros and credits",
+    });
+    expect(sw.checked).toBe(false);
+    await userEvent.click(sw);
+    await card("Intros and credits").findByText("Saved");
+    expect(puts()).toEqual([{ serverName: "Den", skipSegments: true }]);
+    expect(sw.checked).toBe(true);
   });
 
   it("turns Gravatar pictures on from the Profiles card", async () => {

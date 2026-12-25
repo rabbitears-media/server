@@ -340,6 +340,32 @@ describe("playback", () => {
     );
   });
 
+  it("saves what intros and credits do, each on its own, a kid's for the kid", async () => {
+    open("/settings/playback", { active: 2, [`PUT /profiles/${uid(2)}/preferences`]: {} });
+    const intros = (await screen.findByLabelText("Intros")) as HTMLSelectElement;
+    expect([...intros.options].map((o) => o.textContent)).toEqual([
+      "Show Skip Intro",
+      "Skip automatically",
+      "Off",
+    ]);
+    expect(intros.value).toBe("button");
+    await userEvent.selectOptions(intros, "auto");
+    await waitFor(() =>
+      expect(saved(`PUT /profiles/${uid(2)}/preferences`)).toEqual([{ introSkip: "auto" }]),
+    );
+    calls.length = 0;
+    await userEvent.selectOptions(screen.getByLabelText("Credits"), "off");
+    await waitFor(() =>
+      expect(saved(`PUT /profiles/${uid(2)}/preferences`)).toEqual([{ creditsSkip: "off" }]),
+    );
+  });
+
+  it("starts intros and credits from the profile's own", async () => {
+    open("/settings/playback", { account: { introSkip: "off", creditsSkip: "auto" } });
+    expect(((await screen.findByLabelText("Intros")) as HTMLSelectElement).value).toBe("off");
+    expect((screen.getByLabelText("Credits") as HTMLSelectElement).value).toBe("auto");
+  });
+
   it("starts the skips from the profile's own", async () => {
     open("/settings/playback", { account: { skipForwardSeconds: 60, skipBackSeconds: 20 } });
     expect(((await screen.findByLabelText("Skip forward")) as HTMLSelectElement).value).toBe("60");

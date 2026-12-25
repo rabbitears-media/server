@@ -163,6 +163,30 @@ export function TranscodingCard({ s }: { s: Settings }) {
   );
 }
 
+export function SegmentsCard({ s }: { s: Settings }) {
+  const save = useSaveSettings();
+  const [status, setStatus] = useState("");
+  return (
+    <Card title="Intros and credits">
+      <Setting
+        label="Find intros and credits"
+        caption="Analyzes episodes’ audio and every title’s chapters in the background, so players can skip intros and credits. The Skip segments task on Tasks shows its progress, and pausing tasks pauses it."
+      >
+        <Sub>{status}</Sub>
+        <SaveSwitch
+          label="Find intros and credits"
+          checked={s.skipSegments}
+          failed={(m) => setStatus(m ?? "")}
+          save={async (skipSegments) => {
+            await save({ skipSegments });
+            setStatus("Saved");
+          }}
+        />
+      </Setting>
+    </Card>
+  );
+}
+
 type Notes = { sources: string; key: string };
 
 function SourcesRow({
