@@ -49,8 +49,10 @@ jobs:
     with:
       stack: server
       tests: '["test-unit", "test-integration"]'
-      # Each system the server supports; ffmpeg differs between them.
-      systems: '["ubuntu-latest", "macos-latest"]'
+      # Each system the server supports; ffmpeg differs between them. macOS
+      # runners are scarce, so only main, which releases are cut from, waits
+      # for one.
+      systems: ${{ github.ref == 'refs/heads/main' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]' }}
 
   web:
     needs: checks
