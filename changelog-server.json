@@ -3,7 +3,9 @@
     "date": "2026-12-26",
     "changes": [
       "File watching on macOS releases its open files when a library’s volume is unmounted by force, where each such unmount left them all held until the server restarted.",
-      "File watching on Linux counts a library’s folders against the watch limit, not every file, so a large library on a system with a low limit is watched."
+      "File watching on Linux counts a library’s folders against the watch limit, not every file, so a large library on a system with a low limit is watched.",
+      "downloadDiagnosticReport streams an admin a zip of the server's build, settings, hardware, ffmpeg with test encodes, network, storage permissions, which profiles see which libraries, file watching, database, tasks, devices, playback with recent transcodes, and logs, made anonymous: profiles, devices, libraries, paths, addresses and host names become stable stand-ins such as profile-3, titles and secrets are left out, and only the requesting admin's own name and email remain.",
+      "rabbit-ears report writes the same report from the data folder while the server is stopped."
     ]
   },
   {

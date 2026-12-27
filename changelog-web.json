@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-26",
+    "changes": [
+      "Admin: Settings' About this server has Diagnostic report, which downloads an anonymized zip of the server's settings, hardware, playback and logs to attach when asking for help."
+    ]
+  },
+  {
     "date": "2026-12-25",
     "changes": [
       "The player offers Skip Intro and Skip Credits during a title's intro and credits once the server has found them; S skips too. Skipping credits that run to the end goes on to what's up next.",
