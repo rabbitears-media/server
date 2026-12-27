@@ -27,7 +27,9 @@ type Scrubber struct {
 	ids     map[uid.ID]string
 	tokens  map[string]string // kind and value to token
 	counts  map[string]int
-	words   map[string]string // lower-cased literal to token
+	words   map[string]string          // lower-cased literal to token
+	exact   map[string]map[string]bool // a short literal, lower-cased, to the cases it was stored in
+	vocab   map[string]bool            // the server's own words, which name nothing
 	wordsRE *regexp.Regexp
 	keepRE  *regexp.Regexp
 	roots   []root
@@ -47,7 +49,8 @@ type subnet struct {
 // reporting admin's name, email and id, as they are.
 func NewScrubber(keep ...string) *Scrubber {
 	s := &Scrubber{keep: map[string]bool{}, ids: map[uid.ID]string{}, tokens: map[string]string{}, counts: map[string]int{},
-		words: map[string]string{}, hosts: map[string]bool{}, tree: map[string]map[string]bool{}}
+		words: map[string]string{}, exact: map[string]map[string]bool{}, vocab: map[string]bool{}, hosts: map[string]bool{},
+		tree: map[string]map[string]bool{}}
 	for _, h := range publicHosts {
 		s.hosts[h] = true
 	}
@@ -127,26 +130,50 @@ func (s *Scrubber) OptID(kind string, id *uid.ID) string {
 	return s.ID(kind, *id)
 }
 
+// shortName is the length under which a name is replaced only in the case
+// it was stored in: a host called m4 is not the chip called M4.
+const shortName = 4
+
 // Name records literal, a name or email of the object token stands for,
-// so Text replaces it wherever it appears; it returns what the report shows
-// in its place. Literals shorter than two characters are left alone: they
-// would shred every word.
+// so Text replaces it wherever it stands as a whole word; it returns what
+// the report shows in its place. Literals shorter than two characters, and
+// the server's own words, are left alone: they would shred every line and
+// identify no one.
 func (s *Scrubber) Name(token, literal string) string {
 	literal = strings.TrimSpace(literal)
+	lower := strings.ToLower(literal)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.keep[strings.ToLower(literal)] {
+	if s.keep[lower] {
 		return literal
 	}
-	if literal == "" || utf8.RuneCountInString(literal) < 2 {
+	n := utf8.RuneCountInString(literal)
+	if n < 2 || s.vocab[lower] {
 		return token
 	}
-	if t, ok := s.words[strings.ToLower(literal)]; ok {
+	if n < shortName {
+		if s.exact[lower] == nil {
+			s.exact[lower] = map[string]bool{}
+		}
+		s.exact[lower][literal] = true
+	}
+	if t, ok := s.words[lower]; ok {
 		return t
 	}
-	s.words[strings.ToLower(literal)] = token
+	s.words[lower] = token
 	s.wordsRE = nil
 	return token
+}
+
+// Vocabulary records the server's own words, such as its kinds of library
+// and item, which Name then leaves out of the dictionary. Call it before
+// Name.
+func (s *Scrubber) Vocabulary(words ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, w := range words {
+		s.vocab[strings.ToLower(w)] = true
+	}
 }
 
 // Secret is what a report shows of a secret: whether it is set.
@@ -407,16 +434,41 @@ var (
 )
 
 // pathEnd is where a path the server does not know stops in free text: a
-// double quote, a backslash, a line break, a colon and a space, as an error
-// puts after it, or a space and a hyphen, as the next of ffmpeg's
-// arguments. A path holds spaces, so a space alone does not end it; what
-// follows a path up to its end is taken with it, which hides too much
-// rather than too little.
-var pathEndRE = regexp.MustCompile(`["\n\r\t\\]|: | -`)
+// double quote, a backslash, a line break, or a colon and a space, as an
+// error puts after it. A path holds spaces and hyphens, so neither alone
+// ends it; what follows a path up to its end is taken with it, which hides
+// too much rather than too little.
+var pathEndRE = regexp.MustCompile(`["\n\r\t\\]|: `)
+
+// flagRE is a space, then one of ffmpeg's flags. It ends a path only after a
+// media file's extension, so a file named "01 - Song.flac" or "A -x B.mkv"
+// runs to the flag after it.
+var (
+	flagRE     = regexp.MustCompile(` -[A-Za-z]`)
+	mediaExtRE = regexp.MustCompile(`(?i)\.(?:mkv|mp4|m4v|mov|avi|wmv|mpg|mpeg|ts|m2ts|mts|webm|flv|ogv|vob|iso|flac|mp3|m4a|m4b|opus|ogg|oga|aac|` +
+		`ac3|eac3|dts|wav|aiff|alac|wma|ape|wv|mka|srt|ass|ssa|vtt|sub|sup|idx|m3u8|m4s|jpg|jpeg|png|webp|gif|nfo|txt|json|log|sqlite|db)$`)
+)
+
+// flagEnd is where a flag after a media file's name ends p, or -1.
+func flagEnd(p string) int {
+	for _, l := range flagRE.FindAllStringIndex(p, -1) {
+		if mediaExtRE.MatchString(p[:l[0]]) {
+			return l[0]
+		}
+	}
+	return -1
+}
 
 // Text is s with every name, email, id, address, host, path and secret
 // replaced. It is idempotent: its tokens pass through it unchanged.
-func (s *Scrubber) Text(in string) string {
+func (s *Scrubber) Text(in string) string { return s.text(in, true) }
+
+// Plain is Text but for the dictionary of stored names: for what the host
+// and ffmpeg print about themselves, and the report's own words, in which a
+// stored name, such as a host called m4, would rewrite a chip's.
+func (s *Scrubber) Plain(in string) string { return s.text(in, false) }
+
+func (s *Scrubber) text(in string, names bool) string {
 	if in == "" {
 		return in
 	}
@@ -426,7 +478,9 @@ func (s *Scrubber) Text(in string) string {
 	out = s.secrets(out)
 	out = urlRE.ReplaceAllStringFunc(out, s.url)
 	out = s.paths(out)
-	out = s.dictionary(out)
+	if names {
+		out = s.dictionary(out)
+	}
 	out = emailRE.ReplaceAllStringFunc(out, func(e string) string {
 		if s.keep[strings.ToLower(e)] {
 			return e
@@ -554,8 +608,15 @@ func (s *Scrubber) paths(in string) string {
 			known := s.knownLen(rest)
 			if known > 0 && (known == len(rest) || rest[known] != '/') {
 				end = known
-			} else if l := pathEndRE.FindStringIndex(rest[known:]); l != nil {
-				end = known + l[0]
+			} else {
+				tail := rest[known:]
+				if l := pathEndRE.FindStringIndex(tail); l != nil {
+					tail = tail[:l[0]]
+				}
+				if f := flagEnd(tail); f >= 0 {
+					tail = tail[:f]
+				}
+				end = known + len(tail)
 			}
 		} else if i := strings.IndexFunc(rest, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(`"'\`, r) }); i >= 0 {
 			end = i
@@ -622,11 +683,12 @@ func (s *Scrubber) dictionary(in string) string {
 	var b strings.Builder
 	last := 0
 	for _, m := range s.wordsRE.FindAllStringIndex(in, -1) {
-		if !boundary(in, m[0], m[1]) {
+		lit := in[m[0]:m[1]]
+		if cases := s.exact[strings.ToLower(lit)]; !boundary(in, m[0], m[1]) || cases != nil && !cases[lit] {
 			continue
 		}
 		b.WriteString(in[last:m[0]])
-		b.WriteString(s.words[strings.ToLower(in[m[0]:m[1]])])
+		b.WriteString(s.words[strings.ToLower(lit)])
 		last = m[1]
 	}
 	b.WriteString(in[last:])

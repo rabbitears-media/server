@@ -150,3 +150,45 @@ func TestKeptLiteralsAreWhole(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// A path the server does not know runs to the next of ffmpeg's flags, past
+// the " - " and " -x" a file's own name holds.
+func TestUnknownPathsRunToTheNextFlag(t *testing.T) {
+	for in, want := range map[string]string{
+		"ffmpeg -i /Volumes/Media Drive/Movies/CanaryArtist - CanaryAlbum/01 - CanaryTitle.opus -map 0:0 -c:a copy out.m3u8": "ffmpeg -i library-1:/dir-1/file-1.opus -map 0:0 -c:a copy out.m3u8",
+		"ffmpeg -i /Volumes/Media Drive/Movies/CanaryAlbum/Canary -xCanary Mix.flac -vn -f null -":                           "ffmpeg -i library-1:/dir-1/file-1.flac -vn -f null -",
+		"open /Volumes/Media Drive/Movies/Canary - Canary/01 - Canary.mkv: permission denied":                                "open library-1:/dir-1/file-1.mkv: permission denied",
+	} {
+		if got := scrubber().Text(in); got != want || strings.Contains(got, "Canary") {
+			t.Errorf("%q\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
+
+// A short name, such as a host called m4, is replaced only as a whole word
+// in its own case, and Plain, for what the host and ffmpeg print about
+// themselves, replaces no stored name at all.
+func TestShortNamesAndPlainText(t *testing.T) {
+	s := scrubber()
+	s.Name("server-host", "m4")
+	if got := s.Text("Apple M4 Max, from m4 and m4x"); got != "Apple M4 Max, from server-host and m4x" {
+		t.Errorf("Text: %q", got)
+	}
+	if got := s.Plain("Bob Builder's m4 at 192.168.7.3 in /home/carol/x.mkv"); got != "Bob Builder's m4 at lan-ip-1 (IPv4 private, net-1) in /home/user-1/file-1.mkv" {
+		t.Errorf("Plain: %q", got)
+	}
+}
+
+// A name that is one of the server's own words, as a library called
+// Movies, identifies no one and is left out of the dictionary.
+func TestVocabularyIsNotScrubbed(t *testing.T) {
+	s := scrubber()
+	s.Vocabulary("movies", "shows")
+	if tok := s.Name("library-5", "Movies"); tok != "library-5" {
+		t.Errorf("Name: %q", tok)
+	}
+	s.Name("library-6", "Shows")
+	if got := s.Text("top-level items (movies, shows) in Movies"); got != "top-level items (movies, shows) in Movies" {
+		t.Errorf("Text: %q", got)
+	}
+}

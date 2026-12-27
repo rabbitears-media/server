@@ -7,19 +7,23 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/db/dbtest"
 	"github.com/rabbitears-media/server/server/internal/library"
 	"github.com/rabbitears-media/server/server/internal/logstore"
 	"github.com/rabbitears-media/server/server/internal/playback"
 	"github.com/rabbitears-media/server/server/internal/scan"
+	"github.com/rabbitears-media/server/server/internal/sysinfo"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
 
@@ -135,6 +139,11 @@ func seed(t *testing.T) seeded {
 	log.With("source", "musicbrainz").Warn("Cover not cached", "release", c("ReleaseID"), "err", "status 503")
 	log.With("source", "http").Error("Request failed", "method", "GET", "path", "/api/v2/link/"+c("LinkCode"), "err", "write tcp 203.0.113.9:443->198.51.100.4:51000: broken pipe")
 	log.With("source", "transcode", "session_id", id("sess")).Info("Encoder started from segment 0", "ffmpeg_command", "ffmpeg -i "+moviePath+" -map 0:v out.m3u8")
+	// Files the server has not stored, named as music is: neither " - "
+	// nor " -x" inside a name ends its path.
+	song := filepath.Join(lib, c("Artist")+" - "+c("Album"), "01 - "+c("Song")+".opus")
+	mix := filepath.Join(lib, c("Album"), c("Mix")+" -x"+c("Remix")+" Edit.flac")
+	log.With("source", "transcode").Info("Conversion started", "ffmpeg_command", "ffmpeg -i "+song+" -map 0:0 -c:a copy -i "+mix+" -vn out.m4a")
 	log.With("source", "playback").Error("Encoder exited", "err", "exit status 1", "stderr", "["+moviePath+"] Error opening input on host "+strings.ToLower(c("NasHost"))+".local")
 	logstore.Msg("Put ", logstore.Profile.Of(id("plain"), c("PlainName")), " into household ", logstore.Household.Of(id("plain-hh"), c("Householdplain")),
 		" by ", logstore.Profile.Of(id("me"), "Reporting Admin "+c("Me"))).Info(log.With("source", "auth"))
@@ -248,6 +257,10 @@ func TestReportLeaksNoCanary(t *testing.T) {
 			t.Errorf("%s lacks %q:\n%s", file, want, files[file])
 		}
 	}
+	if !bytes.Contains(files["logs/server.log"], []byte(".opus -map 0:0 -c:a copy -i library-1:")) ||
+		!bytes.Contains(files["logs/server.log"], []byte(".flac -vn out.m4a")) {
+		t.Errorf("the conversion's command lost its flags:\n%s", files["logs/server.log"])
+	}
 	var m manifest
 	if err := json.Unmarshal(files["manifest.json"], &m); err != nil {
 		t.Fatal(err)
@@ -256,6 +269,175 @@ func TestReportLeaksNoCanary(t *testing.T) {
 		if !sec.OK && sec.File != "goroutines.txt" {
 			t.Errorf("%s failed: %s", sec.File, sec.Error)
 		}
+	}
+	var access struct {
+		Households []struct{ Members []string } `json:"households"`
+	}
+	if err := json.Unmarshal(files["access.json"], &access); err != nil {
+		t.Fatal(err)
+	}
+	for i, h := range access.Households {
+		if len(h.Members) == 0 {
+			t.Errorf("household %d lists no members", i)
+		}
+	}
+	var network struct {
+		LanSubnets    []string `json:"lanSubnets"`
+		RecentClients []struct {
+			Class    string `json:"address_class"`
+			TakenAs  string `json:"taken_as"`
+			Platform string `json:"platform"`
+		} `json:"recentClients"`
+	}
+	if err := json.Unmarshal(files["network.json"], &network); err != nil {
+		t.Fatal(err)
+	}
+	if len(network.RecentClients) != 1 || network.RecentClients[0].Platform != "ios" || network.RecentClients[0].Class != "public" {
+		t.Errorf("recent clients: %+v", network.RecentClients)
+	}
+	seen := map[string]bool{}
+	for _, n := range network.LanSubnets {
+		if seen[n] {
+			t.Errorf("subnet %s listed twice", n)
+		}
+		seen[n] = true
+	}
+}
+
+// only runs the report with just the named sections.
+func only(t *testing.T, files ...string) {
+	saved := sections
+	t.Cleanup(func() { sections = saved })
+	var keep []section
+	for _, sec := range saved {
+		if slices.Contains(files, sec.file) {
+			keep = append(keep, sec)
+		}
+	}
+	sections = keep
+}
+
+// The host's own description of its hardware keeps its words, though a
+// profile is named like its CPU.
+func TestHardwareKeepsAModelNamedLikeAProfile(t *testing.T) {
+	f, _ := sysinfo.New().Sample("")
+	words := strings.Fields(f.CPUModel)
+	if len(words) == 0 {
+		t.Skip("no CPU model on this host")
+	}
+	d := dbtest.Open(t)
+	if _, err := d.Exec(`INSERT INTO account (id, kind, name, created_at, modified_at) VALUES (?,?,?,0,0)`, uid.New(), "adult", words[0]); err != nil {
+		t.Fatal(err)
+	}
+	only(t, "hardware.json")
+	_, files := unzip(t, write(t, Sources{DB: d}))
+	if !bytes.Contains(files["hardware.json"], []byte(f.CPUModel)) {
+		t.Fatalf("%q is missing:\n%s", f.CPUModel, files["hardware.json"])
+	}
+}
+
+// A name that is one of the server's words, as libraries called Movies and
+// Shows, leaves the report's words, kinds and a client's context alone.
+func TestGenericNamesLeaveTheReportsOwnWords(t *testing.T) {
+	d := dbtest.Open(t)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := d.Exec(q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	who := uid.New()
+	exec(`INSERT INTO account (id, kind, name, created_at, modified_at) VALUES (?,?,?,0,0)`, who, "adult", "Browse")
+	exec(`INSERT INTO library (id, name, kind, created_at, modified_at) VALUES (?,?,?,0,0)`, uid.New(), "Movies", "movies")
+	exec(`INSERT INTO library (id, name, kind, created_at, modified_at) VALUES (?,?,?,0,1)`, uid.New(), "Shows", "tv")
+	exec(`INSERT INTO playlist (id, account_id, name, kind, created_at, modified_at) VALUES (?,?,?,?,0,0)`, uid.New(), who, "Playlist", "movies")
+	if err := logstore.New(d).InsertClient(&logstore.Entry{ID: uid.New(), At: time.Now(), Level: "error", Source: logstore.ClientSource,
+		Message: "Opened the playlist", Client: &logstore.Client{Platform: "web", AppVersion: "1.0", OSVersion: "x", Context: "playlist"}}); err != nil {
+		t.Fatal(err)
+	}
+	only(t, "access.json", "libraries.json", "logs/clients.log")
+	_, files := unzip(t, write(t, Sources{DB: d}))
+	for file, want := range map[string]string{
+		"access.json":      "top-level items (movies, shows, artists, channels) each profile may browse in each library",
+		"libraries.json":   `"kind": "movies"`,
+		"logs/clients.log": "context: playlist | Opened the playlist\n",
+	} {
+		if !bytes.Contains(files[file], []byte(want)) {
+			t.Errorf("%s lacks %q:\n%s", file, want, files[file])
+		}
+	}
+}
+
+// A database older than the server, as one a failed upgrade left, still
+// gives each section what it can read, and names what it could not.
+func TestOlderDatabaseGivesPartialSections(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	d, err := db.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if err := db.MigrateTo(d, 40); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`INSERT INTO account (id, kind, name, created_at, modified_at) VALUES (?,?,?,0,0)`, uid.New(), "adult", "Old Timer"); err != nil {
+		t.Fatal(err)
+	}
+	only(t, "config.json", "access.json", "libraries.json")
+	_, files := unzip(t, write(t, Sources{DB: d, DBPath: path}))
+	var m manifest
+	if err := json.Unmarshal(files["manifest.json"], &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, sec := range m.Sections {
+		var body map[string]json.RawMessage
+		var failed map[string]string
+		if err := json.Unmarshal(files[sec.File], &body); err != nil {
+			t.Fatalf("%s: %v", sec.File, err)
+		}
+		_ = json.Unmarshal(body["failedQueries"], &failed)
+		// Something was read: a key besides failedQueries and the failures.
+		if !sec.Partial || len(failed) == 0 || len(body) < len(failed)+2 {
+			t.Errorf("%s: %+v, failed %v", sec.File, sec, failed)
+		}
+	}
+	if !bytes.Contains(files["config.json"], []byte(`"environment"`)) || !bytes.Contains(files["config.json"], []byte("no such column: skip_segments")) {
+		t.Errorf("config:\n%s", files["config.json"])
+	}
+	if bytes.Contains(files["access.json"], []byte("Old Timer")) || !bytes.Contains(files["access.json"], []byte(`"profiles"`)) {
+		t.Errorf("access:\n%s", files["access.json"])
+	}
+}
+
+// The server log keeps every warning and error first, then fills the room
+// left with the newest of the rest, and reads oldest first.
+func TestServerLogTakesErrorsFirst(t *testing.T) {
+	d := dbtest.Open(t)
+	repo := logstore.New(d)
+	base := time.Now().Add(-time.Hour)
+	add := func(at time.Time, level, msg string) {
+		t.Helper()
+		if err := repo.Insert(&logstore.Entry{ID: uid.New(), At: at, Level: level, Source: "scan", Message: msg}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(base, "warn", "old warning")
+	for i := range 50 {
+		add(base.Add(time.Duration(i+1)*time.Second), "info", fmt.Sprintf("info %02d", i))
+	}
+	saved := serverLogBytes
+	t.Cleanup(func() { serverLogBytes = saved })
+	serverLogBytes = 600
+	only(t, "logs/server.log")
+	_, files := unzip(t, write(t, Sources{DB: d}))
+	log := string(files["logs/server.log"])
+	lines := strings.Split(strings.TrimSpace(log), "\n")
+	if !strings.Contains(lines[0], "old warning") || !strings.Contains(lines[len(lines)-1], "info 49") || strings.Contains(log, "info 00") ||
+		len(log) > serverLogBytes {
+		t.Fatalf("%d bytes:\n%s", len(log), log)
+	}
+	if !slices.IsSorted(lines) {
+		t.Fatalf("not in time order:\n%s", log)
 	}
 }
 
@@ -305,7 +487,7 @@ func TestFailingCollectorDoesNotAbortTheReport(t *testing.T) {
 // A report cut to its limit says so.
 func TestEncodeCutsAtTheLimit(t *testing.T) {
 	r := &Report{s: NewScrubber()}
-	out, cut, err := r.encode(strings.Repeat("line\n", 100), 50)
+	out, cut, err := r.encode(strings.Repeat("line\n", 100), 50, false)
 	if err != nil || !cut || !strings.HasSuffix(string(out), "[cut at 50 bytes]\n") || len(out) > 80 {
 		t.Fatalf("%q %v %v", out, cut, err)
 	}

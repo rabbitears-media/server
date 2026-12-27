@@ -7,9 +7,12 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
+	"slices"
 	"strings"
 
+	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
 
@@ -18,6 +21,9 @@ import (
 // folder and file path the server stores. Profiles are numbered oldest
 // first, so the server's first admin is usually profile-1.
 func (r *Report) prime(ctx context.Context) error {
+	if err := r.vocabulary(ctx); err != nil {
+		return fmt.Errorf("vocabulary: %w", err)
+	}
 	named := []struct{ kind, q string }{
 		{"profile", `SELECT id, name, COALESCE(email, '') FROM account ORDER BY created_at, id`},
 		{"household", `SELECT id, name, '' FROM household ORDER BY created_at, id`},
@@ -74,10 +80,46 @@ func (r *Report) prime(ctx context.Context) error {
 	return nil
 }
 
+// appWords are the names the apps give the kinds of library, which a
+// library is often named after.
+var appWords = []string{"movies", "shows", "tv shows", "tv", "music", "youtube", "videos"}
+
+// schemaLiteral is a value the schema itself names, as in a CHECK's list.
+var schemaLiteral = regexp.MustCompile(`'([a-z][a-z0-9_.]*)'`)
+
+// vocabulary records the server's own words, so a name equal to one, such
+// as a library called Movies, does not rewrite them: its tables and views,
+// the values its schema names, such as the kinds of library and item, and
+// appWords, each also with an s.
+func (r *Report) vocabulary(ctx context.Context) error {
+	defs, err := collect(ctx, r, func(s db.Scanner) ([2]string, error) {
+		var d [2]string
+		return d, s.Scan(&d[0], &d[1])
+	}, `SELECT name, COALESCE(sql, '') FROM sqlite_schema`)
+	if err != nil {
+		return err
+	}
+	words := slices.Clone(appWords)
+	for _, d := range defs {
+		words = append(words, d[0])
+		for _, m := range schemaLiteral.FindAllStringSubmatch(d[1], -1) {
+			words = append(words, m[1])
+		}
+	}
+	for _, w := range words {
+		r.s.Vocabulary(w, w+"s")
+	}
+	return nil
+}
+
 // named reads rows of id, name and a second literal, such as an email,
-// that stand for the object.
+// that stand for the object. A table a database older than the server
+// lacks holds no names.
 func (r *Report) named(ctx context.Context, kind, q string) error {
 	rows, err := r.src.DB.QueryContext(ctx, q)
+	if err != nil && strings.Contains(err.Error(), "no such table") {
+		return nil
+	}
 	if err != nil {
 		return err
 	}

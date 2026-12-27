@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -16,6 +17,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"runtime/pprof"
+	"slices"
 	"strings"
 	"time"
 
@@ -231,7 +233,7 @@ func collectFFmpeg(ctx context.Context, r *Report) (any, error) {
 	out["hardwareProbes"] = probes
 	out["softwareBaseline"] = probeRuns([]transcode.ProbeRun{transcode.RunProbe(ctx, "-hide_banner", "-nostdin", "-v", "error", "-f", "lavfi",
 		"-i", "testsrc2=size=1920x1080:rate=30", "-t", "2", "-c:v", "libx264", "-preset", "veryfast", "-f", "null", "-")})
-	out["about"] = "each test encode is 2 s of 1080p30 video; an elapsed time under 2 s is faster than realtime"
+	out["about"] = fixed("each test encode is 2 s of 1080p30 video; an elapsed time under 2 s is faster than realtime")
 	return out, nil
 }
 
@@ -290,7 +292,10 @@ func collectNetwork(ctx context.Context, r *Report) (any, error) {
 	for _, n := range playback.InterfaceSubnets() {
 		if a, ok := netip.AddrFromSlice(n.IP); ok {
 			ones, _ := n.Mask.Size()
-			subnets = append(subnets, fmt.Sprintf("%s/%d (%s)", r.s.Subnet(netip.PrefixFrom(a.Unmap(), ones)), ones, Class(a)))
+			// Each address of an interface gives its subnet again.
+			if n := fmt.Sprintf("%s/%d (%s)", r.s.Subnet(netip.PrefixFrom(a.Unmap(), ones)), ones, Class(a)); !slices.Contains(subnets, n) {
+				subnets = append(subnets, n)
+			}
 		}
 	}
 	tools := map[string]bool{}
@@ -306,14 +311,14 @@ func collectNetwork(ctx context.Context, r *Report) (any, error) {
 	}
 	out := map[string]any{
 		"interfaces": list,
-		"lanRule":    "a client is local when its address is in one of these subnets and it found the server by local discovery",
+		"lanRule":    fixed("a client is local when its address is in one of these subnets and it found the server by local discovery"),
 		"lanSubnets": subnets, "lanAddresses": lan,
 		"discovery": map[string]any{"bonjourTools": tools, "udpPort": r.src.Port, "udp": udp},
 		"public":    r.public(ctx),
 	}
 	clients, err := r.clientClasses(ctx)
 	if err != nil {
-		return nil, err
+		return out, fmt.Errorf("recent clients: %w", err)
 	}
 	out["recentClients"] = clients
 	return out, nil
@@ -359,30 +364,33 @@ func (r *Report) public(ctx context.Context) map[string]any {
 	return out
 }
 
-// clientClasses counts recent sessions by their client's address class
-// and whether the server took them as local.
+// clientClasses counts recent sessions by their client's address class,
+// whether the server took them as local, and the client's platform, so a
+// public address taken as local can be chased to its app.
 func (r *Report) clientClasses(ctx context.Context) ([]row, error) {
-	rows, err := r.src.DB.QueryContext(ctx, `SELECT COALESCE(client_ip, ''), COALESCE(local, -1) FROM playback_session ORDER BY started_at DESC LIMIT 200`)
+	rows, err := r.src.DB.QueryContext(ctx, `SELECT COALESCE(s.client_ip, ''), COALESCE(s.local, -1), COALESCE(d.platform, '') FROM playback_session s
+		LEFT JOIN device d ON d.id = s.device_id ORDER BY s.started_at DESC LIMIT 200`)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	counts := map[[2]string]int{}
+	counts := map[[3]string]int{}
 	for rows.Next() {
-		var ip string
+		var ip, platform string
 		var local int
-		if err := rows.Scan(&ip, &local); err != nil {
+		if err := rows.Scan(&ip, &local, &platform); err != nil {
 			return nil, err
 		}
 		class := "unknown"
 		if a, err := netip.ParseAddr(ip); err == nil {
 			class = Class(a)
 		}
-		counts[[2]string{class, map[int]string{1: "local", 0: "remote", -1: "unrecorded"}[local]}]++
+		counts[[3]string{class, map[int]string{1: "local", 0: "remote", -1: "unrecorded"}[local], platform}]++
 	}
-	var out []row
-	for k, n := range counts {
-		out = append(out, row{{"address_class", k[0]}, {"taken_as", k[1]}, {"sessions", n}})
+	keys := slices.SortedFunc(maps.Keys(counts), func(a, b [3]string) int { return slices.Compare(a[:], b[:]) })
+	out := []row{}
+	for _, k := range keys {
+		out = append(out, row{{"address_class", k[0]}, {"taken_as", k[1]}, {"platform", k[2]}, {"sessions", counts[k]}})
 	}
 	return out, rows.Err()
 }

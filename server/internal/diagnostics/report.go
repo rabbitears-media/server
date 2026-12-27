@@ -10,7 +10,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -61,7 +63,29 @@ type section struct {
 	// takes the defaults.
 	limit   int
 	timeout time.Duration
+	// technical marks what the host and ffmpeg print about themselves,
+	// scrubbed by pattern alone (Plain): a stored name such as a host
+	// called m4 must not rewrite a chip's.
+	technical bool
 }
+
+// fixed is the report's own text, such as a section's about, which no
+// scrubbing rewrites.
+type fixed string
+
+// fixedMark tells scrubJSON a string is fixed; it is random, so no stored
+// value can pass as one.
+var fixedMark = func() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return "\x01" + hex.EncodeToString(b) + "\x01"
+}()
+
+func (f fixed) MarshalJSON() ([]byte, error) { return marshal(fixedMark + string(f)) }
+
+// scrubbed is text a collector has scrubbed part by part, each part by the
+// rule that fits it; encode writes it as it is.
+type scrubbed string
 
 const (
 	defaultLimit   = 1 << 20
@@ -95,13 +119,16 @@ func (r *Report) FileName() string {
 }
 
 type manifestSection struct {
-	File   string `json:"file"`
-	About  string `json:"about"`
-	OK     bool   `json:"ok"`
-	Error  string `json:"error,omitempty"`
-	Bytes  int    `json:"bytes"`
-	Cut    bool   `json:"truncated,omitempty"`
-	TookMs int64  `json:"tookMs"`
+	File  string `json:"file"`
+	About fixed  `json:"about"`
+	OK    bool   `json:"ok"`
+	// Partial is a section written with what could be read, its failures
+	// named inside it.
+	Partial bool   `json:"partial,omitempty"`
+	Error   string `json:"error,omitempty"`
+	Bytes   int    `json:"bytes"`
+	Cut     bool   `json:"truncated,omitempty"`
+	TookMs  int64  `json:"tookMs"`
 }
 
 type manifest struct {
@@ -132,12 +159,12 @@ func (r *Report) Write(ctx context.Context, w io.Writer) error {
 	for _, sec := range sections {
 		began := time.Now()
 		v, err := r.run(ctx, sec)
-		ms := manifestSection{File: sec.file, About: sec.about, OK: err == nil}
+		ms := manifestSection{File: sec.file, About: fixed(sec.about), OK: err == nil, Partial: err != nil && v != nil}
 		if err != nil {
 			ms.Error = r.s.Text(err.Error())
 		}
 		if v != nil {
-			body, cut, berr := r.encode(v, cmpLimit(sec.limit))
+			body, cut, berr := r.encode(v, cmpLimit(sec.limit), sec.technical)
 			if berr != nil {
 				ms.OK, ms.Error = false, r.s.Text(berr.Error())
 			} else {
@@ -148,7 +175,7 @@ func (r *Report) Write(ctx context.Context, w io.Writer) error {
 		ms.TookMs = time.Since(began).Milliseconds()
 		m.Sections = append(m.Sections, ms)
 	}
-	man, _, err := r.encode(m, 0)
+	man, _, err := r.encode(m, 0, false)
 	if err != nil {
 		return err
 	}
@@ -207,23 +234,31 @@ func (r *Report) run(ctx context.Context, sec section) (v any, err error) {
 }
 
 // encode is v as the report writes it, scrubbed: a string as text, any
-// other value as indented JSON with every string in it scrubbed. Text past
-// limit is cut at a line's end and marked; zero is no limit.
-func (r *Report) encode(v any, limit int) ([]byte, bool, error) {
+// other value as indented JSON with every string in it scrubbed; technical
+// ones by pattern alone. Text past limit is cut at a line's end and marked;
+// zero is no limit.
+func (r *Report) encode(v any, limit int, technical bool) ([]byte, bool, error) {
 	var out []byte
-	if t, ok := v.(string); ok {
-		out = []byte(r.s.Text(t))
-	} else {
+	switch t := v.(type) {
+	case scrubbed:
+		out = []byte(t)
+	case string:
+		if technical {
+			out = []byte(r.s.Plain(t))
+		} else {
+			out = []byte(r.s.Text(t))
+		}
+	default:
 		raw, err := marshal(v)
 		if err != nil {
 			return nil, false, err
 		}
-		scrubbed, err := r.scrubJSON(raw)
+		clean, err := r.scrubJSON(raw, technical)
 		if err != nil {
 			return nil, false, err
 		}
 		var b bytes.Buffer
-		if err := json.Indent(&b, scrubbed, "", "  "); err != nil {
+		if err := json.Indent(&b, clean, "", "  "); err != nil {
 			return nil, false, err
 		}
 		b.WriteByte('\n')
@@ -247,9 +282,11 @@ func marshal(v any) ([]byte, error) {
 	return bytes.TrimSpace(b.Bytes()), err
 }
 
-// scrubJSON passes every string of compact JSON, keys included, through
-// Text, keeping the document's order.
-func (r *Report) scrubJSON(raw []byte) ([]byte, error) {
+// scrubJSON scrubs every string of compact JSON, keeping the document's
+// order: a value through Text, or through Plain when technical; a key, one
+// of the report's own names or a value tokenized already, through Plain; a
+// fixed string not at all.
+func (r *Report) scrubJSON(raw []byte, technical bool) ([]byte, error) {
 	var b bytes.Buffer
 	for i := 0; i < len(raw); {
 		if raw[i] != '"' {
@@ -270,7 +307,16 @@ func (r *Report) scrubJSON(raw []byte) ([]byte, error) {
 		if err := json.Unmarshal(raw[i:j+1], &s); err != nil {
 			return nil, err
 		}
-		q, err := marshal(r.s.Text(s))
+		key := j+1 < len(raw) && raw[j+1] == ':'
+		switch {
+		case strings.HasPrefix(s, fixedMark):
+			s = s[len(fixedMark):]
+		case key || technical:
+			s = r.s.Plain(s)
+		default:
+			s = r.s.Text(s)
+		}
+		q, err := marshal(s)
 		if err != nil {
 			return nil, err
 		}
@@ -309,6 +355,9 @@ What was removed or replaced
   client secrets, mail credentials, webhook addresses and the TLS key are
   never included; the report says only whether each is set.
 - Times are in UTC.
+- A section that could read only part of the database, as one older or
+  newer than the server, is marked partial and names each failed query in
+  failedQueries.
 
 What was kept
 - Versions, the operating system, the hardware and what ffmpeg can do.
@@ -319,7 +368,13 @@ What was kept
   the replacements above.
 
 Free text such as log lines and errors is scrubbed by pattern and by a list
-of every name the server knows. A name the server never stored, such as a
+of every name the server knows. A name is replaced only where it stands as
+a whole word, with no letter or digit on either side; one shorter than four
+characters, such as a host called m4, only in the case it was stored in. A
+name that is one of the server's own words, such as a library called
+Movies, is not replaced. hardware.json and ffmpeg.json, which hold what the
+host and ffmpeg print about themselves, are scrubbed by pattern alone, so a
+name cannot rewrite a chip's. A name the server never stored, such as a
 file name inside an error from another program, can slip through. Skim the
 files before posting them publicly.
 
