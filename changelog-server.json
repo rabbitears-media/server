@@ -1,5 +1,12 @@
 [
   {
+    "date": "2026-12-26",
+    "changes": [
+      "File watching on macOS releases its open files when a library’s volume is unmounted by force, where each such unmount left them all held until the server restarted.",
+      "File watching on Linux counts a library’s folders against the watch limit, not every file, so a large library on a system with a low limit is watched."
+    ]
+  },
+  {
     "date": "2026-12-25",
     "changes": [
       "Skip intros and credits, off until an admin turns on skip segments in Settings. The Skip segments task then finds an episode's intro and credits in the audio it shares with other episodes of its season, and an episode's or a movie's in chapters named for them, after each scan, one file at a time at the lowest priority, waiting while a video transcode runs. Files list them as segments, and synced copies hold them as media_segment, while the setting is on.",
