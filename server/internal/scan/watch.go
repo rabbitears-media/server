@@ -27,13 +27,13 @@ type Watcher struct {
 	mu      sync.Mutex
 	fsw     *fsnotify.Watcher
 	roots   map[string]int // library folders walked and watched, to the budget they hold
-	budget  int            // watches the roots may hold together, an entry each
+	budget  int            // watches the roots may hold together
 	skipped map[string]skip
 	away    map[string]bool // roots Sync found absent and has not seen since
 	timers  map[uid.ID]*time.Timer
 }
 
-// skip is a root left unwatched, of entries counted at at.
+// skip is a root left unwatched, costing entries of the budget at at.
 type skip struct {
 	entries int
 	at      time.Time
@@ -101,7 +101,7 @@ func (w *Watcher) Sync() {
 			logstore.Log("scan").Warn("Watcher could not start over", "err", err)
 			return
 		}
-		closeWatcher(w.fsw)
+		_ = w.fsw.Close()
 		w.fsw, w.roots = fsw, map[string]int{}
 		break
 	}
@@ -137,7 +137,7 @@ func (w *Watcher) Sync() {
 		if was && s.entries > free && time.Since(s.at) < recount {
 			continue
 		}
-		n := walkTree(root, want[root].Kind, func(string) {})
+		n := watchCost(walkTree(root, want[root].Kind, func(string) {}))
 		if n > free {
 			if !was {
 				logstore.Log("scan").Warn("Watcher left a folder too large to watch to the scheduled scan", "library", want[root].Name, "path", root,
@@ -154,7 +154,7 @@ func (w *Watcher) Sync() {
 }
 
 func addTree(fsw *fsnotify.Watcher, root, kind string) {
-	walkTree(root, kind, func(p string) {
+	_, _ = walkTree(root, kind, func(p string) {
 		if err := fsw.Add(p); err != nil {
 			logstore.Log("scan").Warn("Watcher could not watch folder", "path", p, "err", err)
 		}
@@ -162,38 +162,29 @@ func addTree(fsw *fsnotify.Watcher, root, kind string) {
 }
 
 // walkTree calls watch with each folder under root that watching covers and
-// returns how many entries they hold, root included: fsnotify's kqueue
-// backend opens a descriptor for each.
-func walkTree(root, kind string, watch func(p string)) int {
-	n := 0
+// returns how many entries they hold, root included, and how many of those
+// are the folders.
+func walkTree(root, kind string, watch func(p string)) (entries, folders int) {
 	top := root + string(filepath.Separator) // makes WalkDir follow a symlinked root
 	_ = filepath.WalkDir(top, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil //nolint:nilerr // an unreadable subtree is skipped; the nightly scan still covers it
 		}
-		n++
+		entries++
 		if !d.IsDir() {
 			return nil
 		}
 		if p != top && skipDir(kind, root, p) {
 			return fs.SkipDir
 		}
+		folders++
 		if p == top {
 			p = root // watch paths stay the clean root, which Sync compares against
 		}
 		watch(p)
 		return nil
 	})
-	return n
-}
-
-// closeWatcher releases every watch's descriptor first, which fsnotify's
-// kqueue Close skips once it has marked the watcher closed.
-func closeWatcher(fsw *fsnotify.Watcher) {
-	for _, p := range fsw.WatchList() {
-		_ = fsw.Remove(p)
-	}
-	_ = fsw.Close()
+	return entries, folders
 }
 
 func (w *Watcher) current() *fsnotify.Watcher {
@@ -214,7 +205,7 @@ func (w *Watcher) Run(ctx context.Context) {
 		fsw := w.current()
 		select {
 		case <-ctx.Done():
-			closeWatcher(w.current())
+			_ = w.current().Close()
 			return
 		// A closed channel is a watcher Sync has replaced.
 		case ev, ok := <-fsw.Events:

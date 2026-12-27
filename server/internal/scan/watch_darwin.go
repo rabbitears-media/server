@@ -16,3 +16,6 @@ func watchBudget() int {
 	}
 	return int(m / 2)
 }
+
+// watchCost is what a root takes of the budget: a descriptor for every entry.
+func watchCost(entries, _ int) int { return entries }
