@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
-import { acct, calls, me, none, renderApp, shell } from "../test-support";
+import { acct, calls, me, none, page, renderApp, shell } from "../test-support";
 
 const rows = [
   { kind: "next_up", enabled: true },
@@ -44,6 +44,7 @@ const open = (
     shell({
       "GET /me": () => m,
       "GET /friend-requests": { incoming: [], outgoing: [] },
+      "GET /friends": page([]),
       "GET /track-languages": { audio: ["eng", "jpn"], subtitle: ["eng"] },
       ...routes,
     }),
