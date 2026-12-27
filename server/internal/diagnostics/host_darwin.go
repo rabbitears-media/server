@@ -81,12 +81,12 @@ var gpuKeys = []string{"sppci_model", "sppci_cores", "sppci_device_type", "sppci
 func platformHardware(ctx context.Context, _ *Report) map[string]any {
 	out := map[string]any{}
 	sys := map[string]any{}
-	for _, k := range []string{"hw.model", "machdep.cpu.brand_string", "hw.optional.arm64"} {
+	for _, k := range []string{"hw.model", "machdep.cpu.brand_string"} {
 		if v, err := unix.Sysctl(k); err == nil {
 			sys[k] = v
 		}
 	}
-	for _, k := range []string{"hw.ncpu", "hw.perflevel0.physicalcpu", "hw.perflevel1.physicalcpu", "hw.optional.arm.FEAT_BF16"} {
+	for _, k := range []string{"hw.ncpu", "hw.perflevel0.physicalcpu", "hw.perflevel1.physicalcpu", "hw.optional.arm64", "hw.optional.arm.FEAT_BF16"} {
 		if v, err := unix.SysctlUint32(k); err == nil {
 			sys[k] = v
 		}

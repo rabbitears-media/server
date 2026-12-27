@@ -1,9 +1,12 @@
 package diagnostics
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,11 +15,15 @@ import (
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
 
-// The newest entries each log file holds.
+// The server log holds every WARN and ERROR it has room for, then INFO,
+// in serverLogBytes, each read from the newest serverLogFetch of its kind;
+// the client log holds the newest clientLogMax entries.
 const (
-	serverLogMax = 5000
-	clientLogMax = 2000
+	serverLogFetch = 20000
+	clientLogMax   = 2000
 )
+
+var serverLogBytes = 4 << 20
 
 // attrStart is where the Handler's key=value attributes, appended to a
 // stored message, begin.
@@ -45,23 +52,57 @@ var logTemplates = []struct {
 // request path is a value someone chose.
 var apiSegment = regexp.MustCompile(`^(?:[a-z][a-z0-9-]*|v\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`)
 
+// collectServerLog takes errors first: every WARN and ERROR, newest first
+// while they fit, then the newest INFO and DEBUG in the room left, written
+// in time order.
 func collectServerLog(ctx context.Context, r *Report) (any, error) {
-	entries, err := logstore.New(r.src.DB).List(logstore.Filter{Limit: serverLogMax * 2})
-	if err != nil {
+	type line struct {
+		e    *logstore.Entry
+		text string
+	}
+	var lines []line
+	used := 0
+	take := func(minLevel string, levels ...string) error {
+		entries, err := logstore.New(r.src.DB).List(logstore.Filter{MinLevel: minLevel, Limit: serverLogFetch})
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if e.Client != nil || e.Source == logstore.ClientSource || !slices.Contains(levels, e.Level) {
+				continue
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			t := r.serverLine(e)
+			if used+len(t)+1 > serverLogBytes {
+				return nil
+			}
+			used += len(t) + 1
+			lines = append(lines, line{e, t})
+		}
+		return nil
+	}
+	if err := take("warn", "warn", "error"); err != nil {
 		return nil, err
 	}
-	var lines []string
-	for _, e := range entries {
-		if e.Client != nil || e.Source == logstore.ClientSource {
-			continue
-		}
-		if len(lines) == serverLogMax || ctx.Err() != nil {
-			break
-		}
-		lines = append(lines, r.serverLine(e))
+	if err := take("debug", "info", "debug"); err != nil {
+		return nil, err
 	}
-	return joinOldestFirst(lines), nil
+	slices.SortFunc(lines, func(a, b line) int {
+		return cmp.Or(a.e.At.Compare(b.e.At), bytes.Compare(a.e.ID[:], b.e.ID[:]))
+	})
+	var b strings.Builder
+	for _, l := range lines {
+		b.WriteString(l.text)
+		b.WriteByte('\n')
+	}
+	return scrubbed(b.String()), nil
 }
+
+// identifier is a client's context written as code names it, as home or
+// playback.start: no stored name is looked for in it.
+var identifier = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
 
 func collectClientLog(ctx context.Context, r *Report) (any, error) {
 	entries, err := logstore.New(r.src.DB).List(logstore.Filter{Source: logstore.ClientSource, Limit: clientLogMax})
@@ -71,20 +112,24 @@ func collectClientLog(ctx context.Context, r *Report) (any, error) {
 	var lines []string
 	for _, e := range entries {
 		var b strings.Builder
-		fmt.Fprintf(&b, "%s %s", stamp(e.At), strings.ToUpper(e.Level))
+		fmt.Fprintf(&b, "%s %s", stamp(e.At), r.s.Plain(strings.ToUpper(e.Level)))
 		if c := e.Client; c != nil {
-			fmt.Fprintf(&b, " %s %s on %s | device %s | profile %s | context: %s", c.Platform, c.AppVersion, c.OSVersion,
-				r.optToken("device", c.DeviceID), r.optToken("profile", c.ProfileID), oneLine(c.Context))
-			fmt.Fprintf(&b, " | %s", oneLine(e.Message))
+			where := r.s.Text(oneLine(c.Context))
+			if identifier.MatchString(c.Context) {
+				where = r.s.Plain(c.Context)
+			}
+			fmt.Fprintf(&b, " %s | device %s | profile %s | context: %s", r.s.Plain(c.Platform+" "+c.AppVersion+" on "+c.OSVersion),
+				r.optToken("device", c.DeviceID), r.optToken("profile", c.ProfileID), where)
+			fmt.Fprintf(&b, " | %s", r.s.Text(oneLine(e.Message)))
 			if c.Detail != "" {
-				fmt.Fprintf(&b, " | detail: %s", oneLine(c.Detail))
+				fmt.Fprintf(&b, " | detail: %s", r.s.Text(oneLine(c.Detail)))
 			}
 		} else {
-			fmt.Fprintf(&b, " | %s", oneLine(e.Message))
+			fmt.Fprintf(&b, " | %s", r.s.Text(oneLine(e.Message)))
 		}
 		lines = append(lines, b.String())
 	}
-	return joinOldestFirst(lines), nil
+	return scrubbed(joinOldestFirst(lines)), nil
 }
 
 // titles records the titles of what recent sessions played, and their
@@ -137,8 +182,9 @@ func joinOldestFirst(lines []string) string {
 	return b.String()
 }
 
-// serverLine is one server entry: its references by token, its words
-// scrubbed, and of its attributes only those logAttrs keeps.
+// serverLine is one server entry, scrubbed part by part: its references by
+// token, its message and each attribute logAttrs keeps by Text, every
+// other attribute removed.
 func (r *Report) serverLine(e *logstore.Entry) string {
 	msg := e.Message
 	if e.Parts != nil {
@@ -161,7 +207,7 @@ func (r *Report) serverLine(e *logstore.Entry) string {
 		head = t.re.ReplaceAllString(head, t.repl)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s %s %s", stamp(e.At), strings.ToUpper(e.Level), e.Source, oneLine(head))
+	fmt.Fprintf(&b, "%s %s %s %s", stamp(e.At), strings.ToUpper(e.Level), r.s.Plain(e.Source), r.s.Text(oneLine(head)))
 	for _, a := range attrs {
 		v := a[1]
 		switch {
@@ -169,6 +215,8 @@ func (r *Report) serverLine(e *logstore.Entry) string {
 			v = "[removed]"
 		case a[0] == "path" && strings.HasPrefix(v, "/api/"):
 			v = apiPath(v)
+		default:
+			v = r.s.Text(v)
 		}
 		fmt.Fprintf(&b, " %s=%s", a[0], oneLine(v))
 	}
@@ -179,10 +227,10 @@ func (r *Report) serverLine(e *logstore.Entry) string {
 		fmt.Fprintf(&b, " | item %s", r.s.ID("item", *e.ItemID))
 	}
 	if e.TranscodeReason != "" {
-		fmt.Fprintf(&b, " | reason: %s", oneLine(e.TranscodeReason))
+		fmt.Fprintf(&b, " | reason: %s", r.s.Text(oneLine(e.TranscodeReason)))
 	}
 	if e.FFmpegCommand != "" {
-		fmt.Fprintf(&b, " | ffmpeg: %s", oneLine(e.FFmpegCommand))
+		fmt.Fprintf(&b, " | ffmpeg: %s", r.s.Text(oneLine(e.FFmpegCommand)))
 	}
 	return b.String()
 }
