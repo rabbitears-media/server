@@ -9,7 +9,7 @@ import (
 
 func probe(t *testing.T, h Host, f *fakeFFmpeg) ([]Matrix, Matrix) {
 	t.Helper()
-	devices, sw, err := Prober{Host: h, Run: f.run, Dir: "/s", Now: f.now}.Probe(context.Background())
+	devices, sw, err := Prober{Host: h, Run: f.run, Tool: f.tool, Dir: "/s", Now: f.now}.Probe(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,10 +296,10 @@ func TestProbeThisHost(t *testing.T) {
 func TestEncodesRunsOnlyEncoders(t *testing.T) {
 	f := newFake()
 	p := Prober{Host: linuxHost(fakeVendor), Run: f.run, Dir: "/s", Now: f.now}
-	if !p.Encodes(context.Background(), H264) {
+	if ok, _ := p.Encodes(context.Background(), H264); !ok {
 		t.Error("the fake device encodes H.264")
 	}
-	if p.Encodes(context.Background(), HEVC) {
+	if ok, _ := p.Encodes(context.Background(), HEVC); ok {
 		t.Error("it does not encode HEVC")
 	}
 	for _, c := range f.calls {
@@ -307,7 +307,7 @@ func TestEncodesRunsOnlyEncoders(t *testing.T) {
 			t.Errorf("ran more than an encoder: %s", c)
 		}
 	}
-	if (Prober{Host: linuxHost(VendorIntel), Run: f.run}).Encodes(context.Background(), H264) {
+	if ok, tried := (Prober{Host: linuxHost(VendorIntel), Run: f.run}).Encodes(context.Background(), H264); ok || tried != nil {
 		t.Error("no device, no encoder")
 	}
 }

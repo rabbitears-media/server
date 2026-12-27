@@ -18,6 +18,7 @@ import (
 type fakeFFmpeg struct {
 	mu    sync.Mutex
 	calls []string
+	tools []string          // argv of each Check's program other than ffmpeg
 	envs  map[string]string // by argv
 	rules []fakeRule
 	clock time.Time
@@ -55,6 +56,15 @@ func (f *fakeFFmpeg) run(_ context.Context, env, args []string) ([]byte, []byte,
 			return []byte(r.stdout), []byte(r.stderr), err
 		}
 	}
+	return nil, nil, nil
+}
+
+// tool stands in for a Check's program other than ffmpeg: it records the
+// argv in tools and succeeds silently.
+func (f *fakeFFmpeg) tool(_ context.Context, _, argv []string) ([]byte, []byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.tools = append(f.tools, strings.Join(argv, " "))
 	return nil, nil, nil
 }
 

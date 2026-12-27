@@ -27,7 +27,7 @@ func TestAccelerators(t *testing.T) {
 			hwaccel.ToneMap: {Reason: "ssim 0.5"},
 		},
 	}}, hwaccel.Matrix{})
-	s.Fail("videotoolbox", errors.New("x"))
+	s.Fail("videotoolbox", errors.New("x"), "")
 
 	empty := func(c string) api.HardwareCodecCell {
 		return api.HardwareCodecCell{Codec: c, Variants: []api.HardwareVariant{}}

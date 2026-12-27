@@ -3,6 +3,8 @@ package hwaccel
 import (
 	"io/fs"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -42,3 +44,21 @@ func RenderNodes(h Host) []RenderNode {
 	slices.SortFunc(out, func(a, b RenderNode) int { return strings.Compare(a.Path, b.Path) })
 	return out
 }
+
+// VAInfo is a Check of what the VA driver named driver offers on node, as
+// ffmpeg opens it: through the vainfo jellyfin-ffmpeg ships beside its
+// ffmpeg, whose libva and drivers it shares, else the one on PATH.
+func VAInfo(node, driver string) Check {
+	bin := "vainfo"
+	if ff, err := exec.LookPath("ffmpeg"); err == nil {
+		if real, err := filepath.EvalSymlinks(ff); err == nil {
+			if p := filepath.Join(filepath.Dir(real), "vainfo"); exists(p) {
+				bin = p
+			}
+		}
+	}
+	return Check{Why: "the profiles and entrypoints the " + driver + " VA driver offers on the device", Command: []string{bin, "--display", "drm", "--device", node},
+		Env: []string{"LIBVA_DRIVER_NAME=" + driver}}
+}
+
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }

@@ -25,7 +25,7 @@ type Facts struct {
 	MemoryTotal  uint64
 	DiskFree     uint64 // of the volume holding the path sampled
 	DiskTotal    uint64
-	VideoToolbox bool // VideoToolbox encodes H.264 here, as probed
+	VideoToolbox bool // VideoToolbox encodes H.264 here, as the boot check found
 }
 
 // Sampler reads Facts for the volume holding path. Only that volume being
@@ -56,7 +56,7 @@ func (d *sampler) Sample(path string) (Facts, error) {
 		d.static.CPUModel = cpuModel()
 		d.static.Cores = runtime.NumCPU()
 		d.static.MemoryTotal = memoryTotal()
-		for _, m := range transcode.Accel().Devices {
+		for _, m := range transcode.HardwareCheck().Tried {
 			d.static.VideoToolbox = d.static.VideoToolbox || m.Device.Adapter == "videotoolbox" && m.Encodes(hwaccel.H264)
 		}
 	})

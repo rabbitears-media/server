@@ -23,12 +23,13 @@ import (
 	"github.com/rabbitears-media/server/server/internal/playback"
 	"github.com/rabbitears-media/server/server/internal/scan"
 	"github.com/rabbitears-media/server/server/internal/transcode"
+	"github.com/rabbitears-media/server/server/internal/transcode/hwaccel"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
 
 // Format is the version of the report's layout, raised when a file's
 // meaning changes.
-const Format = 1
+const Format = 2
 
 // Admin is who asked for the report; they keep their own name, email and
 // id in it.
@@ -53,6 +54,10 @@ type Sources struct {
 	Engine    *transcode.Manager
 	Decisions *playback.Recent
 	Watcher   *scan.Watcher
+	// Accel and Boot are the hardware as probed and the boot check; nil for
+	// this host's, probed when the report asks if nothing has yet.
+	Accel *hwaccel.State
+	Boot  *transcode.BootCheck
 }
 
 // section is one file of the report.

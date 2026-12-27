@@ -107,6 +107,8 @@ type Run struct {
 	Stopped bool
 	Err     string
 	Stderr  string
+	// Device is the ID of the device it converted on; empty for software.
+	Device string
 }
 
 // runsMax bounds the runs a Manager keeps.
@@ -134,7 +136,7 @@ func (m *Manager) record(sessionID uid.ID, args []string, e *encoder) {
 		ran += time.Since(e.resumed)
 	}
 	r := Run{SessionID: sessionID, Args: args, Started: e.begun.UTC(), Ended: time.Now().UTC(), FromSegment: e.start,
-		Segments: max(e.ready-e.start, 0), Running: ran, Stopped: e.killed.Load(), Stderr: tail(e.stderr.String(), 2000)}
+		Segments: max(e.ready-e.start, 0), Running: ran, Stopped: e.killed.Load(), Stderr: tail(e.stderr.String(), 2000), Device: e.device}
 	e.mu.Unlock()
 	if s := ran.Seconds(); s > 0 {
 		r.Speed = float64(r.Segments*SegmentSeconds) / s
@@ -787,9 +789,10 @@ func (m *Manager) recordDevice(p hwaccel.Pipeline, failed bool, err error, stder
 	switch {
 	case p.Device == nil:
 	case failed && p.Busy(stderr):
+		m.accel().Busy(p.Device.ID, err, stderr)
 		logstore.Log("transcode").Warn(fmt.Sprintf("Hardware pipeline on %s was busy", p.Device.Name), "device", p.Device.ID)
 	case failed:
-		m.accel().Fail(p.Device.ID, err)
+		m.accel().Fail(p.Device.ID, err, stderr)
 		f := m.accel().Failures(p.Device.ID)
 		logstore.Log("transcode").Warn(fmt.Sprintf("Hardware pipeline on %s failed", p.Device.Name), "device", p.Device.ID,
 			"failures_in_a_row", f.InARow, "demoted", m.accel().Demoted(p.Device.ID))

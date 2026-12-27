@@ -24,6 +24,8 @@ import (
 	"github.com/rabbitears-media/server/server/internal/playback"
 	"github.com/rabbitears-media/server/server/internal/scan"
 	"github.com/rabbitears-media/server/server/internal/sysinfo"
+	"github.com/rabbitears-media/server/server/internal/transcode"
+	"github.com/rabbitears-media/server/server/internal/transcode/hwaccel"
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
 
@@ -170,7 +172,7 @@ func seed(t *testing.T) seeded {
 	admin := Admin{ID: id("me"), Name: "Reporting Admin " + c("Me"), Email: "me-" + strings.ToLower(c("Me")) + "@example.org"}
 	s := seeded{db: d, admin: admin, src: Sources{DB: d, DBPath: filepath.Join(data, "rabbit-ears.db"), DataDir: data,
 		PublicURL: "https://" + strings.ToLower(c("PublicHost")) + ".example.com", Port: 8477, Version: "0.0.0-test", Admin: &admin, Started: time.Now(),
-		Decisions: decisions, Watcher: w}}
+		Decisions: decisions, Watcher: w, Accel: hwaccel.NewState(nil, hwaccel.Matrix{}), Boot: &transcode.BootCheck{}}}
 	for k, v := range ids {
 		if k != "me" {
 			s.canaries = append(s.canaries, v.String())

@@ -57,9 +57,10 @@ func ConvertFile(ctx context.Context, j Job, out string, durationMs int64, busy 
 		case !errors.Is(err, ErrEncoder) || ctx.Err() != nil:
 			return err
 		case pj.Pipeline.Busy(stderr):
+			Accel().Busy(dev.ID, err, stderr)
 			log.Warn(fmt.Sprintf("Hardware conversion on %s was busy; trying the next pipeline", dev.Name), "device", dev.ID, "err", err)
 		default:
-			Accel().Fail(dev.ID, err)
+			Accel().Fail(dev.ID, err, stderr)
 			log.Warn(fmt.Sprintf("Hardware conversion on %s failed; trying the next pipeline", dev.Name), "device", dev.ID, "err", err)
 		}
 		tried = append(tried, dev.ID)

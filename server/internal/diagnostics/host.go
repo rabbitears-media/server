@@ -186,7 +186,7 @@ func packaging(exe string) string {
 
 func collectHardware(ctx context.Context, r *Report) (any, error) {
 	f, _ := sysinfo.New().Sample(r.src.DataDir)
-	out := map[string]any{"cpuModel": f.CPUModel, "cores": f.Cores, "memoryBytes": f.MemoryTotal, "serverChoseVideoToolbox": transcode.Hardware()}
+	out := map[string]any{"cpuModel": f.CPUModel, "cores": f.Cores, "memoryBytes": f.MemoryTotal, "hardwareConversion": transcode.Hardware()}
 	for k, v := range platformHardware(ctx, r) {
 		out[k] = v
 	}
@@ -226,24 +226,8 @@ func collectFFmpeg(ctx context.Context, r *Report) (any, error) {
 	out["encoders"] = list("-encoders")
 	out["decoders"] = list("-decoders")
 	out["filters"] = list("-filters")
-	var probes []map[string]any
-	for _, p := range transcode.HardwareProbes(ctx) {
-		probes = append(probes, map[string]any{"name": p.Name, "used": p.Used, "reason": p.Reason, "runs": probeRuns(p.Runs)})
-	}
-	out["hardwareProbes"] = probes
-	out["softwareBaseline"] = probeRuns([]transcode.ProbeRun{transcode.RunProbe(ctx, "-hide_banner", "-nostdin", "-v", "error", "-f", "lavfi",
-		"-i", "testsrc2=size=1920x1080:rate=30", "-t", "2", "-c:v", "libx264", "-preset", "veryfast", "-f", "null", "-")})
-	out["about"] = fixed("each test encode is 2 s of 1080p30 video; an elapsed time under 2 s is faster than realtime")
+	out["hardware"] = r.accel(ctx)
 	return out, nil
-}
-
-func probeRuns(runs []transcode.ProbeRun) []map[string]any {
-	out := make([]map[string]any, 0, len(runs))
-	for _, run := range runs {
-		out = append(out, map[string]any{"args": strings.Join(run.Args, " "), "exitCode": run.ExitCode, "error": run.Err, "stderrTail": run.Stderr,
-			"elapsedSeconds": run.Elapsed.Seconds()})
-	}
-	return out
 }
 
 // genericInterface is a name an operating system gives an interface, which

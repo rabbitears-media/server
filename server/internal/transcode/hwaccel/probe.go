@@ -37,15 +37,31 @@ type Result struct {
 	OK      bool
 	Seconds float64 // the probe's wall time, its benchmark: lower is faster
 	Reason  string  // why not, when not OK
+	Runs    []Run   // what the probe ran to find out
+}
+
+// Run is one command probing ran and how it ended, kept for a diagnostic
+// report.
+type Run struct {
+	Why      string   // what it shows, for a Check
+	Command  []string // the program, then its arguments
+	Env      []string // added to the server's environment
+	ExitCode int      // -1 when it did not exit on its own
+	Err      string
+	Stdout   string // its end, for a Check; a probe's output is its Result
+	Stderr   string // its end
+	Seconds  float64
 }
 
 // Matrix is what probing found a device does. Decode and Encode hold one
-// Result per variant of each column, in the column's order.
+// Result per variant of each column, in the column's order. Checks are
+// the device opened verbosely and its adapter's own Checks.
 type Matrix struct {
 	Device  Device
 	Decode  map[Codec][]Result
 	Encode  map[Codec][]Result
 	Filters map[Filter]Result
+	Checks  []Run
 }
 
 // Summary lists what m does, for a log line: each codec's variants that
@@ -116,8 +132,59 @@ func (m Matrix) encodes(c Codec) (Result, bool) {
 type Prober struct {
 	Host Host
 	Run  Runner
+	// Tool runs a Check's program other than ffmpeg, argv[0] naming it;
+	// nil for ExecTool.
+	Tool func(ctx context.Context, env, argv []string) (stdout, stderr []byte, err error)
 	Dir  string           // scratch for the generated samples
 	Now  func() time.Time // nil for time.Now
+}
+
+// ExecTool runs argv[0] from PATH.
+func ExecTool(ctx context.Context, env, argv []string) (stdout, stderr []byte, err error) {
+	var o, e bytes.Buffer
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // an adapter's own Check
+	if env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
+	cmd.Stdout, cmd.Stderr = &o, &e
+	err = cmd.Run()
+	return o.Bytes(), e.Bytes(), err
+}
+
+// tailBytes bounds the stdout and stderr a Run keeps.
+const tailBytes = 3000
+
+// run runs ffmpeg as p.Run does and appends the run to runs.
+func (p Prober) run(ctx context.Context, runs *[]Run, env, args []string) (stdout, stderr []byte, err error) {
+	start := p.Now()
+	stdout, stderr, err = p.Run(ctx, env, args)
+	*runs = append(*runs, record(append([]string{"ffmpeg"}, args...), env, stderr, err, p.Now().Sub(start)))
+	return stdout, stderr, err
+}
+
+func record(argv, env []string, stderr []byte, err error, took time.Duration) Run {
+	r := Run{Command: argv, Env: env, Stderr: tail(stderr), Seconds: took.Seconds()}
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+	case errors.As(err, &exit):
+		r.ExitCode, r.Err = exit.ExitCode(), err.Error()
+	default:
+		r.ExitCode, r.Err = -1, err.Error()
+	}
+	return r
+}
+
+// tail is the end of b, from a line's start where one is near.
+func tail(b []byte) string {
+	if len(b) <= tailBytes {
+		return string(b)
+	}
+	b = b[len(b)-tailBytes:]
+	if i := bytes.IndexByte(b, '\n'); i >= 0 && i < 200 {
+		b = b[i+1:]
+	}
+	return "…" + string(b)
 }
 
 // sample is a generated clip of one variant of a codec, and its software
@@ -127,6 +194,7 @@ type sample struct {
 	hashes  []string // framemd5 of the software decode, for exact codecs
 	seconds float64  // the software decode's wall time
 	reason  string   // why there is none, when path is empty
+	runs    []Run    // making it, then decoding it
 }
 
 // sampleFrames is a few dozen frames: enough for every decoder's reorder
@@ -155,7 +223,8 @@ func (p Prober) Probe(ctx context.Context) (devices []Matrix, software Matrix, e
 		for _, v := range col.Variants {
 			s := p.sample(ctx, string(encoders), col.Codec, v)
 			samples[col.Codec] = append(samples[col.Codec], s)
-			software.Decode[col.Codec] = append(software.Decode[col.Codec], Result{Variant: v, OK: s.path != "", Seconds: s.seconds, Reason: s.reason})
+			software.Decode[col.Codec] = append(software.Decode[col.Codec], Result{Variant: v, OK: s.path != "", Seconds: s.seconds, Reason: s.reason,
+				Runs: s.runs})
 		}
 	}
 	for _, d := range found {
@@ -166,21 +235,44 @@ func (p Prober) Probe(ctx context.Context) (devices []Matrix, software Matrix, e
 
 // Encodes reports whether a device of the registered adapters on the host
 // encodes c, running only encoders: quick enough for boot, where the full
-// Probe is not.
-func (p Prober) Encodes(ctx context.Context, c Codec) bool {
+// Probe is not. tried is each device it ran an encoder on, up to the first
+// that worked, with that encode alone.
+func (p Prober) Encodes(ctx context.Context, c Codec) (ok bool, tried []Matrix) {
 	if p.Now == nil {
 		p.Now = time.Now
 	}
 	for _, a := range Adapters() {
 		for _, d := range a.Devices(p.Host) {
 			for _, col := range EncodeColumns {
-				if col.Codec == c && p.encode(ctx, a, d, c, col.Variants[0]).OK {
-					return true
+				if col.Codec != c {
+					continue
+				}
+				r := p.encode(ctx, a, d, c, col.Variants[0])
+				tried = append(tried, Matrix{Device: d, Encode: map[Codec][]Result{c: {r}}})
+				if r.OK {
+					return true, tried
 				}
 			}
 		}
 	}
-	return false
+	return false, tried
+}
+
+// Baseline encodes what the device encodes are probed on with libx264, as
+// software converts H.264, for a diagnostic report to weigh them against.
+func (p Prober) Baseline(ctx context.Context) Result {
+	if p.Now == nil {
+		p.Now = time.Now
+	}
+	r := Result{Variant: sdr8}
+	_, stderr, err := p.run(ctx, &r.Runs, nil, encodeArgs(nil, "format=yuv420p", []string{"-c:v", "libx264", "-preset", "veryfast", "-bf", "0"}, H264))
+	r.Seconds = r.Runs[0].Seconds
+	if err != nil {
+		r.Reason = failure(err, stderr)
+	} else {
+		r.OK = true
+	}
+	return r
 }
 
 // sampleArgs is the software encoders, in order of preference, that make a
@@ -244,15 +336,15 @@ func (p Prober) sample(ctx context.Context, encoders string, c Codec, v Variant)
 	if v.HDR {
 		args = append(args, "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc")
 	}
-	if _, stderr, err := p.Run(ctx, nil, append(args, path)); err != nil {
-		return sample{reason: "the " + string(c) + " sample could not be made: " + failure(err, stderr)}
+	var runs []Run
+	if _, stderr, err := p.run(ctx, &runs, nil, append(args, path)); err != nil {
+		return sample{reason: "the " + string(c) + " sample could not be made: " + failure(err, stderr), runs: runs}
 	}
-	start := p.Now()
-	out, stderr, err := p.Run(ctx, nil, []string{"-hide_banner", "-nostdin", "-v", "error", "-i", path, "-vf", "format=" + SemiPlanar(v), "-f", "framemd5", "-"})
+	out, stderr, err := p.run(ctx, &runs, nil, []string{"-hide_banner", "-nostdin", "-v", "error", "-i", path, "-vf", "format=" + SemiPlanar(v), "-f", "framemd5", "-"})
 	if err != nil {
-		return sample{reason: "the " + string(c) + " sample does not decode in software: " + failure(err, stderr)}
+		return sample{reason: "the " + string(c) + " sample does not decode in software: " + failure(err, stderr), runs: runs}
 	}
-	return sample{path: path, hashes: hashes(out), seconds: p.Now().Sub(start).Seconds()}
+	return sample{path: path, hashes: hashes(out), seconds: runs[1].Seconds, runs: runs}
 }
 
 func sampleName(c Codec, v Variant) string {
@@ -299,7 +391,56 @@ func (p Prober) device(ctx context.Context, d Device, samples map[Codec][]sample
 	m.Filters[Deinterlace] = p.filter(ctx, a, d, m, samples, H264, interlaced, Frames{Width: 640, Height: 360, Depth: 8, Out: 8, Deinterlace: true}, "bwdif", minDeinterlaceSSIM)
 	m.Filters[Upload] = anyOK(m.Encode, "no encode took uploaded frames")
 	m.Filters[Download] = anyOK(m.Decode, "no decode was downloaded")
+	m.Checks = p.checks(ctx, a, d)
 	return m
+}
+
+// Check is a command whose output explains a device's failures, such as
+// a vendor's tool; Command names the program first, ffmpeg run as probing
+// runs it.
+type Check struct {
+	Why     string
+	Command []string
+	Env     []string
+}
+
+// Inspector is an Adapter with Checks of its own, beyond ffmpeg opening
+// the device verbosely, which every device with an Init gets.
+type Inspector interface {
+	Checks(d Device) []Check
+}
+
+// checks runs d's Checks, each to its end; one that fails says why in its
+// Run.
+func (p Prober) checks(ctx context.Context, a Adapter, d Device) []Run {
+	var cs []Check
+	if in := a.Init(d); in != nil {
+		cs = append(cs, Check{Why: "ffmpeg opens the device, verbosely", Env: a.Env(d),
+			Command: append(append([]string{"ffmpeg", "-hide_banner", "-nostdin", "-v", "verbose"}, in...),
+				"-f", "lavfi", "-i", "nullsrc=s=64x64", "-frames:v", "1", "-f", "null", "-")})
+	}
+	if i, ok := a.(Inspector); ok {
+		cs = append(cs, i.Checks(d)...)
+	}
+	tool := p.Tool
+	if tool == nil {
+		tool = ExecTool
+	}
+	var out []Run
+	for _, c := range cs {
+		start := p.Now()
+		var stdout, stderr []byte
+		var err error
+		if c.Command[0] == "ffmpeg" {
+			stdout, stderr, err = p.Run(ctx, c.Env, c.Command[1:])
+		} else {
+			stdout, stderr, err = tool(ctx, c.Env, c.Command)
+		}
+		r := record(c.Command, c.Env, stderr, err, p.Now().Sub(start))
+		r.Why, r.Stdout = c.Why, tail(stdout)
+		out = append(out, r)
+	}
+	return out
 }
 
 // How close a device's filter must come to software's. Tone mapping and
@@ -338,11 +479,11 @@ func (p Prober) decode(ctx context.Context, a Adapter, d Device, c Codec, v Vari
 	in := append(append(slices.Clone(a.Init(d)), dec...), "-i", s.path)
 	start := p.Now()
 	if exact(c) {
-		out, stderr, err := p.Run(ctx, a.Env(d), append([]string{"-hide_banner", "-nostdin", "-v", "error"}, append(in, "-vf", a.Download(d, v, v.Depth), "-f", "framemd5", "-")...))
+		out, stderr, err := p.run(ctx, &r.Runs, a.Env(d), append([]string{"-hide_banner", "-nostdin", "-v", "error"}, append(in, "-vf", a.Download(d, v, v.Depth), "-f", "framemd5", "-")...))
 		r.Seconds = p.Now().Sub(start).Seconds()
 		switch got := hashes(out); {
 		case err != nil:
-			r.Reason = failure(err, stderr)
+			r.Reason = busy(a, d, stderr) + failure(err, stderr)
 		case len(got) == 0 || !slices.Equal(got, s.hashes):
 			r.Reason = fmt.Sprintf("%d frames decoded, %d of software's; not bit for bit", len(got), len(s.hashes))
 		default:
@@ -350,7 +491,7 @@ func (p Prober) decode(ctx context.Context, a Adapter, d Device, c Codec, v Vari
 		}
 		return r
 	}
-	ssim, err := p.ssim(ctx, a.Env(d), append(in, "-i", s.path), a.Download(d, v, v.Depth), "null", v)
+	ssim, err := p.ssim(ctx, &r.Runs, a.Env(d), append(in, "-i", s.path), a.Download(d, v, v.Depth), "null", v)
 	r.Seconds = p.Now().Sub(start).Seconds()
 	r.OK, r.Reason = judge(ssim, err, minDecodeSSIM)
 	return r
@@ -372,18 +513,31 @@ func (p Prober) encode(ctx context.Context, a Adapter, d Device, c Codec, v Vari
 	if up != "" {
 		vf += "," + up
 	}
-	args := append([]string{"-hide_banner", "-nostdin", "-v", "error"}, a.Init(d)...)
-	args = append(append(append(args, "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24", "-frames:v", "48", "-vf", vf), enc...), Profile(c)...)
-	args = append(args, Rate(probeBitrate, 1)...)
-	start := p.Now()
-	_, stderr, err := p.Run(ctx, a.Env(d), append(args, "-f", "null", "-"))
-	r.Seconds = p.Now().Sub(start).Seconds()
+	_, stderr, err := p.run(ctx, &r.Runs, a.Env(d), encodeArgs(a.Init(d), vf, enc, c))
+	r.Seconds = r.Runs[0].Seconds
 	if err != nil {
-		r.Reason = failure(err, stderr)
+		r.Reason = busy(a, d, stderr) + failure(err, stderr)
 	} else {
 		r.OK = true
 	}
 	return r
+}
+
+// encodeArgs encodes 48 frames of 720p through vf with enc, as the server
+// encodes c.
+func encodeArgs(init []string, vf string, enc []string, c Codec) []string {
+	args := append([]string{"-hide_banner", "-nostdin", "-v", "error"}, init...)
+	args = append(append(append(args, "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24", "-frames:v", "48", "-vf", vf), enc...), Profile(c)...)
+	return append(append(args, Rate(probeBitrate, 1)...), "-f", "null", "-")
+}
+
+// busy marks the reason of a probe that failed only because d was busy,
+// which a report must not read as a fault of d's.
+func busy(a Adapter, d Device, stderr []byte) string {
+	if a.Busy(d, string(stderr)) {
+		return "busy, not a fault: "
+	}
+	return ""
 }
 
 // filter compares d's chain for f on the sample of v of c, decoded on d,
@@ -403,9 +557,9 @@ func (p Prober) filter(ctx context.Context, a Adapter, d Device, m Matrix, sampl
 		}
 	}
 	in := append(append(slices.Clone(a.Init(d)), a.Decode(d, c)...), "-i", path, "-i", path)
-	start := p.Now()
-	ssim, err := p.ssim(ctx, a.Env(d), in, chain+","+a.Download(d, v, f.Out), sw, Variant{Depth: f.Out, Chroma: v.Chroma})
-	r := Result{Seconds: p.Now().Sub(start).Seconds()}
+	var r Result
+	ssim, err := p.ssim(ctx, &r.Runs, a.Env(d), in, chain+","+a.Download(d, v, f.Out), sw, Variant{Depth: f.Out, Chroma: v.Chroma})
+	r.Seconds = r.Runs[0].Seconds
 	r.OK, r.Reason = judge(ssim, err, floor)
 	return r
 }
@@ -423,11 +577,11 @@ var ssimAll = regexp.MustCompile(`All:([0-9.]+)`)
 
 // ssim runs inputs, the first through hw and the second through sw, and
 // measures the first against the second in v's software format.
-func (p Prober) ssim(ctx context.Context, env, inputs []string, hw, sw string, v Variant) (float64, error) {
+func (p Prober) ssim(ctx context.Context, runs *[]Run, env, inputs []string, hw, sw string, v Variant) (float64, error) {
 	cmp := "format=" + swFormat(v)
 	graph := fmt.Sprintf("[0:v]%s,%s[a];[1:v]%s,%s[b];[a][b]ssim", hw, cmp, sw, cmp)
 	args := append(append([]string{"-hide_banner", "-nostdin", "-nostats"}, inputs...), "-filter_complex", graph, "-f", "null", "-")
-	_, stderr, err := p.Run(ctx, env, args)
+	_, stderr, err := p.run(ctx, runs, env, args)
 	if err != nil {
 		return 0, errors.New(failure(err, stderr))
 	}

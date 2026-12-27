@@ -79,15 +79,15 @@ func TestFailingDevicesAreDemoted(t *testing.T) {
 	s := NewState([]Matrix{matrix("a", 0.1, nil), matrix("b", 0.2, nil)}, Matrix{})
 	job := Job{Source: H264, Variant: sdr8, Output: H264}
 	boom := errors.New("Device creation failed")
-	s.Fail("a", boom)
-	s.Fail("a", boom)
+	s.Fail("a", boom, "")
+	s.Fail("a", boom, "")
 	s.Succeed("a")
-	s.Fail("a", boom)
-	s.Fail("a", boom)
+	s.Fail("a", boom, "")
+	s.Fail("a", boom, "")
 	if got := ids(s.Pipelines(job)); !same(got, []string{"a", "b", "software"}) {
 		t.Fatalf("after two failures in a row: %v", got)
 	}
-	s.Fail("a", boom)
+	s.Fail("a", boom, "")
 	if got := ids(s.Pipelines(job)); !same(got, []string{"b", "software"}) {
 		t.Fatalf("after three: %v", got)
 	}
@@ -97,9 +97,9 @@ func TestFailingDevicesAreDemoted(t *testing.T) {
 	if !s.Encodes(H264) {
 		t.Error("b still encodes H.264")
 	}
-	s.Fail("b", boom)
-	s.Fail("b", boom)
-	s.Fail("b", boom)
+	s.Fail("b", boom, "")
+	s.Fail("b", boom, "")
+	s.Fail("b", boom, "")
 	if s.Encodes(H264) {
 		t.Error("with every device demoted nothing encodes in hardware")
 	}

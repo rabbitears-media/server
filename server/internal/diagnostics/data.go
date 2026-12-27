@@ -26,8 +26,8 @@ var sections = []section{
 	{file: "goroutines.txt", about: "every goroutine's stack, for a hang", collect: collectGoroutines, limit: 2 << 20},
 	{file: "config.json", about: "settings and environment, secrets only as set or not set; listening, TLS and reverse proxy", collect: collectConfig},
 	{file: "hardware.json", about: "CPU, memory and every GPU with its device nodes and drivers", collect: collectHardware, technical: true},
-	{file: "ffmpeg.json", about: "ffmpeg and ffprobe builds, hardware support and each hardware path's test encodes", collect: collectFFmpeg,
-		timeout: 90 * time.Second, technical: true},
+	{file: "ffmpeg.json", about: "ffmpeg and ffprobe builds and hardware support; every hardware device as probed, with each probe's command and " +
+		"stderr, its capability matrix, the ranking of every job, and failures since", collect: collectFFmpeg, timeout: 5 * time.Minute, technical: true},
 	{file: "network.json", about: "interfaces, what counts as the LAN, discovery and the public address as the server reaches it", collect: collectNetwork},
 	{file: "storage.json", about: "data folder and library folders: mounts, owners, modes, access, free space, unreadable entries", collect: collectStorage,
 		timeout: 60 * time.Second},
@@ -386,7 +386,7 @@ func collectPlayback(ctx context.Context, r *Report) (any, error) {
 		for _, run := range e.Runs() {
 			runs = append(runs, row{{"session", r.s.ID("session", run.SessionID)}, {"started_at", run.Started.UTC()}, {"ended_at", run.Ended.UTC()},
 				{"from_segment", run.FromSegment}, {"segments", run.Segments}, {"running_seconds", run.Running.Seconds()},
-				{"speed_x_realtime", run.Speed}, {"stopped_by_server", run.Stopped}, {"error", run.Err}, {"stderr_tail", run.Stderr},
+				{"speed_x_realtime", run.Speed}, {"stopped_by_server", run.Stopped}, {"device", run.Device}, {"error", run.Err}, {"stderr_tail", run.Stderr},
 				{"ffmpeg", r.args(run.Args)}})
 		}
 		out["encoderRuns"] = runs
