@@ -109,3 +109,11 @@ func (quickSync) Env(Device) []string { return nil }
 // Busy is false: Intel's media engines have no session limit that ffmpeg
 // reports apart from other failures.
 func (quickSync) Busy(Device, string) bool { return false }
+
+// Checks are what Intel's iHD driver offers on the node, and whether i915
+// loads the GuC and HuC firmware, which low-power encoding's rate control
+// needs on some generations; xe loads both on its own.
+func (quickSync) Checks(d Device) []Check {
+	return []Check{VAInfo(d.Node, "iHD"), {Why: "i915's enable_guc, -1 taking the GPU's default: bit 1 loads HuC, bit 0 submits through GuC",
+		Command: []string{"cat", "/sys/module/i915/parameters/enable_guc"}}}
+}

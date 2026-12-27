@@ -221,4 +221,12 @@ func TestProbeQSV(t *testing.T) {
 			t.Errorf("filter %s: %+v", fl, r)
 		}
 	}
+	f.mustRun(t, "-hide_banner -nostdin -v verbose "+qsvInit+" -f lavfi -i nullsrc=s=64x64 -frames:v 1 -f null -")
+	if len(m.Checks) != 3 || !strings.HasSuffix(m.Checks[1].Command[0], "vainfo") || m.Checks[1].Env[0] != "LIBVA_DRIVER_NAME=iHD" ||
+		strings.Join(m.Checks[2].Command, " ") != "cat /sys/module/i915/parameters/enable_guc" {
+		t.Errorf("checks %+v", m.Checks)
+	}
+	if len(f.tools) != 2 || !strings.HasSuffix(f.tools[0], "vainfo --display drm --device /dev/dri/renderD129") {
+		t.Errorf("tools ran %q", f.tools)
+	}
 }
