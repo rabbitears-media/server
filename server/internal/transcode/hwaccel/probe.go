@@ -19,10 +19,11 @@ import (
 // what it wrote; an exit other than zero is an error.
 type Runner func(ctx context.Context, env, args []string) (stdout, stderr []byte, err error)
 
-// Exec runs the ffmpeg on PATH.
+// Exec runs the ffmpeg on PATH, at low priority: probing must not take the
+// processor from playback.
 func Exec(ctx context.Context, env, args []string) (stdout, stderr []byte, err error) {
 	var o, e bytes.Buffer
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...) //nolint:gosec // arguments are the prober's own
+	cmd := exec.CommandContext(ctx, "nice", append([]string{"-n", "10", "ffmpeg"}, args...)...) //nolint:gosec // arguments are the prober's own
 	if env != nil {
 		cmd.Env = append(os.Environ(), env...)
 	}
