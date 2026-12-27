@@ -79,6 +79,67 @@ type Manager struct {
 	// stopping one, so racing requests never run two, and with deleting the
 	// session's segments; m.mu is not held while a process starts or dies.
 	locks map[uid.ID]*sessionLock
+	runs  []Run
+}
+
+// Run is one encoder's life, kept for a diagnostic report.
+type Run struct {
+	SessionID uid.ID
+	Args      []string
+	Started   time.Time
+	Ended     time.Time
+	// FromSegment is the segment it began at, Segments how many it wrote.
+	FromSegment, Segments int
+	// Running is its time spent encoding, pauses left out; Speed is the
+	// media seconds it wrote per second of that, 1 being realtime.
+	Running time.Duration
+	Speed   float64
+	// Stopped is a run the server ended on purpose; Err why one failed,
+	// Stderr the end of what ffmpeg said.
+	Stopped bool
+	Err     string
+	Stderr  string
+}
+
+// runsMax bounds the runs a Manager keeps.
+const runsMax = 50
+
+// Runs returns the newest encoder runs that ended, oldest first.
+func (m *Manager) Runs() []Run {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.runs)
+}
+
+// Active is the encoders running or paused and the video transcode slots
+// held.
+func (m *Manager) Active() (encoders, slots int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.encoders), len(m.slots)
+}
+
+func (m *Manager) record(sessionID uid.ID, args []string, e *encoder) {
+	e.mu.Lock()
+	ran := e.ran
+	if !e.paused {
+		ran += time.Since(e.resumed)
+	}
+	r := Run{SessionID: sessionID, Args: args, Started: e.begun.UTC(), Ended: time.Now().UTC(), FromSegment: e.start,
+		Segments: max(e.ready-e.start, 0), Running: ran, Stopped: e.killed.Load(), Stderr: tail(e.stderr.String(), 2000)}
+	e.mu.Unlock()
+	if s := ran.Seconds(); s > 0 {
+		r.Speed = float64(r.Segments*SegmentSeconds) / s
+	}
+	if e.err != nil {
+		r.Err = e.err.Error()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.runs) == runsMax {
+		m.runs = append(m.runs[:0], m.runs[1:]...)
+	}
+	m.runs = append(m.runs, r)
 }
 
 type sessionLock struct {
@@ -496,7 +557,7 @@ func (m *Manager) start(st Stream, n int) (*encoder, error) {
 	args := Args(j)
 	//nolint:gosec // arguments are built from probed facts and server paths
 	cmd := exec.Command("ffmpeg", args...)
-	e := &encoder{key: st.Key, dir: dir, ts: j.Entry.TS, start: n, begun: time.Now().Truncate(time.Second), cmd: cmd, done: make(chan struct{}), stderr: &stderrTail{}, newest: n, ahead: m.ahead(st), reach: m.cfg.Reach, asked: time.Now(), seg: n}
+	e := &encoder{key: st.Key, dir: dir, ts: j.Entry.TS, start: n, begun: time.Now().Truncate(time.Second), resumed: time.Now(), cmd: cmd, done: make(chan struct{}), stderr: &stderrTail{}, newest: n, ahead: m.ahead(st), reach: m.cfg.Reach, asked: time.Now(), seg: n}
 	if j.gops() {
 		e.bounds = j.Bounds
 	}
@@ -509,6 +570,7 @@ func (m *Manager) start(st Stream, n int) (*encoder, error) {
 	}
 	go func() {
 		e.exit(cmd.Wait())
+		m.record(st.SessionID, args, e)
 		if e.err != nil && !e.killed.Load() {
 			log.Error("Encoder exited", "err", e.err, "stderr", tail(e.stderr.String(), 400))
 		}

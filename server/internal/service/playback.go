@@ -70,6 +70,8 @@ type PlaybackService struct {
 	watch     *watchstate.Repo
 	// StallGrace is the grace in force; tests shorten it.
 	StallGrace time.Duration
+	// Recent keeps the newest decisions for a diagnostic report.
+	Recent playback.Recent
 
 	mu   sync.Mutex
 	live map[uid.ID]*liveSession
@@ -217,8 +219,11 @@ func (p *PlaybackService) logDecision(s *session.Session, what string, snap play
 	if err != nil {
 		return
 	}
+	reason := playback.Reason(m, snap, sel, e)
+	p.Recent.Add(playback.Decision{At: time.Now().UTC(), SessionID: s.ID, DeviceID: s.DeviceID, AccountID: s.AccountID, What: what,
+		Verdict: e.Verdict, Reason: reason, Snapshot: snap})
 	logstore.Msg("Session ", logstore.Session.Of(s.ID, ""), " "+what+": "+e.Verdict).Info(logstore.Log("playback"),
-		"session_id", s.ID, "item_id", s.ItemID, "transcode_reason", playback.Reason(m, snap, sel, e))
+		"session_id", s.ID, "item_id", s.ItemID, "transcode_reason", reason)
 }
 
 // Start decides s's plan, stores the session and points it at the first

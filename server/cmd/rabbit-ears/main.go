@@ -25,6 +25,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/account"
 	"github.com/rabbitears-media/server/server/internal/collection"
 	"github.com/rabbitears-media/server/server/internal/db"
+	"github.com/rabbitears-media/server/server/internal/diagnostics"
 	"github.com/rabbitears-media/server/server/internal/discovery"
 	"github.com/rabbitears-media/server/server/internal/edition"
 	"github.com/rabbitears-media/server/server/internal/genre"
@@ -119,7 +120,7 @@ func publicURL() (string, error) {
 // runs skip TMDB, and while the metadata settings use no remote data they
 // call no provider.
 func startScanning(ctx context.Context, wg *sync.WaitGroup, d *sql.DB, client *tmdb.Client, data string, stations, smart, discover, requests func(context.Context) (string, error),
-	events *live.Hub, engine *transcode.Manager, paces *task.Paces) error {
+	events *live.Hub, engine *transcode.Manager, paces *task.Paces) (*scan.Watcher, error) {
 	if !client.Enabled() {
 		logstore.Log("server").Info("No TMDB key is set; no metadata will be fetched from TMDB until one is saved in Settings")
 	}
@@ -157,13 +158,13 @@ func startScanning(ctx context.Context, wg *sync.WaitGroup, d *sql.DB, client *t
 		}
 	}, 30*time.Second)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	runner.Watch = w
 	wg.Add(2)
 	go func() { defer wg.Done(); w.Run(ctx) }()
 	go func() { defer wg.Done(); runner.Run(ctx) }()
-	return nil
+	return w, nil
 }
 
 // startDiscovery answers the UDP discovery datagram on addr, the HTTP
@@ -267,6 +268,60 @@ func forget(ctx context.Context, a *service.AuthService) {
 
 const resetPasswordUsage = "rabbit-ears reset-password <email>"
 
+const reportUsage = "rabbit-ears report [<file>]"
+
+// report writes the diagnostic report from the database and host alone,
+// for a server that will not start, to file or to a new file in the
+// current folder; every profile is anonymized. The database is read, never
+// migrated.
+func report(args []string, out io.Writer) error {
+	if len(args) > 1 {
+		return errors.New("usage: " + reportUsage)
+	}
+	path, err := dbPath()
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(path); err != nil {
+		return err
+	}
+	d, err := db.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = d.Close() }()
+	doc, err := api.GetSpec()
+	if err != nil {
+		return err
+	}
+	public, _ := publicURL()
+	port, _ := strconv.Atoi(strings.TrimPrefix(listenAddr(), ":"))
+	ctx := context.Background()
+	rep, err := diagnostics.New(ctx, diagnostics.Sources{DB: d, DBPath: path, DataDir: dataDir(path), PublicURL: public, Port: port,
+		Version: doc.Info.Version})
+	if err != nil {
+		return err
+	}
+	name := rep.FileName()
+	if len(args) == 1 {
+		name = args[0]
+	}
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the admin names the file
+	if err != nil {
+		return err
+	}
+	if err := rep.Write(ctx, f); err != nil {
+		_ = f.Close()
+		_ = os.Remove(name)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "Wrote %s. Skim it, then attach it where you ask for help.\n", name)
+	return err
+}
+
 // resetPassword gives the adult with the email in args a temporary password
 // and prints it: the way back in for an admin locked out of every device.
 func resetPassword(args []string, out io.Writer) error {
@@ -319,6 +374,7 @@ const shutdownTimeout = 5 * time.Second
 const usage = `Usage:
   rabbit-ears                         Start the server
   ` + resetPasswordUsage + `  Give the adult account with <email> a temporary password and print it
+  ` + reportUsage + `         Write an anonymized diagnostic report without starting the server
   rabbit-ears --help, -h              Print this help
   rabbit-ears --version, -V           Print the version
 
@@ -347,6 +403,17 @@ func command(args []string, stdout, stderr io.Writer) (code int, serve bool) {
 		}
 		if err := resetPassword(args[1:], stdout); err != nil {
 			_, _ = fmt.Fprintln(stderr, "rabbit-ears reset-password:", err)
+			return 1, false
+		}
+		return 0, false
+	}
+	if args[0] == "report" {
+		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
+			_, _ = fmt.Fprintln(stdout, "Usage: "+reportUsage)
+			return 0, false
+		}
+		if err := report(args[1:], stdout); err != nil {
+			_, _ = fmt.Fprintln(stderr, "rabbit-ears report:", err)
 			return 1, false
 		}
 		return 0, false
@@ -430,6 +497,7 @@ func run() error {
 	log := logstore.Log("server")
 
 	svc := service.New(d)
+	svc.Started = time.Now()
 	data := dataDir(path)
 	db.DataDir = data
 	// Encoders, conversions' among them, never outlive the process that
@@ -492,11 +560,13 @@ func run() error {
 	go func() { defer bg.Done(); air(ctx, svc.Stations) }()
 	go func() { defer bg.Done(); svc.Downloads.Run(ctx) }()
 	go func() { defer bg.Done(); svc.Webhooks.Run(ctx) }()
-	if err := startScanning(ctx, &bg, d, client, data, svc.Channels.Schedule, svc.Smart.Run, svc.Discover.Refresh, svc.Requests.Reconcile, svc.Events, svc.Playback.Engine, svc.Tasks.Paces); err != nil {
+	w, err := startScanning(ctx, &bg, d, client, data, svc.Channels.Schedule, svc.Smart.Run, svc.Discover.Refresh, svc.Requests.Reconcile, svc.Events, svc.Playback.Engine, svc.Tasks.Paces)
+	if err != nil {
 		stop()
 		bg.Wait()
 		return err
 	}
+	svc.Watcher = w
 	serverName := func() string {
 		info, err := svc.Server.Get()
 		if err != nil {

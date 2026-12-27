@@ -33,7 +33,9 @@ type encoder struct {
 	ready    int       // segments from start up to here are known on disk
 	trimmed  int       // segments below this are deleted
 	paused   bool
-	asked    time.Time // when a segment was last requested
+	ran      time.Duration // time spent running, pauses left out
+	resumed  time.Time     // when it last began running
+	asked    time.Time     // when a segment was last requested
 	// Joining keyframe files into segments, when the run has bounds.
 	bounds []Bound
 	gops   int      // next keyframe file to join
@@ -64,6 +66,11 @@ func (m *Manager) pace(sessionID uid.ID, e *encoder) {
 				}
 				if e.cmd.Process.Signal(sig) == nil {
 					e.paused = ahead
+					if ahead {
+						e.ran += time.Since(e.resumed)
+					} else {
+						e.resumed = time.Now()
+					}
 				}
 			}
 			idle := e.idleLocked(m.cfg.Idle)
