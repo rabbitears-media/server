@@ -170,3 +170,15 @@ func (nvenc) Env(Device) []string { return []string{"CUDA_DEVICE_ORDER=PCI_BUS_I
 func (nvenc) Busy(_ Device, stderr string) bool {
 	return strings.Contains(stderr, "OpenEncodeSessionEx failed: out of memory (10)")
 }
+
+// Checks are the driver's own word on its GPUs, and whether the libraries
+// CUDA, NVDEC and NVENC load are there: a container the NVIDIA toolkit
+// started without the video capability has CUDA's alone.
+func (nvenc) Checks(Device) []Check {
+	return []Check{
+		{Why: "the driver and CUDA versions, each GPU, and the processes using them", Command: []string{"nvidia-smi"}},
+		{Why: "the driver libraries CUDA, NVDEC and NVENC load, and the NVIDIA container toolkit's variables", Command: []string{"sh", "-c",
+			"ldconfig -p | grep -E 'libcuda[.]so|libnvcuvid[.]so|libnvidia-encode[.]so' || echo 'no CUDA, NVDEC or NVENC library in the linker cache'; " +
+				"env | grep '^NVIDIA_' || echo 'no NVIDIA_ variables'"}},
+	}
+}

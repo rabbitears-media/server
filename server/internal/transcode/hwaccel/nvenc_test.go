@@ -275,4 +275,24 @@ func TestNVENCProbe(t *testing.T) {
 			t.Errorf("filter %s: %+v", fl, m.Filters[fl])
 		}
 	}
+	f.mustRun(t, "-hide_banner -nostdin -v verbose "+open+" -f lavfi -i nullsrc=s=64x64 -frames:v 1 -f null -")
+	if len(m.Checks) != 3 || m.Checks[0].Env[0] != "CUDA_DEVICE_ORDER=PCI_BUS_ID" {
+		t.Errorf("checks %+v", m.Checks)
+	}
+	if len(f.tools) != 2 || f.tools[0] != "nvidia-smi" || !strings.Contains(f.tools[1], "libnvidia-encode") {
+		t.Errorf("tools ran %q", f.tools)
+	}
+}
+
+// A probe that meets the session limit is named busy, not a fault of the
+// GPU's, so a report read later does not blame the device.
+func TestNVENCProbeAtTheSessionLimit(t *testing.T) {
+	f := newFake()
+	r := f.on("-c:v h264_nvenc")
+	r.stderr, r.fail = "[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory (10): (no details)\nConversion failed!", true
+	f.softwareDecodes(0.1)
+	devices, _ := probe(t, nvidiaHost([]int{0}, map[string]gpuInfo{"0000:01:00.0": {0, "NVIDIA GeForce GTX 1050"}}), f)
+	if c := cell(t, devices[0].Encode[H264], sdr8); c.OK || !strings.HasPrefix(c.Reason, "busy, not a fault: ") || len(c.Runs) != 1 {
+		t.Errorf("H.264 encode at the session limit: %+v", c)
+	}
 }
