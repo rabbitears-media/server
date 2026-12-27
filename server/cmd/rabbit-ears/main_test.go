@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -517,7 +518,7 @@ func TestCommandLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	usage := []string{"reset-password <email>", "--help", "-h", "--version", "-V",
+	usage := []string{"reset-password <email>", "report [<file>]", "--help", "-h", "--version", "-V",
 		"RABBIT_EARS_PORT", "8477", "RABBIT_EARS_DB", "rabbit-ears.db", "RABBIT_EARS_DATA", "RABBIT_EARS_URL", "RABBIT_EARS_TMDB_KEY", "RABBIT_EARS_TMDB_URL"}
 	version := "rabbit-ears " + doc.Info.Version + "\n"
 	resetUsage := []string{"rabbit-ears reset-password <email>"}
@@ -541,6 +542,9 @@ func TestCommandLine(t *testing.T) {
 		{args: []string{"reset-password", "--help"}, outHas: resetUsage},
 		{args: []string{"reset-password", "-h"}, outHas: resetUsage},
 		{args: []string{"reset-password"}, code: 1, errHas: []string{"rabbit-ears reset-password: usage: rabbit-ears reset-password <email>"}},
+		{args: []string{"report", "--help"}, outHas: []string{"rabbit-ears report [<file>]"}},
+		{args: []string{"report", "a.zip", "b.zip"}, code: 1, errHas: []string{"rabbit-ears report: usage: rabbit-ears report [<file>]"}},
+		{args: []string{"report"}, code: 1, errHas: []string{"rabbit-ears report:", "no such file"}},
 	}
 	for _, c := range cases {
 		dir := filepath.Join(t.TempDir(), "absent")
@@ -569,6 +573,38 @@ func TestCommandLine(t *testing.T) {
 		if _, err := os.Stat(dir); !os.IsNotExist(err) {
 			t.Errorf("%q: the database folder was created", c.args)
 		}
+	}
+}
+
+// report writes the diagnostic report from the database alone, with no
+// server running, and never over a file that exists.
+func TestReportCommandWritesTheArchive(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "rabbit-ears.db")
+	d, err := db.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(d); err != nil {
+		t.Fatal(err)
+	}
+	_ = d.Close()
+	t.Setenv("RABBIT_EARS_DB", path)
+	out := filepath.Join(dir, "report.zip")
+	var stdout, stderr bytes.Buffer
+	if code, serve := command([]string{"report", out}, &stdout, &stderr); code != 0 || serve {
+		t.Fatalf("code %d serve %v: %s", code, serve, stderr.String())
+	}
+	z, err := zip.OpenReader(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = z.Close() }()
+	if len(z.File) < 3 || z.File[0].Name != "README.txt" || z.File[1].Name != "manifest.json" {
+		t.Fatalf("archive starts %v", z.File[:min(len(z.File), 2)])
+	}
+	if code, _ := command([]string{"report", out}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "exists") {
+		t.Fatalf("overwrote the report: code %d, %s", code, stderr.String())
 	}
 }
 

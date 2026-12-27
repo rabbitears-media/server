@@ -3,6 +3,7 @@ package scan
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +32,33 @@ type Watcher struct {
 	skipped map[string]skip
 	away    map[string]bool // roots Sync found absent and has not seen since
 	timers  map[uid.ID]*time.Timer
+	errors  int // the watcher's own errors since start
+}
+
+// WatchState is what the Watcher watches now, for a diagnostic report.
+type WatchState struct {
+	Budget  int
+	Watched map[string]int // root to the budget it holds
+	Skipped map[string]int // root left to the scheduled scan, to the budget it would take
+	Away    []string
+	// Watches is the paths fsnotify holds; Errors the watcher's errors
+	// since start.
+	Watches int
+	Errors  int
+}
+
+// State reads what the Watcher watches now.
+func (w *Watcher) State() WatchState {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	st := WatchState{Budget: w.budget, Watched: maps.Clone(w.roots), Skipped: map[string]int{}, Watches: len(w.fsw.WatchList()), Errors: w.errors}
+	for root, sk := range w.skipped {
+		st.Skipped[root] = sk.entries
+	}
+	for root := range w.away {
+		st.Away = append(st.Away, root)
+	}
+	return st
 }
 
 // skip is a root left unwatched, costing entries of the budget at at.
@@ -214,6 +242,9 @@ func (w *Watcher) Run(ctx context.Context) {
 			}
 		case err, ok := <-fsw.Errors:
 			if ok {
+				w.mu.Lock()
+				w.errors++
+				w.mu.Unlock()
 				logstore.Log("scan").Warn("Watcher error", "err", err)
 			}
 		}

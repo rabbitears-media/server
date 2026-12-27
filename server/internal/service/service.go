@@ -131,6 +131,12 @@ type Services struct {
 	Mail        *MailService
 	// Avatars keeps adults' Gravatar pictures; nil shows none.
 	Avatars *gravatar.Cache
+	// Watcher watches libraries' folders; nil until scanning starts.
+	Watcher *scan.Watcher
+	// Started is when the server started.
+	Started time.Time
+	// DB is the database every service reads, for a diagnostic report.
+	DB *sql.DB
 }
 
 // New builds every service and repository over d.
@@ -144,6 +150,7 @@ func New(d *sql.DB) *Services {
 	watchStates := NewWatchStateService(watchstate.New(d))
 	playback.Events, stations.Events, watching.Events, smarts.Events, watchStates.Events = events, events, events, events, events
 	s := &Services{
+		DB:           d,
 		Events:       events,
 		EventHold:    Hold,
 		Sync:         replica.New(d),

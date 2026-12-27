@@ -5025,6 +5025,34 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /diagnostics/report:
+    get:
+      operationId: downloadDiagnosticReport
+      tags: [admin]
+      security:
+        - device: [admin]
+      summary: A zip of the server's diagnostics, anonymized, to hand to whoever helps the admin.
+      description: |
+        Plain text and JSON files about the build, settings, host hardware,
+        ffmpeg and its hardware encoders, network, storage permissions,
+        libraries, profile access, file watching, database, tasks, recent
+        playback and devices, with the newest server and client log
+        entries. Every profile but the calling admin, every device,
+        library, household and host name, address, path and secret is
+        replaced by a token or left out; README.txt in the archive says
+        what. Generated on each request and never stored.
+      responses:
+        "200":
+          description: Zip file, named rabbit-ears-report-<UTC time>.zip.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /tasks:
     get:
       operationId: listTasks
