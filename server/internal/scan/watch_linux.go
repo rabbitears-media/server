@@ -8,9 +8,6 @@ import (
 
 // watchBudget is half the inotify watches the user may hold, leaving the
 // rest to the user's other programs. Watches hold no descriptors.
-// shortcut: Sync charges a root an entry each, as kqueue costs, where
-// inotify takes a watch per folder only; charge folders alone if large
-// libraries go unwatched on Linux.
 func watchBudget() int {
 	b, err := os.ReadFile("/proc/sys/fs/inotify/max_user_watches")
 	n, perr := strconv.Atoi(strings.TrimSpace(string(b)))
@@ -19,3 +16,6 @@ func watchBudget() int {
 	}
 	return n / 2
 }
+
+// watchCost is what a root takes of the budget: a watch for every folder.
+func watchCost(_, folders int) int { return folders }

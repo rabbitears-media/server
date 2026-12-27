@@ -288,17 +288,17 @@ func TestWatcherReleasesDescriptorsWhenARootComesAndGoes(t *testing.T) {
 func TestWatcherLeavesARootPastItsBudgetToTheScan(t *testing.T) {
 	e := newEnv(t, library.Movies, "")
 	big := t.TempDir()
-	for i := range 5 {
-		must(t, os.WriteFile(filepath.Join(big, strconv.Itoa(i)+".mkv"), nil, 0o600))
+	for i := range 5 { // folders, which cost a watch on every platform
+		must(t, os.Mkdir(filepath.Join(big, strconv.Itoa(i)), 0o700))
 	}
 	err := e.s.Libraries.AddFolder(&library.Folder{LibraryID: e.lib.ID, Path: big}, nil)
 	must(t, err)
 	w, err := NewWatcher(e.s.Libraries, func(uid.ID) {}, time.Second)
 	must(t, err)
-	defer func() { closeWatcher(w.fsw) }()
+	defer func() { _ = w.fsw.Close() }()
 	watching := func(want ...string) {
 		t.Helper()
-		got := w.fsw.WatchList()
+		got := slices.DeleteFunc(w.fsw.WatchList(), func(p string) bool { return p != e.root && p != big })
 		slices.Sort(got)
 		slices.Sort(want)
 		if !slices.Equal(got, want) {
@@ -319,14 +319,14 @@ func TestWatcherLeavesARootPastItsBudgetToTheScan(t *testing.T) {
 
 	err = e.s.Libraries.AddFolder(&library.Folder{LibraryID: e.lib.ID, Path: e.root}, nil)
 	must(t, err)
-	closeWatcher(w.fsw)
+	_ = w.fsw.Close()
 	w, err = NewWatcher(e.s.Libraries, func(uid.ID) {}, time.Second)
 	must(t, err)
 	w.budget = 4
 	w.Sync()
 	watching(e.root)
 	for i := range 3 {
-		must(t, os.Remove(filepath.Join(big, strconv.Itoa(i)+".mkv")))
+		must(t, os.Remove(filepath.Join(big, strconv.Itoa(i))))
 	}
 	w.Sync()
 	watching(e.root)
