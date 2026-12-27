@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 
 describe("settings", () => {
-  it("orders the cards, ending with the server's facts, none of them editable", async () => {
+  it("orders the cards, ending with the server's facts, none of them editable but the report", async () => {
     open();
     await ready();
     expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual([
@@ -50,7 +50,8 @@ describe("settings", () => {
     expect(screen.getByRole("region", { name: "Danger zone" }).classList).toContain("danger");
     expect(card("Server").queryByText("Version")).toBeNull();
     const about = screen.getByRole("region", { name: "About this server" });
-    expect(about.querySelector("input, select, button, textarea")).toBeNull();
+    expect(about.querySelector("input, select, textarea")).toBeNull();
+    expect([...about.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Download"]);
     expect(about.querySelector("p.sub")).toBeNull();
     const rows = [...about.querySelectorAll(".set")].map((r) => [
       r.querySelector("b")?.textContent,
@@ -66,6 +67,7 @@ describe("settings", () => {
       ["Processor", ["Apple M2 Max · 12 cores"]],
       ["Memory", ["32 GB"]],
       ["Video encoder", ["Apple VideoToolbox"]],
+      ["Diagnostic report", ["Download"]],
     ]);
     expect(about.textContent).toContain("Detected when the server starts");
   });
@@ -81,6 +83,32 @@ describe("settings", () => {
     await ready();
     expect(card("About this server").getByText("https://media.example.com")).toBeTruthy();
     expect(card("About this server").getByText("Software only").classList).toContain("warn");
+  });
+
+  it("downloads the diagnostic report under the name the server gives it", async () => {
+    const link = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    let saved = "";
+    link.mockImplementation(function (this: HTMLAnchorElement) {
+      saved = this.download;
+    });
+    URL.createObjectURL = () => "blob:x";
+    URL.revokeObjectURL = () => {};
+    open({
+      "GET /diagnostics/report": () =>
+        new Response(new Blob(["PK"]), {
+          status: 200,
+          headers: {
+            "content-type": "application/zip",
+            "content-disposition": 'attachment; filename="rabbit-ears-report-20261226T120000Z.zip"',
+          },
+        }),
+    });
+    await ready();
+    await userEvent.click(card("About this server").getByRole("button", { name: "Download" }));
+    await until(() => saved !== "");
+    expect(saved).toBe("rabbit-ears-report-20261226T120000Z.zip");
+    expect(calls.some((c) => c.key === "GET /diagnostics/report")).toBe(true);
+    link.mockRestore();
   });
 
   it("shows no TMDB attribution and does not read it", async () => {

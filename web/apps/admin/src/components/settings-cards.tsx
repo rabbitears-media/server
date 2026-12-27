@@ -3,7 +3,7 @@ import { useId, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, MIN_PASSWORD, ok, type Schemas } from "@rabbit-ears/core";
 import { bytes } from "@rabbit-ears/core/admin-format";
-import { ErrorLine, Field, Input, messageOf } from "@rabbit-ears/web-ui";
+import { ErrorLine, Field, Input, messageOf, toast } from "@rabbit-ears/web-ui";
 import { useAdmin } from "../session";
 import { Card, Confirming, SaveSwitch, Setting, Sub, Tag } from "./common";
 import { CommitInput, useSaveSettings } from "./settings-support";
@@ -520,6 +520,36 @@ export function DangerCard() {
   );
 }
 
+/** Downloads the server's anonymized diagnostic report under the name it gives. */
+function ReportButton() {
+  const { api } = useAdmin();
+  const [busy, setBusy] = useState(false);
+  const download = async () => {
+    setBusy(true);
+    try {
+      const res = await api.GET("/diagnostics/report", { parseAs: "blob" });
+      const blob = await ok(Promise.resolve(res));
+      const named = /filename="([^"]+)"/.exec(
+        res.response.headers.get("content-disposition") ?? "",
+      );
+      const href = URL.createObjectURL(blob);
+      Object.assign(document.createElement("a"), {
+        href,
+        download: named?.[1] ?? "rabbit-ears-report.zip",
+      }).click();
+      URL.revokeObjectURL(href);
+    } catch (x) {
+      toast(messageOf(x));
+    }
+    setBusy(false);
+  };
+  return (
+    <button type="button" className="ib" disabled={busy} onClick={() => void download()}>
+      Download
+    </button>
+  );
+}
+
 /** Facts the server reads at start-up or detects; none can change here. */
 export function AboutCard({ s }: { s: Settings }) {
   const { health } = useAdmin();
@@ -556,6 +586,12 @@ export function AboutCard({ s }: { s: Settings }) {
         ) : (
           <Tag kind="warn">Software only</Tag>
         )}
+      </Setting>
+      <Setting
+        label="Diagnostic report"
+        caption="An anonymized zip of this server’s settings, hardware, playback and logs, to attach when you ask for help."
+      >
+        <ReportButton />
       </Setting>
     </Card>
   );

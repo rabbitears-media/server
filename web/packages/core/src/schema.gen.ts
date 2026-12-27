@@ -3249,6 +3249,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/diagnostics/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A zip of the server's diagnostics, anonymized, to hand to whoever helps the admin.
+         * @description Plain text and JSON files about the build, settings, host hardware,
+         *     ffmpeg and its hardware encoders, network, storage permissions,
+         *     libraries, profile access, file watching, database, tasks, recent
+         *     playback and devices, with the newest server and client log
+         *     entries. Every profile but the calling admin, every device,
+         *     library, household and host name, address, path and secret is
+         *     replaced by a token or left out; README.txt in the archive says
+         *     what. Generated on each request and never stored.
+         */
+        get: operations["downloadDiagnosticReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tasks": {
         parameters: {
             query?: never;
@@ -15543,6 +15570,29 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    downloadDiagnosticReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Zip file, named rabbit-ears-report-<UTC time>.zip. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };
