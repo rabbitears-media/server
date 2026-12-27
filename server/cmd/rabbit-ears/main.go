@@ -312,7 +312,7 @@ func report(args []string, out io.Writer) error {
 	}
 	if err := rep.Write(ctx, f); err != nil {
 		_ = f.Close()
-		_ = os.Remove(name)
+		_ = os.Remove(name) //nolint:gosec // the file this command just created
 		return err
 	}
 	if err := f.Close(); err != nil {
