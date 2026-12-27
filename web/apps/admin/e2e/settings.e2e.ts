@@ -199,5 +199,9 @@ test("an admin clears the transcode cache, queues a metadata refresh and reads t
   const about = card(page, "About this server");
   await expect(about.getByText(/^Rabbit Ears \d/)).toBeVisible();
   await expect(about.getByText("RABBIT_EARS_PORT")).toBeVisible();
-  await expect(about.locator("input, select, button")).toHaveCount(0);
+  const controls = about.locator("input, select, button");
+  await expect(controls).toHaveCount(1);
+  const download = page.waitForEvent("download", { timeout: 60_000 });
+  await controls.and(page.getByRole("button", { name: "Download" })).click();
+  expect((await download).suggestedFilename()).toMatch(/^rabbit-ears-report-\d{8}T\d{6}Z\.zip$/);
 });
