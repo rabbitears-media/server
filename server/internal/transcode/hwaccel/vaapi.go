@@ -41,13 +41,24 @@ func (vaapi) Devices(h Host) []Device {
 // the host cannot open this one with the wrong one.
 func (vaapi) Init(d Device) []string {
 	dev := "vaapi=va:" + d.Node
-	for _, v := range vaVendors {
-		if v.name == d.Vendor {
-			dev += ",driver=" + v.driver
-		}
+	if drv := vaDriver(d); drv != "" {
+		dev += ",driver=" + drv
 	}
 	return []string{"-init_hw_device", dev, "-filter_hw_device", "va"}
 }
+
+// vaDriver is the VA driver of d's vendor.
+func vaDriver(d Device) string {
+	for _, v := range vaVendors {
+		if v.name == d.Vendor {
+			return v.driver
+		}
+	}
+	return ""
+}
+
+// Checks are what the VA driver Init names offers on the node.
+func (vaapi) Checks(d Device) []Check { return []Check{VAInfo(d.Node, vaDriver(d))} }
 
 // Decode keeps the frames on the device, so a codec or profile the device
 // lacks, which ffmpeg decodes in software instead, fails at the first

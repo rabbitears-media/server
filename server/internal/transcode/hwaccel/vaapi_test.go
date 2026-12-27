@@ -91,6 +91,13 @@ func TestVAAPIProbeArgs(t *testing.T) {
 			t.Errorf("ran with %q:\n  %s", env, argv)
 		}
 	}
+	f.mustRun(t, "-hide_banner -nostdin -v verbose "+open+" -f lavfi -i nullsrc=s=64x64 -frames:v 1 -f null -")
+	if len(m.Checks) != 2 || m.Checks[1].Env[0] != "LIBVA_DRIVER_NAME=radeonsi" {
+		t.Errorf("checks %+v", m.Checks)
+	}
+	if len(f.tools) != 1 || !strings.HasSuffix(f.tools[0], "vainfo --display drm --device /dev/dri/renderD129") {
+		t.Errorf("tools ran %q", f.tools)
+	}
 }
 
 // What each method gives, at both depths, where the probe reaches only one.
