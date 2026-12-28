@@ -395,6 +395,18 @@ describe("settings", () => {
     expect(sw.checked).toBe(true);
   });
 
+  it("shows finding intros and credits off from a server too old to say", async () => {
+    const old: Partial<typeof serverSettings> = { ...serverSettings };
+    delete old.skipSegments;
+    open({ "GET /settings": old });
+    await ready();
+    expect(
+      card("Intros and credits").getByRole<HTMLInputElement>("switch", {
+        name: "Find intros and credits",
+      }).checked,
+    ).toBe(false);
+  });
+
   it("turns Gravatar pictures on from the Profiles card", async () => {
     open({ "GET /settings": { ...serverSettings, gravatar: false } });
     await ready();

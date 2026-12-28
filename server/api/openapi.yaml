@@ -8627,7 +8627,7 @@ components:
 
     Me:
       type: object
-      required: [device, account, activeProfileId, profiles, requests, gravatar, skipSegments]
+      required: [device, account, activeProfileId, profiles, requests, gravatar]
       properties:
         device: { $ref: "#/components/schemas/Device" }
         account: { $ref: "#/components/schemas/Account" }
@@ -8662,7 +8662,8 @@ components:
           description: >-
             The server's skipSegments setting is on. Clients offer the
             intro and credits preferences (Account.introSkip and
-            Account.creditsSkip) only while it is true.
+            Account.creditsSkip) only while it is true. On every Me from
+            0.60.0; absent means false.
 
     ServerKey:
       type: object
@@ -11300,7 +11301,7 @@ components:
         read-ahead, the transcode limit and cache cap, the metadata source
         and mode, the write-only TMDB key, requests, automatic approval,
         skip segments and email are editable.
-      required: [serverName, tasksPaused, dataDir, port, databasePath, storage, hardware, metadata, maxTranscodes, transcodeCacheCapBytes, readAheadSeconds, requestsEnabled, requestsAutoApprove, skipSegments, email]
+      required: [serverName, tasksPaused, dataDir, port, databasePath, storage, hardware, metadata, maxTranscodes, transcodeCacheCapBytes, readAheadSeconds, requestsEnabled, requestsAutoApprove, email]
       properties:
         serverName: { type: string }
         tasksPaused:
@@ -11370,7 +11371,8 @@ components:
             gives way to them and to video transcodes, and decodes audio at
             the lowest CPU priority, one file at a time. While off it
             analyzes nothing and files show no segments; those found are
-            kept for when it is on again.
+            kept for when it is on again. On every Settings from 0.60.0;
+            absent means false.
         email: { $ref: "#/components/schemas/EmailSettings" }
 
     SettingsInput:

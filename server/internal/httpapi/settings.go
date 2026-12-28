@@ -29,7 +29,7 @@ func (s *Server) settings() (api.Settings, error) {
 	}
 	out := api.Settings{ServerName: info.Name, TasksPaused: info.TasksPaused, Gravatar: &info.Gravatar, DataDir: s.svc.DataDir, Port: s.svc.Port, DatabasePath: s.svc.DatabasePath, PublicUrl: optStr(s.svc.PublicURL),
 		MaxTranscodes: info.MaxTranscodes, TranscodeCacheCapBytes: info.TranscodeCacheCapBytes, ReadAheadSeconds: info.ReadAheadSeconds,
-		RequestsEnabled: info.RequestsEnabled, RequestsAutoApprove: info.RequestsAutoApprove, SkipSegments: info.SkipSegments,
+		RequestsEnabled: info.RequestsEnabled, RequestsAutoApprove: info.RequestsAutoApprove, SkipSegments: &info.SkipSegments,
 		Storage: api.StorageFacts{TranscodeCacheBytes: s.svc.Playback.Engine.Usage(), TranscodeCacheCapBytes: info.TranscodeCacheCapBytes,
 			DiskFreeBytes: int64(f.DiskFree), DiskTotalBytes: int64(f.DiskTotal)}, //nolint:gosec // disk sizes fit int64
 		Hardware: api.HardwareFacts{CpuModel: f.CPUModel, Cores: f.Cores, MemoryBytes: int64(f.MemoryTotal), VideoToolbox: f.VideoToolbox}, //nolint:gosec // memory fits int64

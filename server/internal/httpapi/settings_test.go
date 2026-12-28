@@ -49,10 +49,10 @@ func TestSettingsReadAndEdit(t *testing.T) {
 		Storage:  api.StorageFacts{TranscodeCacheBytes: 500, TranscodeCacheCapBytes: 20_000_000_000, DiskFreeBytes: 100 << 30, DiskTotalBytes: 500 << 30},
 		Hardware: api.HardwareFacts{CpuModel: "Apple M4", Cores: 10, MemoryBytes: 16 << 30, VideoToolbox: true},
 		Metadata: api.MetadataSources{HasTmdbKey: true, TmdbConfigured: true}, Email: api.EmailSettings{Port: 465, Encryption: api.Tls}}
-	if got.Gravatar == nil || *got.Gravatar || got.Metadata.Source == nil || got.Metadata.Mode == nil {
-		t.Fatalf("gravatar starts off, and the metadata settings are always present: %+v", got)
+	if got.Gravatar == nil || *got.Gravatar || got.SkipSegments == nil || *got.SkipSegments || got.Metadata.Source == nil || got.Metadata.Mode == nil {
+		t.Fatalf("gravatar and skip segments start off, and the metadata settings are always present: %+v", got)
 	}
-	got.Gravatar, got.Metadata.Source, got.Metadata.Mode = nil, nil, nil
+	got.Gravatar, got.SkipSegments, got.Metadata.Source, got.Metadata.Mode = nil, nil, nil, nil
 	if got != want || s.path != "/data/rabbit-ears" {
 		t.Fatalf("%+v sampled %q", got, s.path)
 	}
