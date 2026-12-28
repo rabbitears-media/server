@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-27",
+    "changes": [
+      "Me and Settings no longer require skipSegments, which servers older than 0.60.0 do not send, so apps built for this release can reach those servers; apps built for 0.60.0 or 0.61.0 said they could not. The server still always sends it."
+    ]
+  },
+  {
     "date": "2026-12-26",
     "changes": [
       "File watching on macOS releases its open files when a library’s volume is unmounted by force, where each such unmount left them all held until the server restarted.",
