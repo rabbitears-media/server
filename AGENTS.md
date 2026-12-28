@@ -25,6 +25,8 @@
   - Major for breaks & drops, minor for adds, patch for fixes.
   - This is the `info.version` attribute.
   - Clients should expect to ignore new/unknown data.
+  - A property added to an existing schema is not `required`; clients default
+    it. `make -C server compat` checks against the previous release.
   - When a new version needs to replace something, the original should stay but
     derived from the replacement, be marked `deprecated: true` (with an
     `x-deprecated-reason` in the spec) and listed in `docs/deprecations.md`.

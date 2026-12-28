@@ -17,6 +17,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      # The server's lint compares the spec with the previous release's, read
+      # through its tag; the checkout has none.
+      - run: git fetch --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*'
       - uses: ./.github/actions/tooling
         with:
           cache: checks
