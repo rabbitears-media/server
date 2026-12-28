@@ -5602,8 +5602,8 @@ export interface components {
             requests: boolean;
             /** @description The server's gravatar setting is on. Clients show the "use Gravatar" switch (Account.useGravatar) only while it is true. */
             gravatar: boolean;
-            /** @description The server's skipSegments setting is on. Clients offer the intro and credits preferences (Account.introSkip and Account.creditsSkip) only while it is true. */
-            skipSegments: boolean;
+            /** @description The server's skipSegments setting is on. Clients offer the intro and credits preferences (Account.introSkip and Account.creditsSkip) only while it is true. On every Me from 0.60.0; absent means false. */
+            skipSegments?: boolean;
         };
         /** @description The server's identity and TLS key, the same for the server's lifetime. The server's one port takes TLS with this certificate as well as plain HTTP. A client keeps this at sign in, trusts only this key over TLS, and finds the server again on the local network by serverId: Bonjour's TXT record id, then Health.serverId over a connection with this key. */
         ServerKey: {
@@ -7604,8 +7604,8 @@ export interface components {
             requestsEnabled: boolean;
             /** @description Whether a new request starts approved instead of pending. Starts off. It stands whether or not requests are on, and removing the TMDB key leaves it. Turning it on leaves pending requests pending. */
             requestsAutoApprove: boolean;
-            /** @description Whether the server finds the intros and credits of episodes and movies (MediaFile.segments) for players to skip. Starts off. While on, the Skip segments task analyzes each file not yet analyzed as it stands on disk: an episode's audio against other episodes of its season, and any file's chapter titles. It runs after each library scan, after the other tasks a scan makes due, gives way to them and to video transcodes, and decodes audio at the lowest CPU priority, one file at a time. While off it analyzes nothing and files show no segments; those found are kept for when it is on again. */
-            skipSegments: boolean;
+            /** @description Whether the server finds the intros and credits of episodes and movies (MediaFile.segments) for players to skip. Starts off. While on, the Skip segments task analyzes each file not yet analyzed as it stands on disk: an episode's audio against other episodes of its season, and any file's chapter titles. It runs after each library scan, after the other tasks a scan makes due, gives way to them and to video transcodes, and decodes audio at the lowest CPU priority, one file at a time. While off it analyzes nothing and files show no segments; those found are kept for when it is on again. On every Settings from 0.60.0; absent means false. */
+            skipSegments?: boolean;
             email: components["schemas"]["EmailSettings"];
         };
         SettingsInput: {

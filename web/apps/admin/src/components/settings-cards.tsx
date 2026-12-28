@@ -175,7 +175,7 @@ export function SegmentsCard({ s }: { s: Settings }) {
         <Sub>{status}</Sub>
         <SaveSwitch
           label="Find intros and credits"
-          checked={s.skipSegments}
+          checked={!!s.skipSegments}
           failed={(m) => setStatus(m ?? "")}
           save={async (skipSegments) => {
             await save({ skipSegments });

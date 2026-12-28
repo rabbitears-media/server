@@ -74,8 +74,8 @@ func TestSegmentsFollowTheSetting(t *testing.T) {
 
 	var set api.Settings
 	e.expect(200, "GET", "/settings", e.admin.token, nil, &set)
-	if set.SkipSegments {
-		t.Fatal("skip segments starts off")
+	if set.SkipSegments == nil || *set.SkipSegments {
+		t.Fatal("skip segments starts off, and says so")
 	}
 	if got := files()[0]; got.Segments != nil {
 		t.Fatalf("off, a file shows none: %+v", *got.Segments)
@@ -83,7 +83,7 @@ func TestSegmentsFollowTheSetting(t *testing.T) {
 
 	before := time.Now().Add(-time.Second)
 	e.expect(200, "PUT", "/settings", e.admin.token, map[string]any{"serverName": "Den", "skipSegments": true}, &set)
-	if !set.SkipSegments {
+	if set.SkipSegments == nil || !*set.SkipSegments {
 		t.Fatal("on")
 	}
 	if due, err := e.svc.Tasks.Repo().Get(tk.ID); err != nil || due.NextRunAt == nil || due.NextRunAt.Before(before) {
@@ -105,7 +105,7 @@ func TestSegmentsFollowTheSetting(t *testing.T) {
 	}
 
 	e.expect(200, "PUT", "/settings", e.admin.token, map[string]any{"serverName": "Den", "skipSegments": false}, &set)
-	if set.SkipSegments || files()[0].Segments != nil {
+	if set.SkipSegments == nil || *set.SkipSegments || files()[0].Segments != nil {
 		t.Fatal("off again, none show")
 	}
 	e.expect(200, "PUT", "/settings", e.admin.token, map[string]any{"serverName": "Den", "skipSegments": true}, nil)

@@ -354,6 +354,14 @@ describe("playback", () => {
     expect(screen.queryByLabelText("Credits")).toBeNull();
   });
 
+  it("offers no intros and credits from a server too old to say", async () => {
+    const old = mine();
+    expect("skipSegments" in old).toBe(false);
+    open("/settings/playback", { "GET /me": () => old });
+    expect(await screen.findByLabelText("Skip back")).toBeTruthy();
+    expect(screen.queryByLabelText("Intros")).toBeNull();
+  });
+
   it("saves what intros and credits do, each on its own, a kid's for the kid", async () => {
     open("/settings/playback", {
       active: 2,
