@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help deps generate build dist run test test-unit test-integration test-race style format lint drift clean
+.PHONY: help deps generate build dist run test test-unit test-integration test-race style format lint drift compat clean
 
 PORT ?= 8477
 
@@ -85,7 +85,7 @@ format: ## gofmt in place
 	gofmt -w .
 
 # GOOS reaches the files only the other system builds.
-lint: drift $(GOLANGCI_LINT) ## golangci-lint for each supported system, and spec drift
+lint: drift compat $(GOLANGCI_LINT) ## golangci-lint for each supported system, spec drift and compatibility
 	@for os in linux darwin; do \
 		echo "golangci-lint ($$os)"; GOOS=$$os $(GOLANGCI_LINT) run ./... || exit 1; \
 	done
@@ -95,6 +95,10 @@ drift: ## Fail if api/api.gen.go is stale against api/openapi.yaml
 	sed "s|^output:.*|output: $$tmp/api.gen.go|" api/oapi-codegen.yaml > "$$tmp/config.yaml" && \
 	(cd api && go tool oapi-codegen -config "$$tmp/config.yaml" openapi.yaml) && \
 	cmp -s "$$tmp/api.gen.go" api/api.gen.go || { echo "api/api.gen.go is stale; run make generate" >&2; exit 1; }
+
+# Reads the previous release's spec through its git tag.
+compat: ## Fail if a schema of the previous release requires a property it did not
+	go run ./cmd/spec-compat
 
 clean: ## Remove build products and the embedded web client
 	rm -rf build
