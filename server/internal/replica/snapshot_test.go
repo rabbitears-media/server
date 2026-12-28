@@ -176,7 +176,7 @@ func TestSnapshotHoldsTheHouseholdAndNoOther(t *testing.T) {
 		`SELECT count(*) FROM occasion_item WHERE occasion_id = x'0000000000007000900000000000000f'`:    0,
 		`SELECT count(*) FROM occasion_phrase WHERE occasion_id = x'0000000000007000900000000000000f'`:  0,
 		`SELECT count(*) FROM occasion_member WHERE occasion_id = x'0000000000007000900000000000000f'`:  0,
-		`SELECT count(*) FROM occasion`: 17,
+		`SELECT count(*) FROM occasion`: 16,
 		`SELECT count(*) FROM occasion_phrase WHERE occasion_id = x'00000000000070009000000000000001'`:           50,
 		`SELECT count(*) FROM occasion WHERE holiday IS NULL AND month = 12 AND day = 25 AND name = 'Christmas'`: 1,
 		// Each active occasion that moves names its dates' key as its holiday.

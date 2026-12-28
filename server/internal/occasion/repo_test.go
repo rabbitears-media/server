@@ -24,7 +24,7 @@ func TestCRUDAndSeeds(t *testing.T) {
 	seeded, err := r.List(100, 0, false)
 	must(t, err)
 	bolder := &occasion.Wash{Strength: 200, Brightness: 15, Sharpness: 0, Reach: 100}
-	if len(seeded) != 16 {
+	if len(seeded) != 15 {
 		t.Fatalf("%d seeded", len(seeded))
 	}
 	byName := map[string]*occasion.Occasion{}
@@ -33,7 +33,11 @@ func TestCRUDAndSeeds(t *testing.T) {
 		if o.ID[15] < 1 || o.ID[15] > 16 || o.ID != (uid.ID{6: 0x70, 8: 0x90, 15: o.ID[15]}) {
 			t.Errorf("seeded %s with id %s", o.Name, o.ID)
 		}
-		if !o.Active || len(o.Phrases) != 50 || len(o.Colors) != 3 || len(o.Keywords) == 0 || !reflect.DeepEqual(o.Wash, bolder) ||
+		phrases := 50
+		if o.Name == "New Year" {
+			phrases = 25
+		}
+		if !o.Active || len(o.Phrases) != phrases || len(o.Colors) != 3 || len(o.Keywords) == 0 || !reflect.DeepEqual(o.Wash, bolder) ||
 			!o.CreatedAt.Equal(db.FromMs(0)) || o.CreatedBy != nil {
 			t.Errorf("seeded %+v", *o)
 		}
@@ -76,7 +80,7 @@ func TestCRUDAndSeeds(t *testing.T) {
 	if page, _ := r.List(1, 2, false); len(page) != 1 || page[0].Name != "Eggs" {
 		t.Fatalf("paged by name: %+v", page)
 	}
-	if all, _ := r.List(-1, 0, true); len(all) != 16 || slices.ContainsFunc(all, func(x *occasion.Occasion) bool { return x.ID == o.ID }) {
+	if all, _ := r.List(-1, 0, true); len(all) != 15 || slices.ContainsFunc(all, func(x *occasion.Occasion) bool { return x.ID == o.ID }) {
 		t.Fatalf("the active ones leave out the inactive: %d", len(all))
 	}
 	o.Month, o.Day = 4, 1

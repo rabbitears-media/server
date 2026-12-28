@@ -53,8 +53,8 @@ var movingRules = map[string]func(int) time.Time{
 	},
 }
 
-var fixedDays = map[string]string{"New Year's Day": "1/1", "Valentine's Day": "2/14", "St. Patrick's Day": "3/17", "May the 4th": "5/4",
-	"Independence Day": "7/4", "National Dog Day": "8/26", "Halloween": "10/31", "Christmas": "12/25", "New Year's Eve": "12/31"}
+var fixedDays = map[string]string{"New Year": "1/1", "Valentine's Day": "2/14", "St. Patrick's Day": "3/17", "May the 4th": "5/4",
+	"Independence Day": "7/4", "National Dog Day": "8/26", "Halloween": "10/31", "Christmas": "12/25"}
 
 func exec(t *testing.T, d *sql.DB, q string, args ...any) {
 	t.Helper()
@@ -133,7 +133,7 @@ func TestMigrationFoldsHolidaysIntoOccasions(t *testing.T) {
 	exec(t, d, `INSERT INTO occasion_item (occasion_id, item_id) VALUES (?, ?)`, uid.N(1), uid.N(11))
 	exec(t, d, `INSERT INTO occasion_exclusion (occasion_id, item_id) VALUES (?, ?)`, uid.N(1), uid.N(12))
 
-	if err := db.Migrate(d); err != nil {
+	if err := db.MigrateTo(d, 11); err != nil {
 		t.Fatal(err)
 	}
 	got := occasionRows(t, d)
@@ -178,10 +178,10 @@ func TestMigrationFoldsHolidaysIntoOccasions(t *testing.T) {
 	}
 }
 
-// A new server has the sixteen default occasions, each active and complete:
+// A new server has the fifteen default occasions, each active and complete:
 // its dates, a window, three colors, its phrases and at least one keyword.
 // Those that move have their date of each year from 2026 to 2036.
-func TestNewServerHasTheSixteenOccasions(t *testing.T) {
+func TestNewServerHasTheFifteenOccasions(t *testing.T) {
 	d := migrated(t)
 	got := occasionRows(t, d)
 	if len(got) != len(movingRules)+len(fixedDays) {
@@ -189,7 +189,11 @@ func TestNewServerHasTheSixteenOccasions(t *testing.T) {
 	}
 	for name, row := range got {
 		f := strings.Fields(row)
-		if len(f) < 9 || f[3] != "1" || len(f[4]) != 21 || f[6] == "-" || f[7] != "50" {
+		phrases := "50"
+		if name == "New Year" {
+			phrases = "25"
+		}
+		if len(f) < 9 || f[3] != "1" || len(f[4]) != 21 || f[6] == "-" || f[7] != phrases {
 			t.Errorf("%s: %q", name, row)
 			continue
 		}
@@ -230,6 +234,91 @@ func TestNewServerHasTheSixteenOccasions(t *testing.T) {
 		`INSERT INTO occasion_date (occasion_id, at) SELECT id, 1 FROM occasion WHERE name = 'Easter'`} {
 		if _, err := d.Exec(bad); err == nil {
 			t.Errorf("%s is allowed", bad)
+		}
+	}
+}
+
+const (
+	newYearsDay = "00000000000070009000000000000005 1/1 7/1 1 #1E2A5A#E6CF96#D9DEE5 200,15,0,100 5632,252123 50 Happy New Year"
+	newYearsEve = "00000000000070009000000000000010 12/31 7/0 1 #141B3C#E6CF96#C0C6CF 200,15,0,100 613 50 Happy New Year's Eve"
+)
+
+// newYearMigrated is the occasions of a server that held the defaults of
+// migration 11 and two movies, changed by setup, once fully migrated.
+func newYearMigrated(t *testing.T, setup ...string) map[string]string {
+	t.Helper()
+	d := open(t)
+	if err := db.MigrateTo(d, 47); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, d, `INSERT INTO library (id, name, kind, created_at, modified_at) VALUES (?, 'M', 'movies', 0, 0)`, uid.N(1))
+	for i := 1; i <= 3; i++ {
+		exec(t, d, `INSERT INTO item (id, library_id, kind, parsed_title, added_at, created_at, modified_at) VALUES (?, ?, 'movie', 'T', 0, 0, 0)`,
+			uid.N(10+i), uid.N(1))
+	}
+	for _, q := range setup {
+		exec(t, d, q)
+	}
+	if err := db.Migrate(d); err != nil {
+		t.Fatal(err)
+	}
+	if left := strings1(t, d, `SELECT name FROM sqlite_temp_schema WHERE name LIKE 'new_year%'`); len(left) != 0 {
+		t.Errorf("left behind %v", left)
+	}
+	return occasionRows(t, d)
+}
+
+// A server holding New Year's Day and New Year's Eve as it was given them
+// has New Year in their place: New Year's Day's row, in season from
+// December 26 to January 2, in New Year's Eve's colors, with the keywords
+// of both, 25 phrases, and the items added to and removed from either by
+// hand, one added to either staying added.
+func TestMigrationMergesTheNewYearOccasions(t *testing.T) {
+	item := func(table, occasion string, n int) string {
+		return `INSERT INTO ` + table + ` (occasion_id, item_id) SELECT id, x'` + strings.ReplaceAll(uid.N(n).String(), "-", "") +
+			`' FROM occasion WHERE name = '` + occasion + `'`
+	}
+	got := newYearMigrated(t,
+		item("occasion_item", "New Year''s Eve", 11), item("occasion_exclusion", "New Year''s Day", 11),
+		item("occasion_item", "New Year''s Day", 12), item("occasion_exclusion", "New Year''s Eve", 13))
+	want := "00000000000070009000000000000005 1/1 6/1 1 #141B3C#E6CF96#C0C6CF 200,15,0,100 613,5632,252123 25 Happy New Year 2 1"
+	if got["New Year"] != want {
+		t.Errorf("New Year\n%s\nwant\n%s", got["New Year"], want)
+	}
+	if len(got) != 15 || got["New Year's Day"] != "" || got["New Year's Eve"] != "" {
+		t.Errorf("%d occasions: %v", len(got), got)
+	}
+}
+
+// A server whose admin changed or deleted either of the two, or named an
+// occasion New Year, keeps what it has.
+func TestMigrationKeepsChangedNewYearOccasions(t *testing.T) {
+	for name, c := range map[string]struct {
+		setup     string
+		day, eve  string
+		occasions int
+	}{
+		"day edited": {`UPDATE occasion SET days_after = 3, modified_at = 9 WHERE name = 'New Year''s Day'`,
+			strings.Replace(newYearsDay, "7/1", "7/3", 1), newYearsEve, 16},
+		"eve edited": {`UPDATE occasion SET active = 0, modified_at = 9 WHERE name = 'New Year''s Eve'`,
+			newYearsDay, strings.Replace(newYearsEve, "7/0 1", "7/0 0", 1), 16},
+		"day renamed": {`UPDATE occasion SET name = 'Jan 1', modified_at = 9 WHERE name = 'New Year''s Day'`, "", newYearsEve, 16},
+		"eve deleted": {`DELETE FROM occasion WHERE name = 'New Year''s Eve'`, newYearsDay, "", 15},
+		"day deleted": {`DELETE FROM occasion WHERE name = 'New Year''s Day'`, "", newYearsEve, 15},
+		"name taken": {`INSERT INTO occasion (id, name, month, day, days_before, days_after, created_at, modified_at)
+			VALUES (x'01', 'new year', 1, 1, 2, 2, 1, 1)`, newYearsDay, newYearsEve, 17},
+	} {
+		got := newYearMigrated(t, c.setup)
+		for n, want := range map[string]string{"New Year's Day": c.day, "New Year's Eve": c.eve} {
+			if want != "" {
+				want += " 0 0"
+			}
+			if got[n] != want {
+				t.Errorf("%s: %s\n%s\nwant\n%s", name, n, got[n], want)
+			}
+		}
+		if _, merged := got["New Year"]; merged || len(got) != c.occasions {
+			t.Errorf("%s: %d occasions: %v", name, len(got), got)
 		}
 	}
 }

@@ -17,7 +17,7 @@ func TestOccasionsCRUDAndValidation(t *testing.T) {
 	e := newEnv(t)
 	var page api.OccasionPage
 	e.expect(200, "GET", "/occasions", e.plain.token, nil, &page)
-	if len(page.Items) != 16 || page.Items[0].Name != "Christmas" || *page.Items[0].Month != 12 || *page.Items[0].Day != 25 ||
+	if len(page.Items) != 15 || page.Items[0].Name != "Christmas" || *page.Items[0].Month != 12 || *page.Items[0].Day != 25 ||
 		page.Items[0].Dates != nil || !page.Items[0].Active || page.Items[0].KeywordIds[0] != 207317 ||
 		page.Items[1].Name != "Easter" || page.Items[1].Month != nil || len(*page.Items[1].Dates) != 11 ||
 		(*page.Items[1].Dates)[1].Format(time.DateOnly) != "2027-03-28" {
