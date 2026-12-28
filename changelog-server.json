@@ -2,58 +2,58 @@
   {
     "date": "2026-12-28",
     "changes": [
-      "New Year's Day and New Year's Eve are one occasion, New Year, from December 26 to January 2, unless an admin changed either."
+      "New Year's Day and New Year's Eve are now one occasion, New Year."
     ]
   },
   {
     "date": "2026-12-27",
     "changes": [
-      "Me and Settings no longer require skipSegments, so newer apps can reach servers older than 0.60.0."
+      "Me and Settings no longer require skipSegments, which older servers lack."
     ]
   },
   {
     "date": "2026-12-26",
     "changes": [
-      "File watching on macOS releases its open files when a library’s volume is unmounted by force.",
-      "File watching on Linux counts a library’s folders, not its files, against the watch limit.",
-      "downloadDiagnosticReport gives an admin an anonymized zip of the server's settings, hardware, playback and logs.",
+      "File watching on macOS frees its open files when a volume is force-unmounted.",
+      "File watching on Linux counts folders, not files, against the watch limit.",
+      "downloadDiagnosticReport gives an admin an anonymized diagnostic zip.",
       "rabbit-ears report writes the same report while the server is stopped."
     ]
   },
   {
     "date": "2026-12-25",
     "changes": [
-      "The server finds intros and credits once an admin turns on skip segments in Settings.",
-      "Each profile picks what players do in intros and credits: show a Skip button, skip by themselves, or neither.",
-      "Built for Android, the server lets a browser on its network run first-time setup.",
+      "The server finds intros and credits once an admin turns on skip segments.",
+      "Each profile picks what players do in intros and credits.",
+      "Built for Android, the server supports first-time setup from a browser.",
       "A new household is named for its owner followed by house, as in Ada’s house."
     ]
   },
   {
     "date": "2026-12-24",
     "changes": [
-      "Watch states, show progress, collections, playlists and YouTube carry watchStep: how much is watched, from 0 to 100.",
+      "Watch states, progress, collections and playlists carry watchStep, 0 to 100.",
       "getShowProgress reads one show's progress, season by season.",
-      "Synced copies carry what each title shows as shown_metadata, shown_genre, shown_credit and shown_keyword; the views they replace are deprecated.",
+      "Synced copies gain shown_ tables; the views they replace are deprecated.",
       "Changing the metadata settings makes apps fetch a fresh synced copy.",
-      "A station's idents are deleted once they have aired, not a day after they were made.",
+      "A station's idents are deleted once they have aired.",
       "A playlist entry for a collection with no playable movies answers again.",
-      "Playback plays the audio track chosen, or the file's default, never another track in the same language."
+      "Playback never swaps the chosen audio track for another in its language."
     ]
   },
   {
     "date": "2026-12-22",
     "changes": [
-      "Each adult can turn their own Gravatar picture off, and getMe says whether the server's gravatar setting is on.",
+      "Each adult can turn their own Gravatar picture off.",
       "A kid can pick their own profile color.",
-      "getCredits lists the data sources, tools and extension credits to show; getAttribution is deprecated.",
-      "A movie's Requests page lists the movies of its TMDB collection, each with its library item and request."
+      "getCredits lists the credits to show; getAttribution is deprecated.",
+      "A movie's Requests page lists the movies of its TMDB collection."
     ]
   },
   {
     "date": "2026-12-21",
     "changes": [
-      "Smart playlists' released field counts from a song's full release date, not the end of its year.",
+      "Smart playlists' released field counts from a song's full release date.",
       "Songs can sort released: oldest album first, undated albums last.",
       "A show you've finished and started over stays in Up Next."
     ]
@@ -61,7 +61,7 @@
   {
     "date": "2026-12-20",
     "changes": [
-      "A video transcode converts the audio too, so a device that refuses a codec it reported still plays."
+      "A video transcode converts the audio too, when a device refuses its codec."
     ]
   },
   {
@@ -74,58 +74,46 @@
     "date": "2026-12-17",
     "changes": [
       "Watch Together names who paused only to members who may see that person.",
-      "A device whose sync cursor the server no longer accepts, as after a database restore, gets a fresh copy instead of an error on every sync.",
-      "A queued change the server fails every time, for at least a day and five tries, is answered as rejected, so the rest of the device's queue goes through.",
-      "A declined friend request or profile offer no longer leaves its sender in the decliner's synced copy, and synced copies name only the households the app shows: your own, your friends' own, and those offering you a profile.",
-      "A device can say when it sent its queued changes (sentAt), and the server then records them at the right time even when the device's clock is off.",
+      "A device whose sync cursor is no longer accepted gets a fresh copy.",
+      "A queued change that keeps failing is rejected, so the rest go through.",
+      "A declined friend request or offer leaves its sender out of synced copies.",
+      "A device can say when it sent its queued changes (sentAt).",
       "A failed transcode keeps only the end of ffmpeg's error output.",
-      "Discovery and requests for titles outside the library, off until an admin turns them on.",
-      "Webhooks: an admin can have the server POST signed live events of chosen kinds to a URL, with retries, a test delivery and the last attempt's result.",
-      "Scoped API keys, which may call only the operations listed on them; GET /operations lists what a key can be granted.",
-      "Extensions: an admin registers a separately run extension by its URL, approving the operations and events its manifest asks for; the server gives it a scoped key and a webhook, and proxies its admin pages and API.",
-      "An admin whose key an extension acts as cannot be deleted, demoted or locked out until that extension is removed."
+      "Discovery and requests for titles outside the library, off by default.",
+      "Webhooks: the server can POST signed live events to a URL, with retries.",
+      "Scoped API keys may call only the operations listed on them.",
+      "Extensions: an admin registers one by URL and approves what it asks for.",
+      "An admin whose key an extension acts as cannot be deleted or demoted."
     ]
   },
   {
     "date": "2026-12-15",
     "changes": [
-      "Saving a watch state that changes nothing, such as a paused title's position report, leaves it as it was, so devices are sent nothing new."
+      "Saving a watch state that changes nothing sends devices nothing new."
     ]
   },
   {
     "date": "2026-12-14",
     "changes": [
-      "AirPlay playback carries subtitles, and playback can be planned for an AirPlay receiver.",
-      "Videos and stations can be cast to a Chromecast through the Rabbit Ears Cast receiver, which plays, reports progress, retunes and shows the poster by the session's stream key.",
-      "Stream routes allow cross-origin requests so a Cast receiver can play them.",
-      "HLS playlists keep quotes and line breaks out of track names and other attributes.",
-      "Genres can be listed for one kind of item, such as the albums songs are filed under.",
-      "A station's schedule can start from a given time, such as now.",
-      "A browser fetches images with an HttpOnly cookie the server sets for an hour, which holds no device token; the cookie holding the token is deprecated.",
-      "Images take only the media cookie set for this server's address and the image's path, and it is Secure on a page served over https, a proxy's included.",
-      "The client's pages may load scripts from Google's Cast sender paths over https, and the admin pages only from the server.",
-      "Admin station operations name each station's owner and household in fields of their own.",
-      "A station tuned to a program with nothing left to play answers that it is off the air, and when it resumes if a later program is set.",
-      "A device's plays and station tunes are answered one at a time, so two quick starts cannot end each other's sessions.",
-      "Signing out waits for a play or tune that is starting on the device and then ends it, so no session stays open on a signed-out device.",
-      "Sync and Watch together polls, session bitrate and encoder, forced subtitles and the settings' secret flags have clearer names; the old names still work.",
-      "Who made or last changed an account, household, library, folder or occasion is named only to people who can see them, on every device's offline copy too.",
-      "A profile that moves to another household takes its friend requests and offers with it, on every device.",
-      "A failed account deletion no longer takes the account out of its Watch togethers; one that goes through leaves them once it has.",
-      "A transcode that cannot write a segment stops and logs the error instead of playing on past the gap.",
-      "Malformed .nfo and .info.json sidecars, and task progress that cannot be saved, are logged.",
-      "An unreadable or corrupt TMDB or MusicBrainz cache file is fetched again.",
-      "Offline copies are indexed on the keys the server holds unique.",
-      "The admin pages are served at /admin/ as a page of their own, no longer a redirect into the client.",
-      "An identity review keeps each candidate's countries in order, one to a row; the API still sends them comma separated.",
-      "Answered offline actions are kept by their 16-byte id, like every other id."
+      "Videos and stations can be cast to a Chromecast.",
+      "AirPlay playback carries subtitles.",
+      "Browsers fetch images with a cookie that holds no device token.",
+      "A station with nothing left to play answers that it is off the air.",
+      "A device's plays and station tunes are answered one at a time.",
+      "Signing out ends a play or tune that is starting on the device.",
+      "Who made or changed something is named only to people who can see them.",
+      "A profile moving households takes its friend requests and offers along.",
+      "A transcode that cannot write a segment stops and logs the error.",
+      "Several API fields have clearer names; the old names still work.",
+      "The admin pages are served at /admin/ as a page of their own.",
+      "A station's schedule can start from a given time, such as now."
     ]
   },
   {
     "date": "2026-12-13",
     "changes": [
       "Playlist sharing and the admin's account list carry each person's picture.",
-      "Watch together members, friend requests and household offers carry each person's color and picture."
+      "Watch together members, friend requests and offers carry color and picture."
     ]
   },
   {
@@ -134,13 +122,12 @@
       "Playlists and collections remember where you left off.",
       "Playback positions under 5 seconds count as not started.",
       "Clients can send troubleshooting reports, shown in the admin Logs.",
-      "A Watch together names who opened it and who last changed it, only to people who can see them.",
+      "A Watch together names its opener only to people who can see them.",
       "Station owners are shown only to people who can see them.",
       "Every profile has a default audio language and subtitle language.",
       "YouTube channels, playlists and collections can be favorited.",
-      "A show's next episode stays on the one in progress when a later one is marked watched.",
+      "A show's next episode stays on the one in progress.",
       "One download request can mix titles at different qualities.",
-      "Home no longer fails when a Continue watching item is deleted while it loads.",
       "Households sync joins, leaves, shares and station changes without a full resync.",
       "Playlists can hold YouTube videos and channels.",
       "Whole collections and playlists can be marked watched."
@@ -155,9 +142,9 @@
       "A Watch together can wait until everyone is ready.",
       "Joining a Watch together in progress catches up on its own.",
       "Watch together is found only by people who can see its members.",
-      "A playlist stops being shared when the owner and recipient no longer share a household or friendship.",
-      "Shared playlists and server-wide stations name their makers only to people who can see them.",
-      "People are shown only to profiles that may see them, across households and friends."
+      "A playlist stops being shared once owner and recipient are no longer linked.",
+      "Shared playlists and stations name makers only to people who can see them.",
+      "People are shown only to profiles that may see them."
     ]
   },
   {
@@ -166,7 +153,7 @@
       "Each device names the profile it is acting as.",
       "Health says when the server is for development.",
       "Deleting a household cleans up its profiles' data.",
-      "An admin can add adults and kids to any household, move a profile to another household, and make a kid an adult.",
+      "An admin can add or move profiles in any household, and make a kid an adult.",
       "Log entries name the people and objects they mention."
     ]
   },
@@ -219,7 +206,7 @@
     "date": "2026-12-03",
     "changes": [
       "API keys with read, write or admin access.",
-      "The server sends email for invites, password resets, friend requests and profile offers.",
+      "The server emails invites, password resets, friend requests and offers.",
       "Adults offer profiles to each other by email; connected adults are gone."
     ]
   },
@@ -241,8 +228,8 @@
   {
     "date": "2026-11-28",
     "changes": [
-      "Smart playlists and collections fill themselves by rules, and every profile gets five smart music playlists.",
-      "Occasions can be switched on and off, have editable dates and their own color wash; May the 4th and National Dog Day are added.",
+      "Smart playlists and collections fill themselves by rules.",
+      "Occasions can be switched off and have editable dates and a color wash.",
       "Logs show and filter the errors client apps report.",
       "A running task shows the time it has left.",
       "Invite links use the public address in RABBIT_EARS_URL.",

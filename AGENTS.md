@@ -32,3 +32,9 @@
     `x-deprecated-reason` in the spec) and listed in `docs/deprecations.md`.
 - Don't assume or guess about the display or logic of a client, check it;
   particularly when it comes to a question of parity. If you're unsure, ask.
+- Changelog entries (`changelog-*.json`):
+  - Each is one plain sentence of at most 80 characters saying what a user or
+    client developer now sees or can do; leave out how it works, why, what it
+    replaced, and exceptions.
+  - A date holds at most 12, the most important first.
+  - `web/packages/core/src/changelog.test.ts` enforces both limits.

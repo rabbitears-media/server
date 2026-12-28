@@ -2,16 +2,16 @@
   {
     "date": "2026-12-26",
     "changes": [
-      "Admin: Settings' About this server downloads an anonymized diagnostic report to attach when asking for help."
+      "Admin: Settings' About this server downloads an anonymized diagnostic report."
     ]
   },
   {
     "date": "2026-12-25",
     "changes": [
-      "The player offers Skip Intro and Skip Credits once the server has found them; S skips too.",
-      "Settings' Playback sets what intros and credits do: show the Skip button, skip automatically, or off.",
+      "The player offers Skip Intro and Skip Credits; S skips too.",
+      "Settings' Playback sets what intros and credits do.",
       "Admin: Settings can turn on finding intros and credits.",
-      "Who’s watching and Link a TV name a household by its own name, as in Ada’s house.",
+      "Who’s watching and Link a TV name a household by its own name.",
       "A name ending in s takes an apostrophe alone, as in Enter Chris’ PIN."
     ]
   },
@@ -26,13 +26,13 @@
     "date": "2026-12-22",
     "changes": [
       "Preferences is now Settings, at /settings; old Preferences links still open it.",
-      "Settings' Account holds your avatar and its color; an adult can turn off Use Gravatar, and a kid can pick their own color.",
-      "Settings has Credits, listing the services and open-source software Rabbit Ears uses.",
-      "Requests: a show's seasons can be picked all at once, and a movie lists its collection's movies to request together.",
-      "TMDB's notice no longer shows at the foot of Requests or in the admin's Metadata sources.",
-      "Admin: requests for movies of one collection gather under its name, with Approve all and Decline all.",
-      "Admin: extensions' pages are listed together at the bottom of the sidebar, below a rule.",
-      "Admin: Credits lists the services, extensions and open-source software Rabbit Ears uses.",
+      "Settings' Account holds your avatar, its color and Use Gravatar.",
+      "Settings has Credits, listing the services and software Rabbit Ears uses.",
+      "Requests: pick all of a show's seasons at once, or a collection's movies.",
+      "TMDB's notice no longer shows at the foot of Requests.",
+      "Admin: requests for one collection's movies gather under its name.",
+      "Admin: extensions' pages are listed together at the foot of the sidebar.",
+      "Admin: Credits lists the services, extensions and software in use.",
       "Icons are redrawn in one consistent style, and match across apps."
     ]
   },
@@ -40,28 +40,28 @@
     "date": "2026-12-21",
     "changes": [
       "Kids' Preferences add Browsing, What's new and Troubleshooting.",
-      "A song played from Search plays alone; the other songs found no longer follow it.",
-      "An artist's Play plays their albums oldest first, and a channel's Play resumes its video in progress.",
+      "A song played from Search plays alone.",
+      "An artist's Play starts at the oldest album; a channel's resumes its video.",
       "Play on a show or season starts the episode after the one you watched last."
     ]
   },
   {
     "date": "2026-12-20",
     "changes": [
-      "Discover is now Requests, in the profile menu and at /requests; old Discover links still open it."
+      "Discover is now Requests, at /requests; old Discover links still open it."
     ]
   },
   {
     "date": "2026-12-19",
     "changes": [
-      "Admin: the Extensions page is now Integrations, and holds API keys and webhooks, moved from Settings."
+      "Admin: Extensions is now Integrations, and holds API keys and webhooks."
     ]
   },
   {
     "date": "2026-12-18",
     "changes": [
       "Movies, TV and YouTube no longer have an In progress filter.",
-      "A station's page: Edit is a pencil button, On now and Next are separate lines, and the Contents list is gone.",
+      "A station's page has a pencil Edit button and no Contents list.",
       "A video's page lists Next and Previous above More from its channel.",
       "Troubleshooting's Clear cached data and Reset are red, below a rule."
     ]
@@ -69,51 +69,50 @@
   {
     "date": "2026-12-17",
     "changes": [
-      "A paused player no longer sends progress, so it never overwrites progress made on another device.",
-      "After a pause of 20 minutes or more, playing on checks with the server first; if the server ended the session, it starts again where it was, so songs finished after a long pause still count.",
-      "After a long pause, picking subtitles, audio, quality or a new route starts the session again instead of failing.",
+      "A paused player no longer sends progress.",
+      "Playing on after a long pause resumes where it was if the session ended.",
+      "After a long pause, changing subtitles, audio or quality no longer fails.",
       "Live updates keep retrying after any refusal except a sign-out.",
       "Home keeps the rows from a full reload while it refreshes what you are watching.",
-      "A resumed video's seek bar and time start where it resumes, instead of at 0:00 before jumping there.",
+      "A resumed video's seek bar starts where it resumes, not at 0:00.",
       "Discover: browse, search and request titles.",
-      "Admin: a Webhooks card in Settings to add, test, edit and rotate webhooks; API keys show scoped access and which extension manages a key.",
-      "Admin: an Extensions page to add, update and remove extensions, whose pages appear in the sidebar."
+      "Admin: a Webhooks card in Settings; API keys show their scoped access.",
+      "Admin: an Extensions page to add, update and remove extensions."
     ]
   },
   {
     "date": "2026-12-15",
     "changes": [
-      "Playback reports its position only while playing, once on pausing, and the Cast receiver likewise.",
-      "A change to what was watched, made here or on another device, reloads only the pages showing those titles; lists sorted or filtered by what was watched, and Home's rows of what to watch, catch up within a minute."
+      "Playback reports its position only while playing and once on pausing.",
+      "A change to what was watched reloads only the pages showing those titles."
     ]
   },
   {
     "date": "2026-12-14",
     "changes": [
-      "The client and the admin pages are rebuilt on one shared core, and look and work as before.",
-      "Videos and stations can be cast to a Chromecast or AirPlay; Google’s Cast software loads only once Cast is pressed.",
-      "Playing or shuffling Songs plays every song in the library, not only the ones loaded so far.",
+      "The client and admin pages are rebuilt on one shared core.",
+      "Videos and stations can be cast to a Chromecast or AirPlay.",
+      "Playing or shuffling Songs plays every song in the library.",
       "A music station’s schedule lists from now, a page at a time.",
-      "Watch Together and its actions are worded alike everywhere: Play together, Mark as watched, Mark as unwatched.",
-      "A station between programs, or whose program has nothing to play, shows what is next and tunes in when it starts, asking the server at most once a second.",
-      "Images load with a cookie that holds no device token, and only from the server’s own address.",
+      "Watch Together and its actions are worded alike everywhere.",
+      "A station between programs shows what is next and tunes in when it starts.",
+      "Images load with a cookie that holds no device token.",
       "An audio track that names no language shows only its sound type, never Unknown.",
       "The Cast button shows only when the server has an https public address.",
-      "Preferences and the admin Devices list call the device you are using This device.",
+      "Preferences and the admin Devices list say This device.",
       "Audio is named by its sound the way the apps name it, such as Stereo or 5.1.",
-      "Who’s watching says This device is in a household, not This browser.",
-      "A video that shows no picture within 30 seconds of loading counts as failed and moves on, instead of staying black."
+      "A video with no picture after 30 seconds counts as failed and moves on."
     ]
   },
   {
     "date": "2026-12-13",
     "changes": [
-      "A video's resolution label counts width as well as height, so a wide 1920x804 film reads 1080p.",
+      "A video's resolution label counts width too, so 1920x804 reads 1080p.",
       "An episode with no title shows only its number, such as S1 E5.",
-      "Watch together shows each person in their own color or Gravatar, friends included.",
-      "Every profile picture, the admin pages' included, is the profile's own color or Gravatar.",
+      "Watch together shows each person in their own color or Gravatar.",
+      "Every profile picture is the profile's own color or Gravatar.",
       "Watch together names everyone in it once, whichever devices they are on.",
-      "A friend request, the TV link page, the playlist Share sheet and the admin Households page show a Gravatar in place of the initial.",
+      "Friend requests, TV link, Share and Households show Gravatars.",
       "A household offer shows who sent it.",
       "A Gravatar fades in over the initial once it has loaded."
     ]
@@ -121,16 +120,15 @@
   {
     "date": "2026-12-12",
     "changes": [
-      "Every page has the same controls: Play or Resume, Shuffle, Watched, Favorite and More.",
+      "Every page has the same controls, from Play to More.",
       "More is organized the same way on every page.",
       "More has a For setting that picks a title's audience.",
       "Playlists and collections remember where you left off.",
       "Home's Continue watching and Next up include playlists and collections.",
       "Playlists and collections have Favorite and Watched buttons.",
-      "YouTube has Playlists and Stations, and videos and channels can be added to them.",
+      "YouTube has Playlists and Stations for its videos and channels.",
       "Songs have a Favorite star and a More menu.",
       "Preferences has a Troubleshooting page.",
-      "Household has one Share a Profile button.",
       "A YouTube video's More has Start over, and Audio when it has several tracks.",
       "Preferences has Audio language and Subtitle language.",
       "A YouTube channel's page has a Favorite star."
@@ -224,7 +222,7 @@
     "date": "2026-11-29",
     "changes": [
       "Order and hide Home's rows in Preferences.",
-      "Every library list filters and sorts on one line, and remembers its sort per profile.",
+      "Every library list filters and sorts on one line.",
       "Favorites is a filter on each list, not a page."
     ]
   },
@@ -233,7 +231,7 @@
     "changes": [
       "Chapters are marked on the seek bar, with steps between them and a list.",
       "Skip forward and back by amounts each profile chooses.",
-      "Smart playlists, collections and stations: a rule editor, with order, limit and play window."
+      "Smart playlists, collections and stations have a rule editor."
     ]
   },
   {

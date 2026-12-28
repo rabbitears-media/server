@@ -8,7 +8,10 @@ const read = (name: string): unknown =>
 const serverChangelog = read("changelog-server.json");
 const webChangelog = read("changelog-web.json");
 
-/** Why log breaks the shape the pages read, or "" when it holds. */
+const longestChange = 80;
+const mostChangesADay = 12;
+
+/** Why log breaks the shape the pages read or its limits, or "" when it holds. */
 function problem(log: unknown): string {
   if (!Array.isArray(log)) return "not an array";
   let newer = "";
@@ -27,6 +30,10 @@ function problem(log: unknown): string {
     if (!Array.isArray(changes) || !changes.length) return `${at} has no changes`;
     if (changes.some((c) => typeof c !== "string" || !c.trim()))
       return `${at} has a change that is not a sentence`;
+    if (changes.length > mostChangesADay)
+      return `${at} has ${changes.length} changes, more than ${mostChangesADay}; keep the most important`;
+    const long = changes.find((c) => c.length > longestChange);
+    if (long) return `${at} has a change over ${longestChange} characters: ${long}`;
   }
   return "";
 }
@@ -52,6 +59,10 @@ describe("changelog files", () => {
     expect(problem([{ ...ok, changes: [""] }])).not.toBe("");
     expect(problem([{ ...ok, date: "2026-12-04" }, ok])).not.toBe("");
     expect(problem([ok, ok])).not.toBe("");
+    expect(problem([{ ...ok, changes: ["a".repeat(80)] }])).toBe("");
+    expect(problem([{ ...ok, changes: ["a".repeat(81)] }])).not.toBe("");
+    expect(problem([{ ...ok, changes: Array(12).fill("Faster scans.") }])).toBe("");
+    expect(problem([{ ...ok, changes: Array(13).fill("Faster scans.") }])).not.toBe("");
   });
 });
 
