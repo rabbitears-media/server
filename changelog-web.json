@@ -2,47 +2,47 @@
   {
     "date": "2026-12-26",
     "changes": [
-      "Admin: Settings' About this server has Diagnostic report, which downloads an anonymized zip of the server's settings, hardware, playback and logs to attach when asking for help."
+      "Admin: Settings' About this server downloads an anonymized diagnostic report to attach when asking for help."
     ]
   },
   {
     "date": "2026-12-25",
     "changes": [
-      "The player offers Skip Intro and Skip Credits during a title's intro and credits once the server has found them; S skips too. Skipping credits that run to the end goes on to what's up next.",
-      "While the server finds them, Settings' Playback sets what intros and credits do, each on its own: show the Skip button, skip automatically, or off. In Watch Together, skipping automatically shows the button instead, and a skip moves everyone.",
-      "Admin: Settings can turn on finding intros and credits, which analyzes episodes' audio and titles' chapters in the background as the Skip segments task.",
-      "Who’s watching and Link a TV name a household by its own name, as in This device is in Ada’s house, instead of by its owner, and the admin’s Add profile suggests the owner’s name followed by house as a new household’s name.",
-      "A name ending in s takes an apostrophe alone wherever the app or the admin says whose something is, as in Enter Chris’ PIN."
+      "The player offers Skip Intro and Skip Credits once the server has found them; S skips too.",
+      "Settings' Playback sets what intros and credits do: show the Skip button, skip automatically, or off.",
+      "Admin: Settings can turn on finding intros and credits.",
+      "Who’s watching and Link a TV name a household by its own name, as in Ada’s house.",
+      "A name ending in s takes an apostrophe alone, as in Enter Chris’ PIN."
     ]
   },
   {
     "date": "2026-12-24",
     "changes": [
-      "A title's watched mark shows how much is watched: a dot until it is started, then a ring with a slice for what is left, in steps of 5%, and its label says how much, as in 35% watched.",
-      "A details page's Watched button keeps the text color once the title is watched, as the Favorite star does when off."
+      "A title's watched mark shows how much is watched, in steps of 5%.",
+      "A details page's Watched button keeps the text color once the title is watched."
     ]
   },
   {
     "date": "2026-12-22",
     "changes": [
-      "Preferences is now Settings, at /settings: its sections sit in three groups with icons, and old Preferences links still open it.",
-      "Settings' Account holds your avatar and its color, an adult can turn off Use Gravatar there, and a kid can pick their own color.",
-      "Settings has Credits, listing the services Rabbit Ears uses and the open-source software in this app, each with its license.",
-      "Requests: a show's seasons can be picked all at once with Select All, or cleared with None, and a movie in a collection lists the collection's movies to request any of them together.",
+      "Preferences is now Settings, at /settings; old Preferences links still open it.",
+      "Settings' Account holds your avatar and its color; an adult can turn off Use Gravatar, and a kid can pick their own color.",
+      "Settings has Credits, listing the services and open-source software Rabbit Ears uses.",
+      "Requests: a show's seasons can be picked all at once, and a movie lists its collection's movies to request together.",
       "TMDB's notice no longer shows at the foot of Requests or in the admin's Metadata sources.",
-      "Admin: requests for movies of one collection gather under its name, with Approve all and Decline all, and a request's Delete lines up with its other buttons.",
+      "Admin: requests for movies of one collection gather under its name, with Approve all and Decline all.",
       "Admin: extensions' pages are listed together at the bottom of the sidebar, below a rule.",
-      "Admin: Credits lists the services Rabbit Ears uses, each extension's works and the open-source software the admin and the server are built from, and sits with What’s new in a section of its own in the sidebar.",
+      "Admin: Credits lists the services, extensions and open-source software Rabbit Ears uses.",
       "Icons are redrawn in one consistent style, and match across apps."
     ]
   },
   {
     "date": "2026-12-21",
     "changes": [
-      "Kids' Preferences add Browsing, What's new and Troubleshooting to Playback, without Hide kids' content or Troubleshooting's Clear cached data and Reset.",
+      "Kids' Preferences add Browsing, What's new and Troubleshooting.",
       "A song played from Search plays alone; the other songs found no longer follow it.",
-      "An artist's Play plays their albums oldest first, and a channel's Play resumes its video in progress before starting the newest.",
-      "Play on a show or season starts the episode after the one you watched last, even if you've seen that one before, and leaves out a show's specials unless it has nothing else."
+      "An artist's Play plays their albums oldest first, and a channel's Play resumes its video in progress.",
+      "Play on a show or season starts the episode after the one you watched last."
     ]
   },
   {

@@ -1,67 +1,73 @@
 [
   {
+    "date": "2026-12-28",
+    "changes": [
+      "New Year's Day and New Year's Eve are one occasion, New Year, from December 26 to January 2, unless an admin changed either."
+    ]
+  },
+  {
     "date": "2026-12-27",
     "changes": [
-      "Me and Settings no longer require skipSegments, which servers older than 0.60.0 do not send, so apps built for this release can reach those servers; apps built for 0.60.0 or 0.61.0 said they could not. The server still always sends it."
+      "Me and Settings no longer require skipSegments, so newer apps can reach servers older than 0.60.0."
     ]
   },
   {
     "date": "2026-12-26",
     "changes": [
-      "File watching on macOS releases its open files when a library’s volume is unmounted by force, where each such unmount left them all held until the server restarted.",
-      "File watching on Linux counts a library’s folders against the watch limit, not every file, so a large library on a system with a low limit is watched.",
-      "downloadDiagnosticReport streams an admin a zip of the server's build, settings, hardware, ffmpeg with test encodes, network, storage permissions, which profiles see which libraries, file watching, database, tasks, devices, playback with recent transcodes, and logs, made anonymous: profiles, devices, libraries, paths, addresses and host names become stable stand-ins such as profile-3, titles and secrets are left out, and only the requesting admin's own name and email remain.",
-      "rabbit-ears report writes the same report from the data folder while the server is stopped."
+      "File watching on macOS releases its open files when a library’s volume is unmounted by force.",
+      "File watching on Linux counts a library’s folders, not its files, against the watch limit.",
+      "downloadDiagnosticReport gives an admin an anonymized zip of the server's settings, hardware, playback and logs.",
+      "rabbit-ears report writes the same report while the server is stopped."
     ]
   },
   {
     "date": "2026-12-25",
     "changes": [
-      "Skip intros and credits, off until an admin turns on skip segments in Settings. The Skip segments task then finds an episode's intro and credits in the audio it shares with other episodes of its season, and an episode's or a movie's in chapters named for them, after each scan, one file at a time at the lowest priority, waiting while a video transcode runs. Files list them as segments, and synced copies hold them as media_segment, while the setting is on.",
-      "Each profile, kids included, picks what its players do in an intro and in credits: show a Skip button, skip by themselves, or neither (introSkip and creditsSkip); new and existing profiles show the button. Me tells each profile whether the setting is on (skipSegments).",
-      "Built for Android, the server reads its own network addresses, so a browser on its network can run first-time setup.",
-      "A household made for an adult who has none, as at first-run setup and sign-in, is named for its owner followed by house, as in Ada’s house and Chris’ house, where it took the owner’s name; households already named keep their names."
+      "The server finds intros and credits once an admin turns on skip segments in Settings.",
+      "Each profile picks what players do in intros and credits: show a Skip button, skip by themselves, or neither.",
+      "Built for Android, the server lets a browser on its network run first-time setup.",
+      "A new household is named for its owner followed by house, as in Ada’s house."
     ]
   },
   {
     "date": "2026-12-24",
     "changes": [
-      "Watch states, show progress, collections, YouTube channels and videos, playlists other than music ones, and playlist entries carry watchStep: how much is watched, as 0, 5 to 95 in steps of 5, or 100, by one rule every client draws its watched mark from.",
-      "getShowProgress reads one show's progress, with seasonProgress giving each season's episode counts and watchStep.",
-      "Synced copies carry what each title shows under the metadata settings as the tables shown_metadata, shown_genre, shown_credit and shown_keyword; the views item_shown, item_genre_shown, credit_shown, item_keyword_shown, metadata_setting, item_file, profile_home_row, occasion_member, music_artist, music_album, music_song, and playlist_row as a client's own play order, are deprecated and still answer as before.",
+      "Watch states, show progress, collections, playlists and YouTube carry watchStep: how much is watched, from 0 to 100.",
+      "getShowProgress reads one show's progress, season by season.",
+      "Synced copies carry what each title shows as shown_metadata, shown_genre, shown_credit and shown_keyword; the views they replace are deprecated.",
       "Changing the metadata settings makes apps fetch a fresh synced copy.",
-      "The hourly Schedule stations task deletes a station's idents once they have aired instead of a day after they were made, so they take a few hours' worth of disk rather than a day's.",
-      "A playlist entry for a collection with no playable movies and one in progress answers again; the request for it was dropped.",
-      "Playback plays the audio track chosen, or the file's default, converting it when the device cannot play it as stored; another track in the same language, which could be a commentary, no longer plays in its place."
+      "A station's idents are deleted once they have aired, not a day after they were made.",
+      "A playlist entry for a collection with no playable movies answers again.",
+      "Playback plays the audio track chosen, or the file's default, never another track in the same language."
     ]
   },
   {
     "date": "2026-12-22",
     "changes": [
-      "Each adult can turn their Gravatar picture off for themselves, as it is on for everyone to start with, and getMe says whether the server's gravatar setting is on.",
+      "Each adult can turn their own Gravatar picture off, and getMe says whether the server's gravatar setting is on.",
       "A kid can pick their own profile color.",
-      "getCredits lists the data sources and tools the server uses, each with the notice to show, and what each extension credits in its manifest; getAttribution is deprecated for it.",
-      "A movie's Requests page lists its TMDB collection's movies, oldest first, each with its library item and request, and a movie's request keeps its collection, which the requests list shows."
+      "getCredits lists the data sources, tools and extension credits to show; getAttribution is deprecated.",
+      "A movie's Requests page lists the movies of its TMDB collection, each with its library item and request."
     ]
   },
   {
     "date": "2026-12-21",
     "changes": [
-      "Smart playlists' released field, as in Newly released, counts from a song's full release date in its tags, else its album's MusicBrainz release date, instead of from the end of the song's year; a song gets its date when its file next changes, moves or is read again, an album at its next metadata refresh.",
-      "Songs can sort released: by album, oldest album year first and undated albums last, each in disc and track order.",
-      "A show's next episode, and its Up Next tile, is the episode after the one you watched last, even if you've seen that one before, so a show you've finished and started over stays in Up Next; specials count only in a show with nothing else."
+      "Smart playlists' released field counts from a song's full release date, not the end of its year.",
+      "Songs can sort released: oldest album first, undated albums last.",
+      "A show you've finished and started over stays in Up Next."
     ]
   },
   {
     "date": "2026-12-20",
     "changes": [
-      "A video transcode converts the audio too, so a client that refuses a codec it reported, as an Apple TV HD refuses 5.1 Opus, still plays; audio bitstreamed to a receiver is still copied first, with converted audio after it."
+      "A video transcode converts the audio too, so a device that refuses a codec it reported still plays."
     ]
   },
   {
     "date": "2026-12-18",
     "changes": [
-      "A client that accepts gzip gets its sync snapshot compressed, a download about 60% smaller; the server compresses it once per snapshot, and a client that does not accept gzip gets the file as before."
+      "A client that accepts gzip gets its sync snapshot compressed, about 60% smaller."
     ]
   },
   {
