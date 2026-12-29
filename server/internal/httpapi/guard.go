@@ -18,6 +18,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/getkin/kin-openapi/routers/gorillamux"
+	"golang.org/x/mod/semver"
 
 	"github.com/rabbitears-media/server/server/api"
 	"github.com/rabbitears-media/server/server/internal/account"
@@ -57,6 +58,9 @@ const replayable = "x-replayable"
 // are validated and handled without surrounding whitespace.
 const trim = "x-trim"
 
+// floorsExt is the spec's info extension holding the client floors.
+const floorsExt = "x-client-floors"
+
 // noAPIKey is the spec extension marking the operations no API key may call.
 const noAPIKey = "x-no-api-key" //nolint:gosec // an extension name, not a credential
 
@@ -75,6 +79,9 @@ type guard struct {
 	svc    *service.Services
 	doc    *openapi3.T
 	router routers.Router
+	// floors is info.x-client-floors: per client name, the oldest built-for
+	// server version still served, as "v"-prefixed SemVer.
+	floors map[string]string
 	// unnamed warns once of a proxy that forwarded without naming a visitor.
 	unnamed sync.Once
 }
@@ -88,7 +95,40 @@ func newGuard(svc *service.Services) (*guard, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &guard{svc: svc, doc: doc, router: r}, nil
+	floors, err := clientFloors(doc)
+	if err != nil {
+		return nil, err
+	}
+	return &guard{svc: svc, doc: doc, router: r, floors: floors}, nil
+}
+
+func clientFloors(doc *openapi3.T) (map[string]string, error) {
+	raw, ok := doc.Info.Extensions[floorsExt].(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("spec info has no %s map", floorsExt)
+	}
+	floors := make(map[string]string, len(raw))
+	for name, v := range raw {
+		s, _ := v.(string)
+		if !semver.IsValid("v" + s) {
+			return nil, fmt.Errorf("%s.%s: %v is not SemVer", floorsExt, name, v)
+		}
+		floors[name] = "v" + s
+	}
+	return floors, nil
+}
+
+// tooOld refuses a request from a client built for a server older than its
+// floor. Without both headers, for a client not in the table, or for a
+// version that is not SemVer, it refuses nothing.
+func (g *guard) tooOld(r *http.Request) *apiError {
+	name, version := builtFor(r)
+	floor, ok := g.floors[name]
+	if !ok || !semver.IsValid("v"+version) || semver.Compare("v"+version, floor) >= 0 {
+		return nil
+	}
+	return fail(http.StatusUpgradeRequired, api.ErrorCodeClientTooOld,
+		fmt.Sprintf("%s needs an update: this server supports %s built for %s or later", name, name, strings.TrimPrefix(floor, "v")))
 }
 
 type principalKey struct{}
@@ -281,6 +321,12 @@ func (g *guard) wrap(next http.Handler) http.Handler {
 			}
 			writeError(w, e)
 			return
+		}
+		if route.Operation.OperationID != "getHealth" {
+			if e := g.tooOld(r); e != nil {
+				writeError(w, e)
+				return
+			}
 		}
 		security := g.doc.Security
 		if route.Operation.Security != nil {
@@ -479,6 +525,12 @@ func (g *guard) authenticate(r *http.Request, openWhileLocked, cookie bool) (pri
 // chose freely: trimmed, without control characters, and bounded.
 func reported(r *http.Request) (model, appVersion string) {
 	return bounded(r.Header.Get("X-Device-Model"), 100), bounded(r.Header.Get("X-Client-Version"), 64)
+}
+
+// builtFor is the client name and the server version it was built for, as
+// X-Client-Name and X-Client-Api-Version report them.
+func builtFor(r *http.Request) (name, version string) {
+	return strings.TrimSpace(r.Header.Get("X-Client-Name")), strings.TrimSpace(r.Header.Get("X-Client-Api-Version"))
 }
 
 func bounded(s string, limit int) string {

@@ -5407,7 +5407,7 @@ export interface components {
         Id: string;
         Error: {
             /** @enum {string} */
-            code: "bad_request" | "unauthorized" | "forbidden" | "not_found" | "conflict" | "pin_required" | "pin_locked" | "device_locked" | "too_many_requests" | "payload_too_large" | "not_implemented" | "internal" | "off_air" | "requests_off" | "available" | "request_declined" | "upstream_unavailable" | "managed" | "manifest_changed" | "bad_manifest" | "extension_refused" | "extension_unreachable";
+            code: "bad_request" | "unauthorized" | "forbidden" | "not_found" | "conflict" | "pin_required" | "pin_locked" | "device_locked" | "too_many_requests" | "payload_too_large" | "not_implemented" | "internal" | "off_air" | "requests_off" | "available" | "request_declined" | "upstream_unavailable" | "managed" | "manifest_changed" | "bad_manifest" | "extension_refused" | "extension_unreachable" | "client_too_old";
             message: string;
             /** @description Per-field problems for bad_request. */
             fields?: components["schemas"]["FieldError"][];

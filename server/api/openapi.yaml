@@ -58,6 +58,19 @@ info:
   license:
     name: MIT
     identifier: MIT
+  x-client-floors:
+    android-phone: "0.60.0"
+    android-tablet: "0.60.0"
+    android-tv: "0.60.0"
+    ios: "0.60.0"
+    ipados: "0.60.0"
+    macos: "0.60.0"
+    playstation: "0.60.0"
+    roku: "0.60.0"
+    tvos: "0.60.0"
+    vega: "0.60.0"
+    windows: "0.60.0"
+    xbox: "0.60.0"
   contact:
     email: dev@legitimate.enterprises
 servers:
@@ -7974,6 +7987,21 @@ components:
         records them with last seen, cleaned and cut to 64 and 100
         characters, and keeps the last one reported while a client sends
         none.
+
+        A client is one set of screens: `web`, `ios`, `ipados`, `macos`,
+        `tvos`, `android-phone`, `android-tablet`, `android-tv`, `roku`,
+        `vega`, `windows`, `xbox` or `playstation`. One installed app can be
+        several clients and reports the one it is running as. A client also
+        sends, when it knows them, X-Client-Name, that name, and
+        X-Client-Api-Version, the server version it was built for (SemVer).
+        `info.x-client-floors` holds, for each client name, the oldest
+        built-for version this server still supports; `web` ships inside the
+        server and has none. A request whose X-Client-Name is in that table
+        and whose X-Client-Api-Version is below its floor answers 426 with
+        code `client_too_old`, except getHealth, which a client reads to
+        explain the mismatch. A request missing either header, naming another
+        client, or with a version that is not SemVer is never refused for its
+        version.
     mediaCookie:
       type: apiKey
       in: cookie
@@ -8369,6 +8397,7 @@ components:
             - bad_manifest
             - extension_refused
             - extension_unreachable
+            - client_too_old
         message: { type: string }
         fields:
           type: array
