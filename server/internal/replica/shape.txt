@@ -1,0 +1,483 @@
+# The replica's tables and views, from a built snapshot. Regenerate:
+# go test ./internal/replica -run TestShapeFileIsCurrent -update
+table	account	audio_language	TEXT	0
+table	account	birthday	TEXT	0
+table	account	color	TEXT	0
+table	account	created_at	INTEGER	0
+table	account	created_by	BLOB	0
+table	account	credits_skip	TEXT	0
+table	account	email	TEXT	0
+table	account	filter_mode	TEXT	0
+table	account	has_pin		0
+table	account	hide_kids_content	INTEGER	0
+table	account	household_id	BLOB	0
+table	account	id	BLOB	1
+table	account	intro_skip	TEXT	0
+table	account	is_admin	INTEGER	0
+table	account	kind	TEXT	0
+table	account	modified_at	INTEGER	0
+table	account	modified_by	BLOB	0
+table	account	movie_ceiling	TEXT	0
+table	account	name	TEXT	0
+table	account	no_autoplay	INTEGER	0
+table	account	no_gravatar	INTEGER	0
+table	account	pending		0
+table	account	revoked_at	INTEGER	0
+table	account	skip_back_seconds	INTEGER	0
+table	account	skip_forward_seconds	INTEGER	0
+table	account	subtitle_language	TEXT	0
+table	account	tv_ceiling	TEXT	0
+table	account_allow	account_id	BLOB	1
+table	account_allow	item_id	BLOB	2
+table	account_card	color	TEXT	0
+table	account_card	household_id	BLOB	0
+table	account_card	id	BLOB	1
+table	account_card	kind	TEXT	0
+table	account_card	name	TEXT	0
+table	account_card	pending		0
+table	account_card	revoked_at	INTEGER	0
+table	account_visible	account_id	BLOB	2
+table	account_visible	profile_id	BLOB	1
+table	adult_link	a_id	BLOB	1
+table	adult_link	b_id	BLOB	2
+table	adult_link	created_at	INTEGER	0
+table	adult_link	tv	INTEGER	0
+table	chapter	end_ms	INTEGER	0
+table	chapter	id	BLOB	1
+table	chapter	media_file_id	BLOB	0
+table	chapter	position	INTEGER	0
+table	chapter	start_ms	INTEGER	0
+table	chapter	title	TEXT	0
+table	collection	backdrop_path	TEXT	0
+table	collection	created_at	INTEGER	0
+table	collection	id	BLOB	1
+table	collection	modified_at	INTEGER	0
+table	collection	name	TEXT	0
+table	collection	overview	TEXT	0
+table	collection	poster_path	TEXT	0
+table	collection	tmdb_id	INTEGER	0
+table	collection_movie	collection_id	BLOB	1
+table	collection_movie	item_id	BLOB	2
+table	collection_progress	account_id	BLOB	1
+table	collection_progress	changed_at	INTEGER	0
+table	collection_progress	collection_id	BLOB	2
+table	collection_progress	item_id	BLOB	0
+table	collection_progress	seq	INTEGER	0
+table	collection_progress	started_at	INTEGER	0
+table	cover	backdrop	INTEGER	0
+table	cover	created_at	INTEGER	0
+table	cover	id	BLOB	1
+table	cover	item_id	BLOB	0
+table	cover	playlist_id	BLOB	0
+table	cover	station_id	BLOB	0
+table	credit	character	TEXT	0
+table	credit	department	TEXT	0
+table	credit	id	BLOB	1
+table	credit	item_id	BLOB	0
+table	credit	job	TEXT	0
+table	credit	kind	TEXT	0
+table	credit	person_id	BLOB	0
+table	credit	position	INTEGER	0
+view	credit_shown	character	TEXT	0
+view	credit_shown	department	TEXT	0
+view	credit_shown	id	BLOB	0
+view	credit_shown	item_id	BLOB	0
+view	credit_shown	job	TEXT	0
+view	credit_shown	kind	TEXT	0
+view	credit_shown	person_id	BLOB	0
+view	credit_shown	position	INTEGER	0
+table	download	account_id	BLOB	0
+table	download	created_at	INTEGER	0
+table	download	created_by	BLOB	0
+table	download	device_id	BLOB	0
+table	download	edition_id	BLOB	0
+table	download	id	BLOB	1
+table	download	item_id	BLOB	0
+table	download	media_file_id	BLOB	0
+table	download	modified_at	INTEGER	0
+table	download	modified_by	BLOB	0
+table	download	quality	TEXT	0
+table	edition	id	BLOB	1
+table	edition	item_id	BLOB	0
+table	edition	runtime_ms	INTEGER	0
+table	edition	tag	TEXT	0
+table	edition_file	edition_id	BLOB	1
+table	edition_file	media_file_id	BLOB	2
+table	favorite	account_id	BLOB	1
+table	favorite	created_at	INTEGER	0
+table	favorite	item_id	BLOB	2
+table	favorite_collection	account_id	BLOB	1
+table	favorite_collection	collection_id	BLOB	2
+table	favorite_collection	created_at	INTEGER	0
+table	favorite_playlist	account_id	BLOB	1
+table	favorite_playlist	created_at	INTEGER	0
+table	favorite_playlist	playlist_id	BLOB	2
+table	friend_card	email	TEXT	0
+table	friend_card	id	BLOB	1
+table	friend_request	created_at	INTEGER	0
+table	friend_request	email	TEXT	0
+table	friend_request	expires_at	INTEGER	0
+table	friend_request	from_id	BLOB	0
+table	friend_request	id	BLOB	1
+table	friend_request_decline	account_id	BLOB	1
+table	friend_request_decline	created_at	INTEGER	0
+table	friend_request_decline	request_id	BLOB	2
+table	friend_request_in	created_at	INTEGER	0
+table	friend_request_in	expires_at	INTEGER	0
+table	friend_request_in	from_id	BLOB	0
+table	friend_request_in	id	BLOB	1
+table	friend_request_in	to_id	BLOB	0
+table	friendship	a_id	BLOB	1
+table	friendship	b_id	BLOB	2
+table	friendship	created_at	INTEGER	0
+table	genre	id	BLOB	1
+table	genre	name	TEXT	0
+table	genre	tmdb_id	INTEGER	0
+table	holiday	key	TEXT	1
+table	holiday	name	TEXT	0
+table	holiday_color	color	TEXT	0
+table	holiday_color	key	TEXT	1
+table	holiday_color	position	INTEGER	2
+table	holiday_date	day	TEXT	2
+table	holiday_date	key	TEXT	1
+table	home_row	account_id	BLOB	1
+table	home_row	enabled	INTEGER	0
+table	home_row	kind	TEXT	2
+table	home_row	position	INTEGER	0
+table	household	adult_id	BLOB	0
+table	household	created_at	INTEGER	0
+table	household	created_by	BLOB	0
+table	household	id	BLOB	1
+table	household	modified_at	INTEGER	0
+table	household	modified_by	BLOB	0
+table	household	name	TEXT	0
+table	household_member	account_id	BLOB	2
+table	household_member	household_id	BLOB	1
+table	item	added_at	INTEGER	0
+table	item	artist_id	BLOB	0
+table	item	audience	TEXT	0
+table	item	disc_number	INTEGER	0
+table	item	episode_number	INTEGER	0
+table	item	explicit	INTEGER	0
+table	item	id	BLOB	1
+table	item	kids_content	INTEGER	0
+table	item	kind	TEXT	0
+table	item	library_id	BLOB	0
+table	item	parent_id	BLOB	0
+table	item	parsed_title	TEXT	0
+table	item	parsed_year	INTEGER	0
+table	item	season_number	INTEGER	0
+table	item	shown_audience	TEXT	0
+table	item	sort_title	TEXT	0
+table	item	track_number	INTEGER	0
+view	item_file	edition_id	BLOB	0
+view	item_file	item_id	BLOB	0
+view	item_file	media_file_id	BLOB	0
+table	item_genre	genre_id	BLOB	2
+table	item_genre	item_id	BLOB	1
+table	item_genre	source	TEXT	3
+view	item_genre_shown	genre_id	BLOB	0
+view	item_genre_shown	item_id	BLOB	0
+table	item_keyword	item_id	BLOB	1
+table	item_keyword	keyword_id	INTEGER	2
+view	item_keyword_shown	item_id	BLOB	0
+view	item_keyword_shown	keyword_id	INTEGER	0
+table	item_metadata	backdrop_path	TEXT	0
+table	item_metadata	content_rating	TEXT	0
+table	item_metadata	external_id	TEXT	0
+table	item_metadata	fetched_at	INTEGER	0
+table	item_metadata	item_id	BLOB	1
+table	item_metadata	overview	TEXT	0
+table	item_metadata	poster_path	TEXT	0
+table	item_metadata	provider	TEXT	0
+table	item_metadata	provider_id	INTEGER	0
+table	item_metadata	published_at	INTEGER	0
+table	item_metadata	release_date	TEXT	0
+table	item_metadata	retry_at	INTEGER	0
+table	item_metadata	runtime_minutes	INTEGER	0
+table	item_metadata	source	TEXT	2
+table	item_metadata	status	TEXT	0
+table	item_metadata	title	TEXT	0
+view	item_shown	backdrop_from		0
+view	item_shown	backdrop_path		0
+view	item_shown	content_rating		0
+view	item_shown	external_id		0
+view	item_shown	fetched_at		0
+view	item_shown	item_id	BLOB	0
+view	item_shown	overview		0
+view	item_shown	poster_from		0
+view	item_shown	poster_path		0
+view	item_shown	provider		0
+view	item_shown	provider_id		0
+view	item_shown	release_date		0
+view	item_shown	retry_at		0
+view	item_shown	runtime_minutes		0
+view	item_shown	status		0
+view	item_shown	title		0
+view	kids_item	item_id	BLOB	0
+table	library	id	BLOB	1
+table	library	kind	TEXT	0
+table	library	name	TEXT	0
+table	media_file	bitrate	INTEGER	0
+table	media_file	container	TEXT	0
+table	media_file	duration_ms	INTEGER	0
+table	media_file	id	BLOB	1
+table	media_file	missing_at	INTEGER	0
+table	media_file	size_bytes	INTEGER	0
+table	media_segment	end_ms	INTEGER	0
+table	media_segment	id	BLOB	1
+table	media_segment	kind	TEXT	0
+table	media_segment	media_file_id	BLOB	0
+table	media_segment	source	TEXT	0
+table	media_segment	start_ms	INTEGER	0
+view	membership	account_id	BLOB	0
+view	membership	household_id	BLOB	0
+view	metadata_setting	local_first		0
+view	metadata_setting	use_local		0
+view	metadata_setting	use_remote		0
+view	music_album	artist_name	TEXT	0
+view	music_album	clean		0
+view	music_album	clean_duration_ms		0
+view	music_album	clean_song_count		0
+view	music_album	duration_ms		0
+view	music_album	item_id	BLOB	0
+view	music_album	lossless		0
+view	music_album	song_count		0
+view	music_artist	album_count		0
+view	music_artist	clean		0
+view	music_artist	clean_album_count		0
+view	music_artist	clean_song_count		0
+view	music_artist	item_id	BLOB	0
+view	music_artist	song_count		0
+view	music_song	album_artist_id	BLOB	0
+view	music_song	album_title	TEXT	0
+view	music_song	artist_name		0
+view	music_song	clean		0
+view	music_song	codec	TEXT	0
+view	music_song	duration_ms	INTEGER	0
+view	music_song	item_id	BLOB	0
+view	music_song	performer_id		0
+view	music_song	unavailable		0
+view	music_song	year		0
+table	occasion	color1	TEXT	0
+table	occasion	color2	TEXT	0
+table	occasion	color3	TEXT	0
+table	occasion	created_at	INTEGER	0
+table	occasion	created_by	BLOB	0
+table	occasion	day	INTEGER	0
+table	occasion	days_after	INTEGER	0
+table	occasion	days_before	INTEGER	0
+table	occasion	holiday	TEXT	0
+table	occasion	id	BLOB	1
+table	occasion	modified_at	INTEGER	0
+table	occasion	modified_by	BLOB	0
+table	occasion	month	INTEGER	0
+table	occasion	name	TEXT	0
+table	occasion	wash_brightness	INTEGER	0
+table	occasion	wash_reach	INTEGER	0
+table	occasion	wash_sharpness	INTEGER	0
+table	occasion	wash_strength	INTEGER	0
+table	occasion_exclusion	item_id	BLOB	2
+table	occasion_exclusion	occasion_id	BLOB	1
+table	occasion_item	item_id	BLOB	2
+table	occasion_item	occasion_id	BLOB	1
+table	occasion_keyword	keyword_id	INTEGER	2
+table	occasion_keyword	occasion_id	BLOB	1
+view	occasion_member	item_id	BLOB	0
+view	occasion_member	occasion_id	BLOB	0
+table	occasion_phrase	occasion_id	BLOB	1
+table	occasion_phrase	phrase	TEXT	2
+table	person	headshot_url	TEXT	0
+table	person	id	BLOB	1
+table	person	name	TEXT	0
+table	person	profile_path	TEXT	0
+table	person	tmdb_id	INTEGER	0
+table	playlist	account_id	BLOB	0
+table	playlist	created_at	INTEGER	0
+table	playlist	created_by	BLOB	0
+table	playlist	id	BLOB	1
+table	playlist	kind	TEXT	0
+table	playlist	last_played_at	INTEGER	0
+table	playlist	modified_at	INTEGER	0
+table	playlist	modified_by	BLOB	0
+table	playlist	name	TEXT	0
+table	playlist	owner_id	BLOB	0
+table	playlist	station_owned	INTEGER	0
+table	playlist_entry	added_at	INTEGER	0
+table	playlist_entry	collection_id	BLOB	0
+table	playlist_entry	created_at	INTEGER	0
+table	playlist_entry	created_by	BLOB	0
+table	playlist_entry	edition_id	BLOB	0
+table	playlist_entry	id	BLOB	1
+table	playlist_entry	item_id	BLOB	0
+table	playlist_entry	modified_at	INTEGER	0
+table	playlist_entry	modified_by	BLOB	0
+table	playlist_entry	playlist_id	BLOB	0
+table	playlist_entry	rank	TEXT	0
+table	playlist_household_share	access	TEXT	0
+table	playlist_household_share	created_at	INTEGER	0
+table	playlist_household_share	household_id	BLOB	2
+table	playlist_household_share	playlist_id	BLOB	1
+table	playlist_progress	account_id	BLOB	1
+table	playlist_progress	changed_at	INTEGER	0
+table	playlist_progress	entry_id	BLOB	0
+table	playlist_progress	item_id	BLOB	0
+table	playlist_progress	playlist_id	BLOB	2
+table	playlist_progress	seq	INTEGER	0
+table	playlist_progress	started_at	INTEGER	0
+view	playlist_reach	access	TEXT	0
+view	playlist_reach	account_id	BLOB	0
+view	playlist_reach	playlist_id	BLOB	0
+view	playlist_row	edition_id	BLOB	0
+view	playlist_row	entry_id	BLOB	0
+view	playlist_row	item_id	BLOB	0
+view	playlist_row	playlist_id	BLOB	0
+view	playlist_row	runtime_ms		0
+view	playlist_row	seq		0
+table	playlist_share	access	TEXT	0
+table	playlist_share	account_id	BLOB	2
+table	playlist_share	created_at	INTEGER	0
+table	playlist_share	playlist_id	BLOB	1
+view	profile_art	account_id	BLOB	0
+view	profile_art	backdrop_url		0
+view	profile_art	item_id	BLOB	0
+view	profile_art	poster_url		0
+view	profile_audience	account_id	BLOB	0
+view	profile_audience	allow_list		0
+view	profile_audience	browse_mode		0
+view	profile_audience	mode		0
+view	profile_audience	movie		0
+view	profile_audience	tv		0
+view	profile_collection_art	account_id	BLOB	0
+view	profile_collection_art	backdrop_url		0
+view	profile_collection_art	collection_id	BLOB	0
+view	profile_collection_art	poster_url		0
+view	profile_home_row	account_id	BLOB	0
+view	profile_home_row	enabled		0
+view	profile_home_row	kind		0
+view	profile_home_row	position		0
+view	profile_item	account_id	BLOB	0
+view	profile_item	item_id	BLOB	0
+view	profile_item_open	account_id	BLOB	0
+view	profile_item_open	item_id	BLOB	0
+table	profile_offer	created_at	INTEGER	0
+table	profile_offer	created_by	BLOB	0
+table	profile_offer	email	TEXT	0
+table	profile_offer	expires_at	INTEGER	0
+table	profile_offer	from_id	BLOB	0
+table	profile_offer	household_id	BLOB	0
+table	profile_offer	id	BLOB	1
+table	profile_offer	modified_at	INTEGER	0
+table	profile_offer	modified_by	BLOB	0
+table	profile_offer	profile_id	BLOB	0
+table	profile_offer	to_id	BLOB	0
+table	profile_offer_decline	account_id	BLOB	1
+table	profile_offer_decline	created_at	INTEGER	0
+table	profile_offer_decline	offer_id	BLOB	2
+table	profile_offer_in	created_at	INTEGER	0
+table	profile_offer_in	expires_at	INTEGER	0
+table	profile_offer_in	from_id	BLOB	0
+table	profile_offer_in	household_id	BLOB	0
+table	profile_offer_in	id	BLOB	1
+table	profile_offer_in	profile_id	BLOB	0
+table	profile_offer_in	to_id	BLOB	0
+view	profile_playlist	account_id	BLOB	0
+view	profile_playlist	playlist_id	BLOB	0
+view	profile_station	account_id	BLOB	0
+view	profile_station	station_id	BLOB	0
+table	replica_meta	household_id	BLOB	0
+table	replica_meta	schema	INTEGER	0
+table	replica_meta	version	INTEGER	0
+table	server_info	id	INTEGER	1
+table	server_info	metadata_mode	TEXT	0
+table	server_info	metadata_source	TEXT	0
+table	server_info	name	TEXT	0
+table	shown_credit	credit_id	BLOB	1
+table	shown_genre	genre_id	BLOB	2
+table	shown_genre	item_id	BLOB	1
+table	shown_keyword	item_id	BLOB	1
+table	shown_keyword	keyword_id	INTEGER	2
+table	shown_metadata	backdrop_from	TEXT	0
+table	shown_metadata	backdrop_path	TEXT	0
+table	shown_metadata	content_rating	TEXT	0
+table	shown_metadata	external_id	TEXT	0
+table	shown_metadata	item_id	BLOB	1
+table	shown_metadata	overview	TEXT	0
+table	shown_metadata	poster_from	TEXT	0
+table	shown_metadata	poster_path	TEXT	0
+table	shown_metadata	provider	TEXT	0
+table	shown_metadata	provider_id	INTEGER	0
+table	shown_metadata	release_date	TEXT	0
+table	shown_metadata	runtime_minutes	INTEGER	0
+table	shown_metadata	status	TEXT	0
+table	shown_metadata	title	TEXT	0
+table	smart_list	created_at	INTEGER	0
+table	smart_list	id	BLOB	1
+table	smart_list	playlist_id	BLOB	0
+table	station	account_id	BLOB	0
+table	station	created_at	INTEGER	0
+table	station	created_by	BLOB	0
+table	station	household_id	BLOB	0
+table	station	id	BLOB	1
+table	station	loop	INTEGER	0
+table	station	modified_at	INTEGER	0
+table	station	modified_by	BLOB	0
+table	station	name	TEXT	0
+table	station	owner_household_id	BLOB	0
+table	station	owner_id	BLOB	0
+table	station	playlist_id	BLOB	0
+table	station	rating	TEXT	0
+table	station	shuffled	INTEGER	0
+table	station	timing	TEXT	0
+table	station	visibility	TEXT	0
+table	station_day	station_id	BLOB	1
+table	station_day	weekday	INTEGER	2
+table	station_loop	entry_id	BLOB	0
+table	station_loop	item_id	BLOB	0
+table	station_loop	position	INTEGER	2
+table	station_loop	station_id	BLOB	1
+table	station_program	edition_id	BLOB	0
+table	station_program	ends_at	INTEGER	0
+table	station_program	entry_id	BLOB	0
+table	station_program	id	BLOB	1
+table	station_program	item_id	BLOB	0
+table	station_program	loop	INTEGER	0
+table	station_program	position	INTEGER	0
+table	station_program	starts_at	INTEGER	0
+table	station_program	station_id	BLOB	0
+table	station_time	from_minute	INTEGER	0
+table	station_time	id	BLOB	1
+table	station_time	station_id	BLOB	0
+table	station_time	to_minute	INTEGER	0
+table	track	bit_depth	INTEGER	0
+table	track	bitrate	INTEGER	0
+table	track	channel_layout	TEXT	0
+table	track	channels	INTEGER	0
+table	track	codec	TEXT	0
+table	track	color_primaries	TEXT	0
+table	track	color_transfer	TEXT	0
+table	track	frame_rate	REAL	0
+table	track	hdr_format	TEXT	0
+table	track	height	INTEGER	0
+table	track	id	BLOB	1
+table	track	is_default	INTEGER	0
+table	track	is_forced	INTEGER	0
+table	track	kind	TEXT	0
+table	track	language	TEXT	0
+table	track	level	INTEGER	0
+table	track	media_file_id	BLOB	0
+table	track	pixel_format	TEXT	0
+table	track	profile	TEXT	0
+table	track	sample_rate	INTEGER	0
+table	track	stream_index	INTEGER	0
+table	track	subtitle_is_text	INTEGER	0
+table	track	title	TEXT	0
+table	track	width	INTEGER	0
+table	watch_state	account_id	BLOB	1
+table	watch_state	changed_at	INTEGER	0
+table	watch_state	edition_id	BLOB	0
+table	watch_state	item_id	BLOB	2
+table	watch_state	last_played_at	INTEGER	0
+table	watch_state	play_count	INTEGER	0
+table	watch_state	position_ms	INTEGER	0
+table	watch_state	watched	INTEGER	0
