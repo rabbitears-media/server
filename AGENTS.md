@@ -54,6 +54,11 @@
     newly required property, parameter or request body; a changed type,
     format or `$ref`; and a removed operation, parameter, property or enum
     value, unless it was deprecated and a floor rises in the same change.
+  - The same check fails when a replica table, view or column in the previous
+    release's `server/internal/replica/shape.txt` is gone or changes kind,
+    type or key position, unless a floor rises in the same change. Regenerate
+    the file with `go test ./internal/replica -run TestShapeFileIsCurrent
+    -update`.
   - The spec's `device` security scheme defines the client names and the
     headers that carry them.
 - Don't assume or guess about the display or logic of a client, check it;

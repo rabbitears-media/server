@@ -5,8 +5,12 @@
 // client floor (info.x-client-floors) rises in the same change, so no client
 // still served reads or calls it.
 //
-// It reads api/openapi.yaml and, through git, the same file at the latest
-// v<version> tag below its info.version, or at -base.
+// It also fails when the replica loses or changes a table, view or column
+// the release shipped, unless a client floor rises in the same change.
+//
+// It reads api/openapi.yaml and internal/replica/shape.txt and, through git,
+// the same files at the latest v<version> tag below the spec's info.version,
+// or at -base. A release without a shape file has no replica shape to keep.
 package main
 
 import (
@@ -55,15 +59,21 @@ func run(base string) error {
 			return fmt.Errorf("no v* tag below %s to compare with; fetch the release tags (git fetch --tags)", version)
 		}
 	}
-	previous, err := exec.Command("git", "show", base+":./"+specPath).Output() //nolint:gosec // a tag git listed, or -base
+	previous, err := show(base, specPath)
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(exit.Stderr)))
-		}
-		return fmt.Errorf("reading %s at %s: %w", specPath, base, err)
+		return err
 	}
-	broken, err := breaks(previous, current)
+	shape, err := os.ReadFile(shapePath)
+	if err != nil {
+		return err
+	}
+	var previousShape []byte
+	if exec.Command("git", "cat-file", "-e", base+":./"+shapePath).Run() == nil { //nolint:gosec // a tag git listed, or -base
+		if previousShape, err = show(base, shapePath); err != nil {
+			return err
+		}
+	}
+	broken, err := breaks(previous, current, previousShape, shape)
 	if err != nil {
 		return err
 	}
@@ -71,6 +81,18 @@ func run(base string) error {
 		return fmt.Errorf("incompatible with clients built for %s; since %s:\n  %s", base, base, strings.Join(broken, "\n  "))
 	}
 	return nil
+}
+
+func show(base, path string) ([]byte, error) {
+	out, err := exec.Command("git", "show", base+":./"+path).Output() //nolint:gosec // a tag git listed, or -base
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(exit.Stderr)))
+		}
+		return nil, fmt.Errorf("reading %s at %s: %w", path, base, err)
+	}
+	return out, nil
 }
 
 func load(data []byte) (*openapi3.T, error) {
@@ -123,8 +145,9 @@ func parseVersion(s string) ([3]int, bool) {
 
 // breaks describes each way current breaks a client built for previous.
 // Inline schemas nested in properties and items count as part of their
-// schema; a $ref is checked as its own component.
-func breaks(previous, current []byte) ([]string, error) {
+// schema; a $ref is checked as its own component. previousShape is nil when
+// the release had no replica shape file.
+func breaks(previous, current, previousShape, currentShape []byte) ([]string, error) {
 	prev, err := load(previous)
 	if err != nil {
 		return nil, fmt.Errorf("previous spec: %w", err)
@@ -137,7 +160,11 @@ func breaks(previous, current []byte) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &checker{raised: raised}
+	shapeOut, err := shapeBreaks(previousShape, currentShape, raised)
+	if err != nil {
+		return nil, err
+	}
+	c := &checker{raised: raised, out: shapeOut}
 	for name, was := range prev.Components.Schemas {
 		if is, ok := cur.Components.Schemas[name]; ok {
 			c.schema(name, was.Value, is.Value)

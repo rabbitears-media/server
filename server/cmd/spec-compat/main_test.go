@@ -85,6 +85,13 @@ func repo(t *testing.T, current string, tags ...string) {
 // repoFrom is repo with base as the released spec.
 func repoFrom(t *testing.T, base, current string, tags ...string) {
 	t.Helper()
+	repoWith(t, base, current, "", shape, tags...)
+}
+
+// repoWith is repoFrom with the replica's shape released as baseShape, or
+// not at all when it is "", and currentShape in the working tree.
+func repoWith(t *testing.T, base, current, baseShape, currentShape string, tags ...string) {
+	t.Helper()
 	dir := t.TempDir()
 	git := func(args ...string) {
 		cmd := exec.Command("git", args...) //nolint:gosec // this test's own arguments
@@ -93,22 +100,26 @@ func repoFrom(t *testing.T, base, current string, tags ...string) {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
-	write := func(spec string) {
-		if err := os.MkdirAll(filepath.Join(dir, "api"), 0o750); err != nil {
+	write := func(path, data string) {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, path)), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, specPath), []byte(spec), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	git("init", "-q")
-	write(base)
+	write(specPath, base)
+	if baseShape != "" {
+		write(shapePath, baseShape)
+	}
 	git("add", "-A")
 	git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "release")
 	for _, tag := range tags {
 		git("tag", tag)
 	}
-	write(current)
+	write(specPath, current)
+	write(shapePath, currentShape)
 	t.Chdir(dir)
 }
 
@@ -261,5 +272,61 @@ func TestARemovalPassesWhenTheReleaseHadNoFloors(t *testing.T) {
 	repoFrom(t, old, next(t, "  /things:", "  /stuff:"), "v1.2.0")
 	if err := run(""); err == nil || !strings.Contains(err.Error(), "listThings: operation removed") {
 		t.Fatalf("an undeprecated removal: err = %v", err)
+	}
+}
+
+const shape = `# generated
+table	item	id	BLOB	1
+table	item	title	TEXT	0
+table	tag	item_id	BLOB	1
+table	tag	name	TEXT	2
+view	item_shown	item_id		0
+view	item_shown	title		0
+`
+
+func TestReplicaShapeBreaksFail(t *testing.T) {
+	for _, c := range []struct {
+		name, from, to, want string
+	}{
+		{"column removed", "table\titem\ttitle\tTEXT\t0\n", "", "replica table column item.title: removed; keep it"},
+		{"table removed", "table\ttag\titem_id\tBLOB\t1\ntable\ttag\tname\tTEXT\t2\n", "", "replica table column tag.name: removed"},
+		{"view column removed", "view\titem_shown\ttitle\t\t0\n", "", "replica view column item_shown.title: removed"},
+		{"type changed", "item\ttitle\tTEXT", "item\ttitle\tINTEGER", `item.title: type changed from "TEXT" to "INTEGER"`},
+		{"key changed", "tag\tname\tTEXT\t2", "tag\tname\tTEXT\t0", "tag.name: primary-key position changed from 2 to 0"},
+		{"view became a table", "view\titem_shown\ttitle", "table\titem_shown\ttitle", "item_shown.title: changed from a view to a table"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if !strings.Contains(shape, c.from) {
+				t.Fatalf("shape has no %q", c.from)
+			}
+			repoWith(t, released, next(t), shape, strings.Replace(shape, c.from, c.to, 1), "v1.2.0")
+			err := run("")
+			if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "raise a floor") {
+				t.Fatalf("err = %v, want one containing %q and how to fix it", err, c.want)
+			}
+		})
+	}
+}
+
+func TestReplicaShapeChangesPass(t *testing.T) {
+	for _, c := range []struct {
+		name, base, current string
+		raise               bool
+	}{
+		{"column added", shape, shape + "table\titem\tyear\tINTEGER\t0\n", false},
+		{"table added", shape, shape + "table\tgenre\tid\tBLOB\t1\n", false},
+		{"column removed with a raised floor", shape, strings.Replace(shape, "table\titem\ttitle\tTEXT\t0\n", "", 1), true},
+		{"release without a shape file", "", strings.Replace(shape, "table\titem\ttitle\tTEXT\t0\n", "", 1), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var replace []string
+			if c.raise {
+				replace = raise
+			}
+			repoWith(t, released, next(t, replace...), c.base, c.current, "v1.2.0")
+			if err := run(""); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
