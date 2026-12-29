@@ -11,8 +11,8 @@ clients for backwards compatibility.
 - A deprecated field or operation keeps working, derived from its replacement. A
   client built against any release at or after "Since" uses the replacement
   instead.
-- The server cannot refuse an old client's REST calls, so nothing here is
-  removed while a released client reads or calls it.
+- Nothing here is removed while a client floor (`info.x-client-floors`)
+  still admits a client that reads or calls it.
 - As per SemVer, only a major version may remove surface or materially modify
   behavior.
 

@@ -24,12 +24,38 @@
 - SemVer for the server, API, and sync schema:
   - Major for breaks & drops, minor for adds, patch for fixes.
   - This is the `info.version` attribute.
-  - Clients should expect to ignore new/unknown data.
-  - A property added to an existing schema is not `required`; clients default
-    it. `make -C server compat` checks against the previous release.
-  - When a new version needs to replace something, the original should stay but
-    derived from the replacement, be marked `deprecated: true` (with an
-    `x-deprecated-reason` in the spec) and listed in `docs/deprecations.md`.
+- Client/server compatibility:
+  - Add only. Nothing existing changes type or meaning, becomes required, or
+    has its name reused. A changed meaning is a new field plus
+    `deprecated: true` on the old one, which stays, derived from the new one,
+    with an `x-deprecated-reason` in the spec and a row in
+    `docs/deprecations.md`.
+  - Readers tolerate. Unknown fields, tables, columns and enum values are
+    ignored or read as unknown. An absent optional field means its documented
+    default.
+  - Writers do not assume. A new request field is optional with a default;
+    validation of an existing request is never tightened; absent on a save
+    means unchanged; a client sends something new only to a server that
+    advertises it.
+  - Features are gated by detection. A new response field is detected by
+    presence. A new endpoint, parameter or sendable value gets a name in
+    `Health.features`, listed with the release that introduced it in
+    `server/internal/httpapi/features.go`. A gated feature is hidden or
+    degraded, never an error.
+  - Failures stay local. A client that cannot read one field takes its
+    default, turns that feature off, and reports the failure to the server; it
+    never fails launch or sign-in.
+  - Deprecation ends only by raising a floor. Client floors are
+    `info.x-client-floors` in `server/api/openapi.yaml`, keyed by client name,
+    in server versions; each client holds the oldest server it supports. Below
+    a floor the user sees an explicit "needs an update" message. That is the
+    only version comparison.
+  - `make -C server compat` fails, against the previous release's spec, on a
+    newly required property, parameter or request body; a changed type,
+    format or `$ref`; and a removed operation, parameter, property or enum
+    value, unless it was deprecated and a floor rises in the same change.
+  - The spec's `device` security scheme defines the client names and the
+    headers that carry them.
 - Don't assume or guess about the display or logic of a client, check it;
   particularly when it comes to a question of parity. If you're unsure, ask.
 - Changelog entries (`changelog-*.json`):
