@@ -46,9 +46,15 @@ type user struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvAt(t, "1.2.3")
+}
+
+// newEnvAt is newEnv on a server reporting version.
+func newEnvAt(t *testing.T, version string) *env {
+	t.Helper()
 	d := dbtest.OpenPreferLocal(t)
 	svc := service.New(d)
-	h, err := httpapi.NewHandler("1.2.3", svc)
+	h, err := httpapi.NewHandler(version, svc)
 	if err != nil {
 		t.Fatal(err)
 	}

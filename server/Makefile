@@ -96,6 +96,13 @@ drift: ## Fail if api/api.gen.go is stale against api/openapi.yaml
 	(cd api && go tool oapi-codegen -config "$$tmp/config.yaml" openapi.yaml) && \
 	cmp -s "$$tmp/api.gen.go" api/api.gen.go || { echo "api/api.gen.go is stale; run make generate" >&2; exit 1; }
 
+# A seeded server's answers, which clients decode in their contract tests,
+# and the future set derived from them.
+.PHONY: fixtures
+fixtures: ## Record contract fixtures into build/contract-fixtures/{current,future}/
+	rm -rf build/contract-fixtures
+	CONTRACT_FIXTURES_DIR="$(CURDIR)/build/contract-fixtures" go test -count=1 -run '^TestContractFixtures$$' ./internal/httpapi
+
 # Reads the previous release's spec through its git tag.
 compat: ## Fail if the spec breaks a client built for the previous release
 	go run ./cmd/spec-compat
