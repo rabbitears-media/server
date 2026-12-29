@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,9 @@ func TestHealthIsPublic(t *testing.T) {
 	e.expect(200, "GET", "/health", "", nil, &h)
 	if h.Status != "ok" || h.Version != "1.2.3" {
 		t.Fatalf("%+v", h)
+	}
+	if h.Features == nil || !slices.Contains(*h.Features, "diagnostic-report") || !slices.IsSorted(*h.Features) {
+		t.Fatalf("features %v", h.Features)
 	}
 	// The zone named is the one the server keeps local time in.
 	if h.TimeZone == nil {

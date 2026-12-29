@@ -135,7 +135,7 @@ func (s *Server) GetHealth(ctx context.Context, _ api.GetHealthRequestObject) (a
 		return nil, err
 	}
 	out := api.GetHealth200JSONResponse{Status: api.Ok, Version: s.version, SetupRequired: admins == 0, PublicUrl: optStr(s.svc.PublicURL), Development: optTrue(s.svc.Development),
-		TimeZone: optStr(sysinfo.TimeZone()), PasswordReset: mails}
+		TimeZone: optStr(sysinfo.TimeZone()), PasswordReset: mails, Features: new(featureNames())}
 	if out.SetupRequired {
 		here := fromHomeNetwork(ctx)
 		out.SetupFromHere = &here

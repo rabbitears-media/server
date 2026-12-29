@@ -5449,6 +5449,8 @@ export interface components {
             timeZone?: string;
             /** @description This server, the same across restarts, upgrades, renames and address changes; absent before first run. */
             serverId?: components["schemas"]["Id"];
+            /** @description Sorted names of the endpoints, parameters and behaviors this server has that were added after 0.60.0; absent means none. A client turns on a feature that depends on one only when its name is listed. A new response field needs no name: its presence is the signal. */
+            features?: string[];
         };
         Attribution: {
             /** @example TMDB */

@@ -1,0 +1,17 @@
+package httpapi
+
+import (
+	"maps"
+	"slices"
+)
+
+// features maps each name Health.features lists to the release that
+// introduced it. A name is never removed or reused while a client floor
+// still admits a client that may look for it.
+var features = map[string]string{
+	"diagnostic-report": "0.61.0", // GET /diagnostics/report
+}
+
+func featureNames() []string {
+	return slices.Sorted(maps.Keys(features))
+}
