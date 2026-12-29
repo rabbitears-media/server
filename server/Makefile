@@ -97,7 +97,7 @@ drift: ## Fail if api/api.gen.go is stale against api/openapi.yaml
 	cmp -s "$$tmp/api.gen.go" api/api.gen.go || { echo "api/api.gen.go is stale; run make generate" >&2; exit 1; }
 
 # Reads the previous release's spec through its git tag.
-compat: ## Fail if a schema of the previous release requires a property it did not
+compat: ## Fail if the spec breaks a client built for the previous release
 	go run ./cmd/spec-compat
 
 clean: ## Remove build products and the embedded web client

@@ -1,6 +1,9 @@
-// Command spec-compat fails when a schema the previous release's spec defines
-// requires a property it did not require then. A client generated from the
-// newer spec would refuse the older server's responses, which omit it.
+// Command spec-compat fails when api/openapi.yaml breaks a client built for
+// the previous release's spec: a schema requires more, an operation needs a
+// new parameter or body, something existing changes type, or something is
+// removed. A removal passes only when the removed thing was deprecated and a
+// client floor (info.x-client-floors) rises in the same change, so no client
+// still served reads or calls it.
 //
 // It reads api/openapi.yaml and, through git, the same file at the latest
 // v<version> tag below its info.version, or at -base.
@@ -12,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +24,9 @@ import (
 )
 
 const specPath = "api/openapi.yaml"
+
+// floorsExt is the info extension holding each client's floor.
+const floorsExt = "x-client-floors"
 
 func main() {
 	base := flag.String("base", "", "the release tag to compare with (default: the latest v* tag below the spec's version)")
@@ -56,13 +63,12 @@ func run(base string) error {
 		}
 		return fmt.Errorf("reading %s at %s: %w", specPath, base, err)
 	}
-	added, err := addedRequired(previous, current)
+	broken, err := breaks(previous, current)
 	if err != nil {
 		return err
 	}
-	if len(added) > 0 {
-		return fmt.Errorf("required since %s, which older servers may omit; make them optional and default them in clients:\n  %s",
-			base, strings.Join(added, "\n  "))
+	if len(broken) > 0 {
+		return fmt.Errorf("incompatible with clients built for %s; since %s:\n  %s", base, base, strings.Join(broken, "\n  "))
 	}
 	return nil
 }
@@ -115,11 +121,10 @@ func parseVersion(s string) ([3]int, bool) {
 	return v, true
 }
 
-// addedRequired names, as Schema.property, each property a schema of previous
-// requires in current but did not in previous. Inline object schemas nested
-// in properties and items count as part of their schema; a $ref is checked
-// as its own component.
-func addedRequired(previous, current []byte) ([]string, error) {
+// breaks describes each way current breaks a client built for previous.
+// Inline schemas nested in properties and items count as part of their
+// schema; a $ref is checked as its own component.
+func breaks(previous, current []byte) ([]string, error) {
 	prev, err := load(previous)
 	if err != nil {
 		return nil, fmt.Errorf("previous spec: %w", err)
@@ -128,32 +133,209 @@ func addedRequired(previous, current []byte) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("current spec: %w", err)
 	}
-	var added []string
+	raised, err := floorRaised(prev, cur)
+	if err != nil {
+		return nil, err
+	}
+	c := &checker{raised: raised}
 	for name, was := range prev.Components.Schemas {
 		if is, ok := cur.Components.Schemas[name]; ok {
-			added = compare(name, was.Value, is.Value, added)
+			c.schema(name, was.Value, is.Value)
 		}
 	}
-	slices.Sort(added)
-	return added, nil
+	for path, item := range prev.Paths.Map() {
+		for method, op := range item.Operations() {
+			c.operation(method, path, item, op, cur.Paths.Value(path))
+		}
+	}
+	slices.Sort(c.out)
+	return c.out, nil
 }
 
-func compare(path string, was, is *openapi3.Schema, added []string) []string {
+// floorRaised reports whether some client's floor is higher in cur than in
+// prev, or prev has no floors.
+func floorRaised(prev, cur *openapi3.T) (bool, error) {
+	was, err := floors(prev)
+	if err != nil || was == nil {
+		return was == nil, err
+	}
+	is, err := floors(cur)
+	if err != nil {
+		return false, err
+	}
+	for name, v := range is {
+		if w, ok := was[name]; ok && slices.Compare(v[:], w[:]) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func floors(doc *openapi3.T) (map[string][3]int, error) {
+	raw, ok := doc.Info.Extensions[floorsExt]
+	if !ok {
+		return nil, nil
+	}
+	table, ok := raw.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("%s is not a map", floorsExt)
+	}
+	out := make(map[string][3]int, len(table))
+	for name, v := range table {
+		s, _ := v.(string)
+		parsed, ok := parseVersion(s)
+		if !ok {
+			return nil, fmt.Errorf("%s.%s: %v is not a version", floorsExt, name, v)
+		}
+		out[name] = parsed
+	}
+	return out, nil
+}
+
+type checker struct {
+	raised bool
+	out    []string
+}
+
+func (c *checker) fail(what, problem, instead string) {
+	c.out = append(c.out, what+": "+problem+"; "+instead)
+}
+
+// removed fails a removal unless the thing was deprecated and a floor rose.
+func (c *checker) removed(what, kind string, deprecated bool) {
+	switch {
+	case deprecated && c.raised:
+	case deprecated:
+		c.fail(what, kind+" removed while a client floor stays", "raise a floor in info."+floorsExt+" in the same change")
+	default:
+		c.fail(what, kind+" removed", "keep it and mark it deprecated: true; remove it only in a change that raises a client floor")
+	}
+}
+
+// schema compares an inline schema or component; a $ref beneath is compared
+// as its own component.
+func (c *checker) schema(path string, was, is *openapi3.Schema) {
 	if was == nil || is == nil {
-		return added
+		return
+	}
+	if !slices.Equal(was.Type.Slice(), is.Type.Slice()) || was.Format != is.Format {
+		c.fail(path, fmt.Sprintf("type changed from %s to %s", typeName(was), typeName(is)),
+			"add a new field and deprecate this one")
+	}
+	if len(is.Enum) > 0 {
+		for _, v := range was.Enum {
+			if !slices.ContainsFunc(is.Enum, func(x any) bool { return reflect.DeepEqual(x, v) }) {
+				c.removed(fmt.Sprintf("%s = %v", path, v), "enum value", was.Deprecated)
+			}
+		}
 	}
 	for _, p := range is.Required {
 		if !slices.Contains(was.Required, p) {
-			added = append(added, path+"."+p)
+			c.fail(path+"."+p, "newly required, which older servers and clients may omit", "make it optional and default it")
 		}
 	}
 	for name, w := range was.Properties {
-		if i, ok := is.Properties[name]; ok && w.Ref == "" && i.Ref == "" {
-			added = compare(path+"."+name, w.Value, i.Value, added)
+		i, ok := is.Properties[name]
+		if !ok {
+			c.removed(path+"."+name, "property", w.Value != nil && w.Value.Deprecated)
+			continue
+		}
+		c.ref(path+"."+name, w, i)
+	}
+	if was.Items != nil && is.Items != nil {
+		c.ref(path+"[]", was.Items, is.Items)
+	}
+}
+
+func (c *checker) ref(path string, was, is *openapi3.SchemaRef) {
+	switch {
+	case was.Ref != "" && is.Ref != "" && was.Ref != is.Ref:
+		c.fail(path, "changed from "+was.Ref+" to "+is.Ref, "add a new field and deprecate this one")
+	case was.Ref == "" || is.Ref == "":
+		// Moving an inline schema into a component, or back, changes
+		// nothing a client sees unless the schema itself changes.
+		c.schema(path, was.Value, is.Value)
+	}
+}
+
+func typeName(s *openapi3.Schema) string {
+	name := strings.Join(s.Type.Slice(), "|")
+	if name == "" {
+		name = "untyped"
+	}
+	if s.Format != "" {
+		name += " (" + s.Format + ")"
+	}
+	return name
+}
+
+func (c *checker) operation(method, path string, item *openapi3.PathItem, was *openapi3.Operation, isItem *openapi3.PathItem) {
+	what := method + " " + path
+	if was.OperationID != "" {
+		what = was.OperationID
+	}
+	var is *openapi3.Operation
+	if isItem != nil {
+		is = isItem.GetOperation(method)
+	}
+	if is == nil {
+		c.removed(what, "operation", was.Deprecated)
+		return
+	}
+	wasParams, isParams := params(item, was), params(isItem, is)
+	for key, w := range wasParams {
+		i, ok := isParams[key]
+		if !ok {
+			c.removed(what+" "+key, "parameter", w.Deprecated)
+			continue
+		}
+		if i.Required && !w.Required {
+			c.fail(what+" "+key, "parameter became required", "make it optional with a default")
+		}
+		if w.Schema != nil && i.Schema != nil {
+			c.ref(what+" "+key, w.Schema, i.Schema)
 		}
 	}
-	if was.Items != nil && is.Items != nil && was.Items.Ref == "" && is.Items.Ref == "" {
-		added = compare(path+"[]", was.Items.Value, is.Items.Value, added)
+	for key, i := range isParams {
+		if _, ok := wasParams[key]; !ok && i.Required {
+			c.fail(what+" "+key, "new required parameter", "make it optional with a default")
+		}
 	}
-	return added
+	wasBody, isBody := body(was), body(is)
+	if isBody != nil && isBody.Required && (wasBody == nil || !wasBody.Required) {
+		c.fail(what+" request body", "became required", "make it optional")
+	}
+	if w, i := jsonSchema(wasBody), jsonSchema(isBody); w != nil && i != nil {
+		c.ref(what+" request body", w, i)
+	}
+}
+
+// params are an operation's parameters, its path's included, by "in name".
+func params(item *openapi3.PathItem, op *openapi3.Operation) map[string]*openapi3.Parameter {
+	out := map[string]*openapi3.Parameter{}
+	for _, list := range []openapi3.Parameters{item.Parameters, op.Parameters} {
+		for _, p := range list {
+			if p.Value != nil {
+				out[p.Value.In+" "+p.Value.Name] = p.Value
+			}
+		}
+	}
+	return out
+}
+
+func body(op *openapi3.Operation) *openapi3.RequestBody {
+	if op.RequestBody == nil {
+		return nil
+	}
+	return op.RequestBody.Value
+}
+
+func jsonSchema(b *openapi3.RequestBody) *openapi3.SchemaRef {
+	if b == nil {
+		return nil
+	}
+	if m := b.Content.Get("application/json"); m != nil {
+		return m.Schema
+	}
+	return nil
 }
