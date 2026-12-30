@@ -10,6 +10,7 @@ import (
 // still admits a client that may look for it.
 var features = map[string]string{
 	"diagnostic-report":   "0.61.0", // GET /diagnostics/report
+	"events-exact-kinds":  "0.63.0", // GET /events?exact=true
 	"watch-state-filters": "0.63.0", // listWatchStates itemIds and kind, listShowProgress showIds
 }
 

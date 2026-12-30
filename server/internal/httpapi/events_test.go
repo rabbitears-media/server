@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -187,6 +188,41 @@ func TestPlayingOnIsUnheard(t *testing.T) {
 	e.expect(204, "DELETE", "/playback/sessions/"+itoa(tuned.Stream.SessionId), e.plain.token, nil, nil)
 	if got := e.heard(tv, &at); len(got) != 0 {
 		t.Fatalf("a station tuned in, played and left: %+v", got)
+	}
+}
+
+// With exact, a client hears only the kinds it names, the first five
+// included; the cursor moves past the rest.
+func TestExactKindsAreAllAClientHears(t *testing.T) {
+	e := newEnv(t)
+	e.quiet()
+	var h api.Health
+	e.expect(200, "GET", "/health", "", nil, &h)
+	if h.Features == nil || !slices.Contains(*h.Features, "events-exact-kinds") {
+		t.Fatalf("features %v", h.Features)
+	}
+	m, _ := e.playable()
+	me := e.plain.account.ID
+	tv, _ := e.secondDevice(e.plain, "TV", "roku")
+	at := e.cursor(tv)
+	const player = "&exact=true&kinds=playback&kinds=watch_together"
+
+	v := e.startOn(e.plain.token, me, m)
+	e.position(e.plain.token, v.SessionId, 0)
+	if got := e.heard(tv, &at, player); len(got) != 1 || !is(got[0], api.EventKindPlayback, live.Started) {
+		t.Fatalf("the start and not the watch state: %+v", got)
+	}
+	e.position(e.plain.token, v.SessionId, 600_000)
+	if got := e.heard(tv, &at, player); len(got) != 0 {
+		t.Fatalf("a seek: %+v", got)
+	}
+	e.position(e.plain.token, v.SessionId, 0)
+	if got := e.heard(tv, &at, "&exact=false"); len(got) != 1 || !is(got[0], api.EventKindWatchState, "") {
+		t.Fatalf("not exact: the first five: %+v", got)
+	}
+	e.svc.Events.Publish(live.Event{Kind: live.Library})
+	if got := e.heard(tv, &at, "&exact=true&kinds=library"); len(got) != 1 || got[0].Kind != api.EventKindLibrary {
+		t.Fatalf("a later kind named: %+v", got)
 	}
 }
 

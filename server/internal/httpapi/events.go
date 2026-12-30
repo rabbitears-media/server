@@ -55,7 +55,10 @@ func toEvent(e live.Event) api.Event {
 // held until there is something or the hold runs out.
 func (s *Server) ListEvents(ctx context.Context, r api.ListEventsRequestObject) (api.ListEventsResponseObject, error) {
 	// Kinds a released client may not decode reach only a client that names them.
-	follows := map[string]bool{live.WatchState: true, live.Playback: true, live.Station: true, live.WatchTogether: true, live.Playlist: true}
+	follows := map[string]bool{}
+	if !or(r.Params.Exact, false) {
+		follows = map[string]bool{live.WatchState: true, live.Playback: true, live.Station: true, live.WatchTogether: true, live.Playlist: true}
+	}
 	for _, k := range or(r.Params.Kinds, nil) {
 		follows[string(k)] = true
 	}

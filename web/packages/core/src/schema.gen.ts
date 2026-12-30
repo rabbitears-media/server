@@ -5164,8 +5164,9 @@ export interface paths {
          *     A client hears the kinds watch_state, playback, station,
          *     watch_together and playlist, and of the later kinds only those it
          *     names in `kinds`: a kind added to EventKind is only ever sent to a
-         *     client that asks for it. The cursor moves past events of a kind
-         *     not asked for as past those of another profile.
+         *     client that asks for it. With `exact`, it hears only the kinds it
+         *     names. The cursor moves past events of a kind not asked for as past
+         *     those of another profile.
          *
          *     The server keeps the last 512 events in memory. `resync` is true
          *     when `after` cannot be continued, being from before a restart or
@@ -18515,8 +18516,10 @@ export interface operations {
             query?: {
                 /** @description The `cursor` of the last answer; opaque. */
                 after?: string;
-                /** @description The later kinds the client follows besides the first five, as `kinds=library`; repeated for more than one. */
+                /** @description The later kinds the client follows besides the first five, as `kinds=library`; repeated for more than one. With `exact`, every kind it follows. */
                 kinds?: components["schemas"]["EventKind"][];
+                /** @description True: the client hears only the kinds `kinds` names, none of the first five unless named. Health.features lists `events-exact-kinds` on a server that takes it. */
+                exact?: boolean;
             };
             header?: never;
             path?: never;
