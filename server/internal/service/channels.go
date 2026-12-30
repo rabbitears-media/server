@@ -18,6 +18,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/ident"
 	"github.com/rabbitears-media/server/server/internal/item"
+	"github.com/rabbitears-media/server/server/internal/live"
 	"github.com/rabbitears-media/server/server/internal/logstore"
 	"github.com/rabbitears-media/server/server/internal/mediafile"
 	"github.com/rabbitears-media/server/server/internal/playback"
@@ -125,6 +126,20 @@ type tuned struct {
 	level  int
 	tl     *channel.Timeline
 	pieces map[string]*piece
+	lineup lineup
+}
+
+// lineup is what pieceAt read for a tuned session that each refresh would
+// read again: kept until a station or playlist event that may touch the
+// station is published after cursor; the station's visibility also for
+// channel.Ahead after at, and the ident card for as long as it is for the
+// same gap.
+type lineup struct {
+	cursor  string
+	at      time.Time
+	st      *station.Station
+	card    *ident.Card
+	cardFor [2]int64 // the gap's start and its end, the next program's start
 }
 
 // NewChannelService returns a ChannelService over its services and repositories.
@@ -502,7 +517,7 @@ func clonePlan(plan []*session.PlanEntry) []*session.PlanEntry {
 // or program the viewer may no longer see, or cannot be given, ends it
 // too; tuning in again says why.
 func (c *ChannelService) pieceAt(t *tuned, at, now time.Time) (*piece, error) {
-	st, err := c.stations.Seen(t.station, t.viewer)
+	st, err := c.seen(t, now)
 	if errors.Is(err, db.ErrNotFound) {
 		return nil, nil
 	}
@@ -538,10 +553,15 @@ func (c *ChannelService) pieceAt(t *tuned, at, now time.Time) (*piece, error) {
 	} else if prev != nil && prev.End.After(from) {
 		from = prev.End
 	}
-	card, err := c.card(st, from, next[0])
-	if err != nil {
-		return nil, err
+	l := &t.lineup
+	if gap := [2]int64{from.UnixMilli(), next[0].Start.UnixMilli()}; l.card == nil || l.cardFor != gap {
+		card, err := c.card(st, from, next[0])
+		if err != nil {
+			return nil, err
+		}
+		l.card, l.cardFor = &card, gap
 	}
+	card := *l.card
 	snap, _, ok := c.playback.Live(t.session)
 	if !ok {
 		return nil, ErrNotTuned
@@ -558,6 +578,42 @@ func (c *ChannelService) pieceAt(t *tuned, at, now time.Time) (*piece, error) {
 	t.pieces[id] = p
 	go func() { _ = c.render(c.ctx, p) }()
 	return p, nil
+}
+
+// seen is the station t plays as StationService.Seen answers it, from
+// t.lineup while that holds.
+func (c *ChannelService) seen(t *tuned, now time.Time) (*station.Station, error) {
+	l := &t.lineup
+	if l.st != nil && c.touched(l.cursor, l.st) {
+		*l = lineup{}
+	}
+	if l.st != nil && now.Sub(l.at) < channel.Ahead {
+		return l.st, nil
+	}
+	if l.st == nil {
+		// Taken before the read, so a change made during it drops what it read.
+		l.cursor = c.stations.Events.Cursor()
+	}
+	st, err := c.stations.Seen(t.station, t.viewer)
+	if err != nil {
+		*l = lineup{}
+		return nil, err
+	}
+	l.st, l.at = st, now
+	return st, nil
+}
+
+// touched reports whether an event that may change st, its schedule or its
+// playlist was published after cursor.
+func (c *ChannelService) touched(cursor string, st *station.Station) bool {
+	events, _, _, ok := c.stations.Events.Since(cursor)
+	if !ok {
+		return true
+	}
+	return slices.ContainsFunc(events, func(e live.Event) bool {
+		return e.Kind == live.Station && e.Change != live.Aired && (e.StationID == nil || *e.StationID == st.ID) ||
+			e.Kind == live.Playlist && (e.PlaylistID == nil || *e.PlaylistID == st.PlaylistID)
+	})
 }
 
 // render makes an ident's files unless they are there. Callers arriving

@@ -352,6 +352,44 @@ func TestChannelJoinsAnIdentInProgress(t *testing.T) {
 	}
 }
 
+// An ident's card is read once for its gap, not again on each refresh, and
+// read again once the station announces a change.
+func TestChannelKeepsAnIdentsCardUntilTheStationChanges(t *testing.T) {
+	e := newEnv(t)
+	first, second := e.probed("h264-high41.mp4", ""), e.probed("chapters.mkv", "")
+	st, origin := e.lineup(air{first, 0}, air{second, 100})
+	now := origin.Add(15 * time.Second)
+	e.svc.Stations.Now = func() time.Time { return now }
+	got := e.tune(st, e.plain.token, sdrWeb())
+	idents := func() []string {
+		t.Helper()
+		res, list := e.get(got.Stream.StreamUrl)
+		if res.StatusCode != 200 {
+			t.Fatalf("playlist: %d %s", res.StatusCode, list)
+		}
+		ids, _, _ := pieces(string(list))
+		return slices.DeleteFunc(ids, func(id string) bool { return !strings.HasPrefix(id, "i") })
+	}
+	before := idents()
+	if len(before) != 1 {
+		t.Fatalf("one ident: %v", before)
+	}
+	if _, err := e.db.Exec(`UPDATE station SET name = 'Elsewhere' WHERE id = ?`, st.Id); err != nil {
+		t.Fatal(err)
+	}
+	now = origin.Add(45 * time.Second)
+	if ids := idents(); !slices.Equal(ids, before) {
+		t.Fatalf("the card was read again with nothing announced: %v, was %v", ids, before)
+	}
+	s, err := e.svc.Stations.Repo().Get(st.Id)
+	must(t, err)
+	e.svc.Stations.Announce(s)
+	now = origin.Add(60 * time.Second)
+	if ids := idents(); len(ids) != 2 || ids[0] != before[0] {
+		t.Fatalf("the announced name makes another ident: %v, was %v", ids, before)
+	}
+}
+
 // A program whose file ends before its slot, an edition's runtime being
 // another of its files', has nothing on air after the file: with no
 // program within the hour after the slot, a tune then is off the air and
