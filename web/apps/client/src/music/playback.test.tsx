@@ -6,6 +6,7 @@ import { uid } from "@rabbit-ears/core/uid";
 import { calls, renderApp, until } from "../test-support";
 import { mockFetch } from "@rabbit-ears/core/test-support";
 import { browserApi } from "@rabbit-ears/web-ui";
+import { clock } from "@rabbit-ears/core/format";
 import { music, musicFor, resetMusic } from "./engine";
 import {
   base,
@@ -20,6 +21,10 @@ import {
 } from "./test-fixtures";
 
 vi.mock("hls.js", () => ({ default: class {} }));
+vi.mock("@rabbit-ears/core/format", async (real) => {
+  const m = await real<typeof import("@rabbit-ears/core/format")>();
+  return { ...m, clock: vi.fn(m.clock) };
+});
 
 const favs = `/profiles/${uid(1)}/favorites`;
 const routes = (extra = {}, active = 1) => ({
@@ -348,6 +353,26 @@ describe("the music engine, mini player and Now playing", () => {
     await waitFor(() => expect(mini()).toBeTruthy());
     music()!.audio.dispatchEvent(new Event("ended"));
     await waitFor(() => expect(mini()).toBeNull());
+  });
+
+  it("redraws the mini player's clock once a second, not on every time update", async () => {
+    const u = await albumPage();
+    await play(u);
+    await waitFor(() => expect(mini()).toBeTruthy());
+    Object.defineProperty(music()!.audio, "duration", { configurable: true, value: 240 });
+    const tick = (s: number) => {
+      withTime(s);
+      act(() => void music()!.audio.dispatchEvent(new Event("timeupdate")));
+    };
+    const shown = () => mini()!.querySelector(".tm")!.textContent;
+    tick(10.1);
+    expect(shown()).toBe("0:10");
+    const drawn = vi.mocked(clock).mock.calls.length;
+    tick(10.4);
+    tick(10.9);
+    expect(vi.mocked(clock).mock.calls.length).toBe(drawn);
+    tick(11.2);
+    expect(shown()).toBe("0:11");
   });
 
   it("follows display, audio and network changes only while something plays", async () => {

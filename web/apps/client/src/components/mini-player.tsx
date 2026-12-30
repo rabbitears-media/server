@@ -1,6 +1,6 @@
 // The bar under every page while a song or a music station plays. The shell mounts it after every
 // page but the bare ones; music pauses under /play and /tune, which are bare.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { clock } from "@rabbit-ears/core/format";
 import { caption } from "@rabbit-ears/core/stations";
@@ -12,11 +12,18 @@ import { useSession } from "../session";
 const clockOf = (a: HTMLAudioElement) => ({ now: a.currentTime, length: a.duration });
 const soundOf = (a: HTMLAudioElement) => (a.muted ? 0 : a.volume);
 
-/** The element's position and length, as it plays. */
+/** The element's position and length, as it plays; a new position only once its second changes. */
 function useClock(a: HTMLAudioElement) {
   const [t, setT] = useState(() => clockOf(a));
+  const shown = useRef(t);
   useEffect(() => {
-    const read = () => setT(clockOf(a));
+    const read = () => {
+      const n = clockOf(a);
+      const s = shown.current;
+      if (Math.floor(n.now) === Math.floor(s.now) && Object.is(n.length, s.length)) return;
+      shown.current = n;
+      setT(n);
+    };
     a.addEventListener("timeupdate", read);
     a.addEventListener("loadedmetadata", read);
     return () => {
