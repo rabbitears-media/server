@@ -81,6 +81,28 @@ describe("queue", () => {
     expect(ids(q).sort()).toEqual([uid(1), uid(2), uid(4)]);
   });
 
+  it("appends songs to the end for the queue they were read for, and to no other", () => {
+    const q = new Queue();
+    q.load([song(1), song(2)], 0, "x", "#/");
+    const read = q.epoch;
+    expect(q.append([song(3), song(4)], read)).toBe(true);
+    expect(ids(q)).toEqual([uid(2), uid(3), uid(4)]);
+    q.clear();
+    expect(q.append([song(5)], read)).toBe(false);
+    q.load([song(6)], 0, "x", "#/");
+    expect(q.append([song(7)], read)).toBe(false);
+    expect(ids(q)).toEqual([]);
+  });
+
+  it("shuffles what it appends among themselves, behind what is up next", () => {
+    const q = new Queue();
+    q.load([song(1), song(2)], 0, "x", "#/");
+    q.setShuffle(true, () => 0);
+    q.append([song(3), song(4), song(5)], q.epoch, () => 0);
+    expect(ids(q).slice(0, 1)).toEqual([uid(2)]);
+    expect(ids(q).slice(1)).toEqual([uid(4), uid(5), uid(3)]);
+  });
+
   it("counts what is up next and its length", () => {
     const q = new Queue();
     q.load(

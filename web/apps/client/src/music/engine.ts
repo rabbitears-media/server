@@ -87,6 +87,10 @@ export class Music {
     this.q.load(songs, start, from, fromHref, o.playlistId);
     return this.start();
   }
+  /** Adds songs read after the queue was loaded, when it is still the queue they were read for. */
+  append(songs: Song[], epoch: number) {
+    if (this.q.append(songs, epoch)) this.changed();
+  }
   jump(i: number) {
     this.q.jump(i);
     return this.start();

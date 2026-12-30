@@ -213,19 +213,28 @@ describe("music section", () => {
     },
   );
 
-  it("queues every song of the list from a song played, reading the pages not yet shown", async () => {
+  it("plays a song at once from the pages shown, and queues the pages not yet shown as they arrive", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
     open("/music?view=songs&sort=popular", {
-      "GET /music/songs": (_: unknown, u: URL) =>
-        ({
+      "GET /music/songs": async (_: unknown, u: URL) => {
+        const offset = Number(u.searchParams.get("offset"));
+        if (offset > 0) await gate;
+        return {
           0: { items: SONGS.slice(0, 2), nextOffset: 2, total: 4 },
           2: { items: SONGS.slice(2, 3), nextOffset: 3, total: 4 },
           3: { items: SONGS.slice(3), total: 4 },
-        })[Number(u.searchParams.get("offset"))],
+        }[offset];
+      },
     });
     const u = userEvent.setup();
     await waitFor(() => expect(document.querySelectorAll(".tracks .tr")).toHaveLength(2));
     await u.click(document.querySelectorAll<HTMLElement>(".tracks .tr")[1]);
     await until(() => music()?.q.songs.length);
+    expect(music()!.q.songs.map((x) => x.title)).toEqual(SONGS.slice(0, 2).map((x) => x.title));
+    expect(music()!.q.current!.title).toBe("Bodysnatchers");
+    release();
+    await until(() => music()!.q.songs.length === SONGS.length);
     expect(music()!.q.songs.map((x) => x.title)).toEqual(SONGS.map((x) => x.title));
     expect(music()!.q.current!.title).toBe("Bodysnatchers");
     const read = calls
@@ -235,6 +244,28 @@ describe("music section", () => {
     expect(read.every((q) => q.get("sort") === "popular")).toBe(true);
     // The list shows only what was read for it.
     expect(document.querySelectorAll(".tracks .tr")).toHaveLength(2);
+  });
+
+  it("leaves a newer queue alone when the pages of an older one arrive", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    open("/music?view=songs", {
+      "GET /music/songs": async (_: unknown, u: URL) => {
+        const offset = Number(u.searchParams.get("offset"));
+        if (offset > 0) await gate;
+        return offset
+          ? { items: SONGS.slice(2), total: 4 }
+          : { items: SONGS.slice(0, 2), nextOffset: 2, total: 4 };
+      },
+    });
+    const u = userEvent.setup();
+    await waitFor(() => expect(document.querySelectorAll(".tracks .tr")).toHaveLength(2));
+    await u.click(document.querySelectorAll<HTMLElement>(".tracks .tr")[0]);
+    await until(() => music()?.q.songs.length);
+    music()!.play([SONGS[3]], 0, "Elsewhere", "/");
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(music()!.q.songs.map((x) => x.title)).toEqual([SONGS[3].title]);
   });
 
   it("says the library has no songs from the first page, and asks only under a genre", async () => {

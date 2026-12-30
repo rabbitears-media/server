@@ -4,6 +4,15 @@ import type { Schemas } from "./api";
 
 export type Song = Schemas["MusicSong"];
 
+const shuffled = (list: Song[], random: () => number) => {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+};
+
 export class Queue {
   songs: Song[] = [];
   /** The playing song's place in songs; past the end when the queue ran out. */
@@ -14,6 +23,8 @@ export class Queue {
   playlistId?: string;
   shuffle = false;
   repeat = false;
+  /** Counts loads and clears, so work begun for an earlier queue can tell it is not this one. */
+  epoch = 0;
 
   get current(): Song | undefined {
     return this.songs[this.index];
@@ -27,6 +38,7 @@ export class Queue {
 
   load(songs: Song[], start: number, from: string, fromHref: string, playlistId?: string) {
     Object.assign(this, { songs: [...songs], index: start, from, fromHref, playlistId });
+    this.epoch++;
     if (!this.shuffle) return;
     // The picked song leads, so every other song is up next.
     this.songs.unshift(...this.songs.splice(start, 1));
@@ -58,17 +70,20 @@ export class Queue {
   }
   clear() {
     this.songs.length = Math.min(this.songs.length, this.index + 1);
+    this.epoch++;
+  }
+  /** Adds songs to the end, shuffled among themselves when shuffle is on; false when epoch is not the queue's. */
+  append(songs: Song[], epoch: number, random = Math.random) {
+    if (epoch !== this.epoch) return false;
+    this.songs.push(...(this.shuffle ? shuffled(songs, random) : songs));
+    return true;
   }
 
   /** Turning shuffle on shuffles what is up next; turning it off keeps that order. */
   setShuffle(on: boolean, random = Math.random) {
     this.shuffle = on;
     if (!on) return;
-    const rest = this.upNext;
-    for (let i = rest.length - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
-      [rest[i], rest[j]] = [rest[j], rest[i]];
-    }
+    const rest = shuffled(this.upNext, random);
     this.songs.splice(this.index + 1, rest.length, ...rest);
   }
 }

@@ -19,7 +19,7 @@ import {
 } from "../components/controls";
 import { useStarred } from "../components/favorite-star";
 import { usePlay } from "./play";
-import { useMusic } from "./engine";
+import { musicFor, useMusic } from "./engine";
 import { albumsOf, artistsOf } from "./queries";
 import { SongRow } from "./rows";
 import { SelectBar } from "../components/select-bar";
@@ -296,21 +296,20 @@ export function SongsView() {
     if (restoring && loaded < wasShown && hasNextPage && !isFetching) void fetchNextPage();
   }, [restoring, loaded, wasShown, hasNextPage, isFetching, fetchNextPage]);
   const shown = all ?? [];
-  // A song plays in a queue of the whole list, so the pages not yet read are read first.
+  // A song plays at once from the pages read; the pages not yet read join its queue as they arrive.
   const unread = songs.data?.pages.at(-1)?.nextOffset;
   const playFrom = async (i: number) => {
+    play(shown, i, "Songs", "/music?view=songs");
+    if (unread === undefined) return;
+    const m = musicFor(api, profile.id);
+    const epoch = m.q.epoch;
     try {
-      const rest =
-        unread === undefined
-          ? []
-          : await paged(
-              (offset) =>
-                ok(
-                  api.GET("/music/songs", { params: { query: { ...query, limit: PAGE, offset } } }),
-                ),
-              unread,
-            );
-      play([...shown, ...rest], i, "Songs", "/music?view=songs");
+      const rest = await paged(
+        (offset) =>
+          ok(api.GET("/music/songs", { params: { query: { ...query, limit: PAGE, offset } } })),
+        unread,
+      );
+      m.append(rest, epoch);
     } catch (x) {
       toast(messageOf(x));
     }
