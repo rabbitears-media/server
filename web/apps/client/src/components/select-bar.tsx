@@ -1,7 +1,7 @@
 // Selection mode over a library grid or list: Select or a tile's checkbox enters it, a click
 // toggles an item, Shift-click a range, Cmd/Ctrl-A every item listed, and Escape or the bar's
 // Done leaves. The bar applies one bulk request per action.
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { MARK_UNWATCHED, MARK_WATCHED } from "@rabbit-ears/core/copy";
@@ -48,6 +48,23 @@ export function clickPick(
   return { picked: next, anchor: id };
 }
 
+/** What a tile's link takes while selecting: a click picks instead of opening. */
+export const pickLink = (
+  id: string,
+  selected: boolean,
+  pick: (id: string, shift: boolean) => void,
+) => ({
+  role: "option",
+  "aria-selected": selected,
+  onClick: (e: MouseEvent) => {
+    // Cmd/Ctrl- and Shift-click would open a tab or window.
+    e.preventDefault();
+    pick(id, e.shiftKey);
+  },
+  // Shift-press would extend the text selection.
+  onMouseDown: (e: MouseEvent) => e.shiftKey && e.preventDefault(),
+});
+
 /**
  * Selection over the items listed in order, which is the displayed order; what is picked but no
  * longer listed, as a filter hid it, is left out of ids. Leaves when the page changes.
@@ -67,19 +84,23 @@ export function useSelection(order: string[]) {
     setAnchor(undefined);
   };
   /** Enters with item id picked, if given; the control that entered hands focus to a tile. */
-  const enter = (id?: string) => {
+  const enter = useCallback((id?: string) => {
     focus.current = id ?? true;
     setOn(true);
     if (id !== undefined) {
       setAnchor(id);
       setPicked(new Set([id]));
     }
-  };
-  const pick = (id: string, shift: boolean) => {
-    const next = clickPick(order, picked, anchor, id, shift);
+  }, []);
+  // Held steady so a tile that memoizes on it is drawn again only when its own state changes.
+  const latest = useRef({ order, picked, anchor });
+  useEffect(() => void (latest.current = { order, picked, anchor }));
+  const pick = useCallback((id: string, shift: boolean) => {
+    const l = latest.current;
+    const next = clickPick(l.order, l.picked, l.anchor, id, shift);
     setPicked(next.picked);
     setAnchor(next.anchor);
-  };
+  }, []);
 
   useEffect(() => leave, [pathname]);
   useEffect(() => {
@@ -120,22 +141,9 @@ export function useSelection(order: string[]) {
     picked,
     ids,
     enter,
+    pick,
     leave,
-    /** What a tile's link takes while selecting: a click picks instead of opening. */
-    link: (id: string) =>
-      on
-        ? {
-            role: "option",
-            "aria-selected": picked.has(id),
-            onClick: (e: MouseEvent) => {
-              // Cmd/Ctrl- and Shift-click would open a tab or window.
-              e.preventDefault();
-              pick(id, e.shiftKey);
-            },
-            // Shift-press would extend the text selection.
-            onMouseDown: (e: MouseEvent) => e.shiftKey && e.preventDefault(),
-          }
-        : undefined,
+    link: (id: string) => (on ? pickLink(id, picked.has(id), pick) : undefined),
     /** What the list holding the tiles takes. */
     list: on ? { role: "listbox", "aria-multiselectable": true } : undefined,
   };
@@ -162,12 +170,12 @@ export function SelectToggle({ sel }: { sel: Selection }) {
 
 /** A poster's checkbox, placed over it, beside its link since a link may not hold a button. */
 export function PickBox({
-  sel,
+  enter,
   id,
   name,
   children,
 }: {
-  sel: Selection;
+  enter: Selection["enter"];
   id: string;
   name: string;
   children: ReactNode;
@@ -179,7 +187,7 @@ export function PickBox({
         type="button"
         className="selbox"
         aria-label={`Select ${name}`}
-        onClick={() => sel.enter(id)}
+        onClick={() => enter(id)}
       >
         <span aria-hidden="true" />
       </button>

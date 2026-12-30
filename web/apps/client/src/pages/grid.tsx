@@ -1,6 +1,6 @@
 // TV and Movies share one grid: view tabs, filters, sort, and unwatched markers drawn from the
 // profile's watch state, a Playlists view, a Collections view for Movies, and Stations.
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { useQueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { ok, paged, type Schemas } from "@rabbit-ears/core";
@@ -13,7 +13,14 @@ import { StationTiles } from "../components/station-tile";
 import { Controls, useControls, type Spec } from "../components/controls";
 import { starredQuery } from "../components/favorite-star";
 import { AUDIENCES } from "../components/menu-rows";
-import { PickBox, SelectBar, SelectToggle, useSelection } from "../components/select-bar";
+import {
+  pickLink,
+  PickBox,
+  SelectBar,
+  SelectToggle,
+  useSelection,
+  type Selection,
+} from "../components/select-bar";
 import { Section, Tile, WatchDot } from "../components/tile";
 import { useSession } from "../session";
 
@@ -117,11 +124,12 @@ function Library({ kind }: { kind: Kind }) {
         meta: { live: ["library" as const] },
       },
       {
-        // A show's counts come from its progress, a movie's from its own watch state.
+        // A show's counts come from its progress, a movie's from its own watch state. Held as
+        // arrays, which a refetch shares where nothing changed; the Maps are built from them below.
         queryKey: ["grid-watch", itemKind, profile.id],
         queryFn: async () => ({
-          progress: tv ? await showProgress(session) : undefined,
-          ws: tv ? undefined : await watchStates(session, { kind: "movie" }),
+          progress: tv ? [...(await showProgress(session)).values()] : undefined,
+          ws: tv ? undefined : [...(await watchStates(session, { kind: "movie" })).values()],
         }),
         meta: {
           watch: () => {
@@ -133,7 +141,14 @@ function Library({ kind }: { kind: Kind }) {
     ],
   });
   const { all, genres } = data;
-  const { progress, ws } = watched;
+  const progress = useMemo(
+    () => watched.progress && new Map(watched.progress.map((p) => [p.showId, p])),
+    [watched.progress],
+  );
+  const ws = useMemo(
+    () => watched.ws && new Map(watched.ws.map((w) => [w.itemId, w])),
+    [watched.ws],
+  );
 
   const spec: Spec = {
     list: kind,
@@ -212,16 +227,18 @@ function Library({ kind }: { kind: Kind }) {
         <div className={sel.on ? "grid selecting" : "grid"} {...sel.list}>
           {list.length ? (
             list.map((i) => (
-              <PickBox key={i.id} sel={sel} id={i.id} name={title(i)}>
-                <Tile
-                  item={i}
-                  // Show progress leaves out the kids' shows an adult hides, so the Kids pick has no season count for them.
-                  caption={tv ? showSub(i, stats.get(i.id)!.seasons) : movieSub(i)}
-                  mark={<WatchDot step={stepOf(i)} />}
-                  fraction={ws && playFraction(i, ws)}
-                  link={sel.link(i.id)}
-                />
-              </PickBox>
+              <LibraryTile
+                key={i.id}
+                item={i}
+                // Show progress leaves out the kids' shows an adult hides, so the Kids pick has no season count for them.
+                caption={tv ? showSub(i, stats.get(i.id)!.seasons) : movieSub(i)}
+                step={stepOf(i)}
+                fraction={ws && playFraction(i, ws)}
+                selecting={sel.on}
+                selected={sel.picked.has(i.id)}
+                pick={sel.pick}
+                enter={sel.enter}
+              />
             ))
           ) : (
             <p className="sub">{tv ? "No shows match." : "No movies match."}</p>
@@ -233,3 +250,36 @@ function Library({ kind }: { kind: Kind }) {
     </>
   );
 }
+
+/** One title's tile, drawn again only when its own item, marks or selection change. */
+const LibraryTile = memo(function LibraryTile({
+  item,
+  caption,
+  step,
+  fraction,
+  selecting,
+  selected,
+  pick,
+  enter,
+}: {
+  item: Item;
+  caption: string;
+  step: number;
+  fraction: number | undefined;
+  selecting: boolean;
+  selected: boolean;
+  pick: Selection["pick"];
+  enter: Selection["enter"];
+}) {
+  return (
+    <PickBox enter={enter} id={item.id} name={title(item)}>
+      <Tile
+        item={item}
+        caption={caption}
+        mark={<WatchDot step={step} />}
+        fraction={fraction}
+        link={selecting ? pickLink(item.id, selected, pick) : undefined}
+      />
+    </PickBox>
+  );
+});

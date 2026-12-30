@@ -3,8 +3,15 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
+import { Tile } from "../components/tile";
 import { AGGREGATE_MS, invalidateFor } from "../live";
 import { acct, calls, item, me, none, page, renderApp, shell, ts } from "../test-support";
+
+// Counts the tiles drawn, passing each through.
+vi.mock("../components/tile", async (original) => {
+  const actual = await original<typeof import("../components/tile")>();
+  return { ...actual, Tile: vi.fn(actual.Tile) };
+});
 
 const shows = [
   item(10, "show", { metadata: { status: "matched", title: "Severance", runtimeMinutes: 60 } }),
@@ -744,5 +751,55 @@ describe("selection", () => {
     // Nothing prevented the default, so the browser opens its tab.
     expect(click).toBe(true);
     expect(screen.queryByRole("toolbar", { name: "Selection" })).toBeNull();
+  });
+});
+
+describe("drawing only what changed", () => {
+  const trio = [item(60, "movie"), item(61, "movie"), item(62, "movie")];
+  const library = () =>
+    tv(1, {
+      "GET /items": (_: unknown, u: URL) =>
+        page(u.searchParams.get("kind") === "movie" ? trio : []),
+      [`GET /profiles/${uid(1)}/watch-state`]: page([watchedState(60)]),
+    });
+  const drawn = () => vi.mocked(Tile).mock.calls.length;
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+
+  it("draws no tile again when a watch read answers what it held", async () => {
+    const { client } = renderApp("/movies", library());
+    await screen.findByRole("link", { name: /T60/ });
+    const reads = () => calls.filter((c) => c.key === `GET /profiles/${uid(1)}/watch-state`).length;
+    const [before, tiles] = [reads(), drawn()];
+    await act(() => invalidateFor(client, [{ kind: "watch_state", itemId: uid(60) } as never]));
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    await settle();
+    expect(drawn()).toBe(tiles);
+  });
+
+  it("draws only the title whose mark changed", async () => {
+    let watching = [watchedState(60)];
+    const { client } = renderApp("/movies", {
+      ...library(),
+      [`GET /profiles/${uid(1)}/watch-state`]: () => page(watching),
+    });
+    await screen.findByRole("link", { name: /T60/ });
+    const tiles = drawn();
+    watching = [];
+    await act(() => invalidateFor(client, [{ kind: "watch_state", itemId: uid(60) } as never]));
+    await waitFor(() => expect(drawn()).toBeGreaterThan(tiles));
+    await settle();
+    expect(drawn()).toBe(tiles + 1);
+  });
+
+  it("draws only the title picked when one is picked", async () => {
+    const user = userEvent.setup();
+    renderApp("/movies", library());
+    await screen.findByRole("link", { name: /T60/ });
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const tiles = drawn();
+    await user.click(screen.getByText("T61").closest("a")!);
+    const bar = screen.getByRole("toolbar", { name: "Selection" });
+    expect(within(bar).getByRole("status").textContent).toBe("1 selected");
+    expect(drawn()).toBe(tiles + 1);
   });
 });
