@@ -346,6 +346,16 @@ func (r *Repo) ShowProgress(accountID uid.ID, showIDs []uid.ID, a item.Audience,
 	return r.showProgress(accountID, nil, showIDs, a, limit, offset)
 }
 
+// PlayedShows lists the shows with an episode the account has played.
+func (r *Repo) PlayedShows(accountID uid.ID) ([]uid.ID, error) {
+	rows, err := r.d.Query(`SELECT DISTINCT se.parent_id FROM watch_state w JOIN item ep ON ep.id = w.item_id
+		JOIN item se ON se.id = ep.parent_id WHERE w.account_id = ? AND w.last_played_at IS NOT NULL AND ep.kind = 'episode'`, accountID)
+	return db.Collect(rows, err, func(s db.Scanner) (uid.ID, error) {
+		var id uid.ID
+		return id, db.Wrap(s.Scan(&id))
+	})
+}
+
 // OneShowProgress is ShowProgress of the one show, or db.ErrNotFound when
 // the audience does not see it or it is no show.
 func (r *Repo) OneShowProgress(accountID, showID uid.ID, a item.Audience) (*ShowProgress, error) {

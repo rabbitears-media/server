@@ -268,3 +268,39 @@ func TestShortPositionsDoNotResume(t *testing.T) {
 		t.Fatalf("mark over the floor: %+v", w)
 	}
 }
+
+// PlayedShows lists the show of each episode the account played, once, and
+// no show it only has a state under without a play.
+func TestPlayedShows(t *testing.T) {
+	r, a, b, eps := setup(t)
+	played := func(who uid.ID) []uid.ID {
+		t.Helper()
+		ids, err := r.PlayedShows(who)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ids
+	}
+	if err := r.Save(&watchstate.State{AccountID: a, ItemID: eps[0], Watched: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := played(a); len(got) != 0 {
+		t.Fatalf("a state with no play: %v", got)
+	}
+	at := time.Now().UTC()
+	for _, id := range eps[1:] {
+		if err := r.Save(&watchstate.State{AccountID: a, ItemID: id, LastPlayedAt: &at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := played(a)
+	if len(got) != 1 {
+		t.Fatalf("two episodes of one show played: %v", got)
+	}
+	if p, err := r.ShowProgress(a, got, item.Audience{}, -1, 0); err != nil || len(p) != 1 || p[0].ShowID != got[0] || p[0].Episodes != 3 {
+		t.Fatalf("the id is not the show's: %+v %v", p, err)
+	}
+	if got := played(b); len(got) != 0 {
+		t.Fatalf("another account's plays: %v", got)
+	}
+}

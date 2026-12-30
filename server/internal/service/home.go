@@ -83,14 +83,6 @@ type HomeEntry struct {
 // a kind only does not name; a nil only names every kind.
 func (s *HomeService) Home(v station.Viewer, day time.Time, only []string) ([]HomeRow, error) {
 	wanted := func(kind string) bool { return only == nil || slices.Contains(only, kind) }
-	progress, err := s.watch.ShowProgress(v.ProfileID, nil, v.Audience, -1, 0)
-	if err != nil {
-		return nil, err
-	}
-	byShow := map[uid.ID]*watchstate.ShowProgress{}
-	for _, p := range progress {
-		byShow[p.ShowID] = p
-	}
 	rows := []HomeRow{}
 	add := func(kind string, o *ActiveOccasion, es []HomeEntry, err error) error {
 		if err == nil && len(es) > 0 {
@@ -101,6 +93,7 @@ func (s *HomeService) Home(v station.Viewer, day time.Time, only []string) ([]Ho
 	// Next up leaves out what Continue watching holds, so either needs both.
 	var containers []*ProgressView
 	var resuming []HomeEntry
+	var err error
 	if wanted(HomeContinueWatching) || wanted(HomeNextUp) {
 		if containers, err = s.containers(v); err != nil {
 			return nil, err
@@ -125,7 +118,14 @@ func (s *HomeService) Home(v station.Viewer, day time.Time, only []string) ([]Ho
 		var es []HomeEntry
 		switch r.Kind {
 		case HomeNextUp:
-			es, err = s.nextUp(v, progress, containers, resuming)
+			var played []uid.ID
+			var progress []*watchstate.ShowProgress
+			if played, err = s.watch.PlayedShows(v.ProfileID); err == nil {
+				progress, err = s.showProgress(v, played)
+			}
+			if err == nil {
+				es, err = s.nextUp(v, progress, containers, resuming)
+			}
 			err = add(r.Kind, nil, es, err)
 		case HomeOnNow:
 			es, err = s.onNow(v)
@@ -137,12 +137,12 @@ func (s *HomeService) Home(v station.Viewer, day time.Time, only []string) ([]Ho
 				var ms []*item.Item
 				ms, err = s.items.List(item.Filter{OccasionID: &active[i].ID, Catalog: true, Daily: time.Now().UTC(), Audience: v.Audience, Limit: homeShelf})
 				if err == nil {
-					es, err = s.entries(v, ms, byShow)
+					es, err = s.entries(v, ms)
 				}
 				err = add(r.Kind, &active[i], es, err)
 			}
 		case HomeRecentlyAdded:
-			es, err = s.recent(v, byShow)
+			es, err = s.recent(v)
 			err = add(r.Kind, nil, es, err)
 		case HomeNewVideos:
 			es, err = s.newVideos(v)
@@ -423,7 +423,7 @@ func (s *HomeService) onNow(v station.Viewer) ([]HomeEntry, error) {
 }
 
 // recent is Recently added: movies and shows, newest added first.
-func (s *HomeService) recent(v station.Viewer, byShow map[uid.ID]*watchstate.ShowProgress) ([]HomeEntry, error) {
+func (s *HomeService) recent(v station.Viewer) ([]HomeEntry, error) {
 	var all []*item.Item
 	for _, kind := range []string{item.Movie, item.Show} {
 		some, err := s.items.List(item.Filter{Kind: kind, Catalog: true, Newest: true, Audience: v.Audience, Limit: homeShelf})
@@ -436,10 +436,34 @@ func (s *HomeService) recent(v station.Viewer, byShow map[uid.ID]*watchstate.Sho
 	slices.SortFunc(all, func(a, b *item.Item) int {
 		return cmp.Or(b.AddedAt.Compare(a.AddedAt), slices.Compare(b.ID[:], a.ID[:]))
 	})
-	return s.entries(v, all[:min(len(all), homeShelf)], byShow)
+	return s.entries(v, all[:min(len(all), homeShelf)])
 }
 
-func (s *HomeService) entries(v station.Viewer, items []*item.Item, byShow map[uid.ID]*watchstate.ShowProgress) ([]HomeEntry, error) {
+// showProgress is the viewer's progress through the shows of ids, none
+// for no ids.
+func (s *HomeService) showProgress(v station.Viewer, ids []uid.ID) ([]*watchstate.ShowProgress, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return s.watch.ShowProgress(v.ProfileID, ids, v.Audience, -1, 0)
+}
+
+// entries is the tiles of items, a show's with the viewer's progress.
+func (s *HomeService) entries(v station.Viewer, items []*item.Item) ([]HomeEntry, error) {
+	var shows []uid.ID
+	for _, it := range items {
+		if it.Kind == item.Show {
+			shows = append(shows, it.ID)
+		}
+	}
+	progress, err := s.showProgress(v, shows)
+	if err != nil {
+		return nil, err
+	}
+	byShow := map[uid.ID]*watchstate.ShowProgress{}
+	for _, p := range progress {
+		byShow[p.ShowID] = p
+	}
 	out := []HomeEntry{}
 	for _, it := range items {
 		en, err := s.entry(v, it, byShow)
