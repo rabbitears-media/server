@@ -6,14 +6,12 @@ import {
   keepPreviousData,
   queryOptions,
   useInfiniteQuery,
-  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { MARK_UNWATCHED, MARK_WATCHED } from "@rabbit-ears/core/copy";
 import { ok, paged, type Api, type Schemas } from "@rabbit-ears/core";
 import { artOf } from "@rabbit-ears/core/artwork";
 import { resumeFraction } from "@rabbit-ears/core/data";
-import { favoriteIds } from "@rabbit-ears/core/favorites";
 import { plural, videoSub } from "@rabbit-ears/core/format";
 import type { WatchStep } from "@rabbit-ears/core/watched";
 import { Art, messageOf, toast } from "@rabbit-ears/web-ui";
@@ -29,6 +27,8 @@ export type Sort = Schemas["YouTubeVideoSort"];
 export type VideoQuery = {
   channelId?: string;
   unwatched?: boolean;
+  /** Only the videos the profile starred. */
+  favorite?: boolean;
   sort?: Sort;
 };
 
@@ -120,41 +120,6 @@ export const channelsQuery = (api: Api, sort: Schemas["YouTubeChannelSort"] = "t
 
 const Empty = () => <p className="sub">No videos match.</p>;
 
-/** Few videos are favorites, so all of them load. */
-function AllVideos({ query, favorite }: { query: VideoQuery; favorite: boolean }) {
-  const session = useSession();
-  const { api } = session;
-  const q = useQuery({
-    queryKey: ["youtube", "videos", "all", query, favorite],
-    queryFn: async () => {
-      const [all, starred] = await Promise.all([
-        paged((offset) =>
-          ok(api.GET("/youtube/videos", { params: { query: { ...query, limit: 200, offset } } })),
-        ),
-        favorite ? favoriteIds(session, "video") : undefined,
-      ]);
-      return all.filter((v) => !starred || starred.has(v.id));
-    },
-    placeholderData: keepPreviousData,
-    meta: { watch: (d: Video[]) => videosWatch(query, d) },
-  });
-  useEffect(() => void (q.error && toast(messageOf(q.error))), [q.error]);
-  if (!q.data) return q.error ? null : <p className="sub">Loading</p>;
-  return (
-    <div>
-      {q.data.length ? (
-        <SelectList className="grid vids">
-          {q.data.map((v) => (
-            <VideoTile key={v.id} v={v} withChannel />
-          ))}
-        </SelectList>
-      ) : (
-        <Empty />
-      )}
-    </div>
-  );
-}
-
 /**
  * A grid of videos that reads a page at a time; Show more reads the next. A page that was
  * showing `shown` videos reads on until they are back.
@@ -181,6 +146,8 @@ function PagedVideos({
     getNextPageParam: (p) => p.nextOffset,
     placeholderData: keepPreviousData,
     meta: {
+      // A star changes which videos a favorites list holds.
+      starred: query.favorite ? "video" : undefined,
       watch: (d: { pages: { items: Video[] }[] }) =>
         videosWatch(
           query,
@@ -228,7 +195,7 @@ function PagedVideos({
   );
 }
 
-/** Videos per the query: all of them for the few favorites, else a page at a time. */
+/** Videos per the query, a page at a time; only the profile's favorites when favorite. */
 export function VideoList({
   query,
   withChannel,
@@ -240,10 +207,12 @@ export function VideoList({
   favorite?: boolean;
   shown?: number;
 }) {
-  return favorite ? (
-    <AllVideos query={query} favorite={favorite} />
-  ) : (
-    <PagedVideos query={query} withChannel={withChannel} shown={shown} />
+  return (
+    <PagedVideos
+      query={favorite ? { ...query, favorite } : query}
+      withChannel={withChannel}
+      shown={shown}
+    />
   );
 }
 

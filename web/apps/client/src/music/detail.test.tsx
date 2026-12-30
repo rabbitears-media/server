@@ -157,6 +157,20 @@ describe("album and artist controls", () => {
     expect(music()?.q.current).toBeUndefined();
   });
 
+  it("reads again the song lists the server filters to favorites, and no others, when a star flips", async () => {
+    const view = renderApp(`/album/${uid(100)}`, routes());
+    await waitFor(() => expect(document.querySelector(".tracks .qrow")).toBeTruthy());
+    const probe = (key: string, starred: "song" | "video") =>
+      view.client.fetchQuery({ queryKey: [key], queryFn: () => key, meta: { starred } });
+    await probe("songs", "song");
+    await probe("videos", "video");
+    const stars = () => [...document.querySelectorAll<HTMLButtonElement>(".qrow .star")];
+    await waitFor(() => expect(stars().every((b) => !b.disabled)).toBe(true));
+    await userEvent.setup().click(stars()[0]);
+    await waitFor(() => expect(view.client.getQueryState(["songs"])!.isInvalidated).toBe(true));
+    expect(view.client.getQueryState(["videos"])!.isInvalidated).toBe(false);
+  });
+
   it("shows songs unstarred and enabled when favorites cannot be read", async () => {
     await open(`/album/${uid(100)}`, { ...routes(), [`GET ${favs}`]: () => json({}, 500) });
     const stars = () => [...document.querySelectorAll<HTMLButtonElement>(".qrow .star")];

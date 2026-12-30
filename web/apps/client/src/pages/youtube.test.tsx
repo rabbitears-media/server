@@ -158,20 +158,12 @@ describe("YouTube section", () => {
     expect(localStorage.getItem(`rabbit-ears.sort.${uid(1)}.channels`)).toBe("latest");
   });
 
-  it("reads every video and keeps the favorite ones, never a favorite of another kind, with no In progress filter", async () => {
+  it("asks the server for the favorite videos only, with no In progress filter", async () => {
     renderApp(
       "/youtube?inProgress=1&favorites=1",
       base({
-        [`GET /profiles/${uid(1)}/favorites`]: (_: unknown, url: URL) =>
-          page(
-            url.searchParams.get("kind") === "video"
-              ? [{ itemId: uid(61), kind: "video", createdAt: ts }]
-              : [{ itemId: uid(60), kind: "song", createdAt: ts }],
-          ),
         "GET /youtube/videos": (_: unknown, url: URL) =>
-          url.searchParams.get("offset") === "0"
-            ? { items: [video(60, "First")], nextOffset: 200 }
-            : page([video(61, "Second"), video(62, "Third")]),
+          page(url.searchParams.get("favorite") === "true" ? [video(61, "Second")] : []),
       }),
     );
     await screen.findByRole("link", { name: /Second/ });
@@ -181,13 +173,18 @@ describe("YouTube section", () => {
       "Favorites",
     ]);
     const asked = calls.filter((c) => c.key === "GET /youtube/videos");
-    expect(asked.map((c) => new URLSearchParams(c.query).get("inProgress"))).toEqual([null, null]);
-    expect(calls.find((c) => c.key.endsWith("/favorites"))!.query).toContain("kind=video");
-    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    expect(asked).toHaveLength(1);
+    expect(asked[0].query).not.toContain("inProgress");
+    expect(calls.some((c) => c.key.endsWith("/favorites"))).toBe(false);
     const u = userEvent.setup();
     await u.click(document.querySelector("button.sortb")!);
     await u.click(screen.getByRole("menuitemradio", { name: "Recently played" }));
     await waitFor(() => expect(calls.some((c) => c.query.includes("sort=played"))).toBe(true));
+    expect(
+      new URLSearchParams(calls.findLast((c) => c.query.includes("sort=played"))!.query).get(
+        "favorite",
+      ),
+    ).toBe("true");
   });
 
   it("says when there is nothing, and points an admin at the admin console", async () => {

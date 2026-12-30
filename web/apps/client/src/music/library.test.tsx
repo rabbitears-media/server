@@ -101,7 +101,7 @@ describe("music section", () => {
     expect(location.search).toBe("?favorites=1");
   });
 
-  it("sorts and filters songs on the server by genre, Favorites on the client", async () => {
+  it("sorts and filters songs on the server by genre and Favorites", async () => {
     const songs = () =>
       calls.filter((c) => c.key === "GET /music/songs" && c.query.includes("offset"));
     open("/music?view=songs&favorites=1", {
@@ -116,16 +116,23 @@ describe("music section", () => {
               ]
             : [{ id: uid(3), name: "Bebop" }],
         ),
-      "GET /music/songs": (_: unknown, u: URL) =>
-        u.searchParams.get("limit") === "1"
-          ? { items: [SONGS[0]], total: 4 }
-          : page(u.searchParams.get("genreId") === uid(1) ? SONGS.slice(2) : SONGS),
+      "GET /music/songs": (_: unknown, u: URL) => {
+        if (u.searchParams.get("limit") === "1") return { items: [SONGS[0]], total: 4 };
+        const all = u.searchParams.get("genreId") === uid(1) ? SONGS.slice(2) : SONGS;
+        return page(
+          u.searchParams.get("favorite") === "true"
+            ? all.filter((s) => [uid(2), uid(4)].includes(s.id))
+            : all,
+        );
+      },
     });
     const u = userEvent.setup();
     const rows = () =>
       [...document.querySelectorAll(".tracks .tr b")].map((b) => b.firstChild!.textContent);
     await waitFor(() => expect(rows()).toEqual(["Bodysnatchers", "Reckoner"]));
     expect(new URLSearchParams(songs()[0].query).get("sort")).toBe("title");
+    expect(new URLSearchParams(songs()[0].query).get("favorite")).toBe("true");
+    expect(favAsked()).toHaveLength(0);
     await choose(u, ".sortb", "Popular");
     await until(() => songs().some((c) => c.query.includes("sort=popular")));
     expect(localStorage.getItem(`rabbit-ears.sort.${uid(1)}.songs`)).toBe("popular");
@@ -138,6 +145,7 @@ describe("music section", () => {
     await u.click(screen.getByRole("menuitemradio", { name: "Rock" }));
     await waitFor(() => expect(rows()).toEqual(["Reckoner"]));
     expect(new URLSearchParams(songs().at(-1)!.query).get("genreId")).toBe(uid(1));
+    expect(new URLSearchParams(songs().at(-1)!.query).get("favorite")).toBe("true");
     expect(calls.filter((c) => c.key === "GET /music/albums")).toEqual([]);
     expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({
       view: "songs",

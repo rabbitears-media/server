@@ -230,8 +230,8 @@ export function ArtistsView() {
 const PAGE = 200;
 
 /**
- * Songs a page at a time; Show more reads the next. Favorites are kept on the client, so with
- * them on every page is read; a page that was showing `shown` songs reads on until they are back.
+ * Songs a page at a time; Show more reads the next. With Favorites on the server lists only the
+ * songs starred; a page that was showing `shown` songs reads on until they are back.
  */
 export function SongsView() {
   const { api, profile } = useSession();
@@ -254,7 +254,12 @@ export function SongsView() {
     sorts: SONG_SORTS,
   };
   const { state, applied: s, change } = useControls(spec, profile.id);
-  const query = { sort: s.sort as Schemas["MusicSongSort"], genreId: s.pick };
+  const favorites = s.on.has("favorites");
+  const query = {
+    sort: s.sort as Schemas["MusicSongSort"],
+    genreId: s.pick,
+    favorite: favorites || undefined,
+  };
   const songs = useInfiniteQuery({
     queryKey: ["music", "songs", query],
     queryFn: ({ pageParam }) =>
@@ -267,29 +272,30 @@ export function SongsView() {
     getNextPageParam: (p) => p.nextOffset,
     placeholderData: keepPreviousData,
     // Popular orders by the plays of each song.
-    meta: { live: ["library"], watch: () => (query.sort === "popular" ? "aggregate" : undefined) },
+    meta: {
+      live: ["library"],
+      starred: favorites ? "song" : undefined,
+      watch: () => (query.sort === "popular" ? "aggregate" : undefined),
+    },
   });
-  // Whether the library has any song, which a genre's empty answer does not say.
+  // Whether the library has any song, which a genre's or Favorites' empty answer does not say.
   const total = useQuery({
     queryKey: ["music", "songs", "total"],
     queryFn: async () =>
       (await ok(api.GET("/music/songs", { params: { query: { limit: 1 } } }))).total,
-    enabled: !!s.pick,
+    enabled: !!s.pick || favorites,
     meta: { live: ["library"] },
   }).data;
-  const fav = useFavoritesFilter("song", s);
   const all = songs.data?.pages.flatMap((p) => p.items);
   const { hasNextPage, isFetching, fetchNextPage } = songs;
   // Only the first list read restores the rows a redraw was showing.
   const [first] = useState(() => JSON.stringify(query));
   const restoring = wasShown > 0 && JSON.stringify(query) === first;
-  const everything = s.on.has("favorites");
   const loaded = all?.length ?? 0;
   useEffect(() => {
-    if ((everything || (restoring && loaded < wasShown)) && hasNextPage && !isFetching)
-      void fetchNextPage();
-  }, [everything, restoring, loaded, wasShown, hasNextPage, isFetching, fetchNextPage]);
-  const shown = all?.filter((x) => fav.keeps(x.id)) ?? [];
+    if (restoring && loaded < wasShown && hasNextPage && !isFetching) void fetchNextPage();
+  }, [restoring, loaded, wasShown, hasNextPage, isFetching, fetchNextPage]);
+  const shown = all ?? [];
   // A song plays in a queue of the whole list, so the pages not yet read are read first.
   const unread = songs.data?.pages.at(-1)?.nextOffset;
   const playFrom = async (i: number) => {
@@ -304,13 +310,13 @@ export function SongsView() {
                 ),
               unread,
             );
-      play([...shown, ...rest.filter((x) => fav.keeps(x.id))], i, "Songs", "/music?view=songs");
+      play([...shown, ...rest], i, "Songs", "/music?view=songs");
     } catch (x) {
       toast(messageOf(x));
     }
   };
   const sel = useSelection(shown.map((x) => x.id));
-  const empty = !s.pick ? songs.data?.pages[0].total === 0 : total === 0;
+  const empty = !s.pick && !favorites ? songs.data?.pages[0].total === 0 : total === 0;
   return (
     <Frame
       label="Songs"
@@ -321,7 +327,7 @@ export function SongsView() {
         <p className="err" role="alert">
           {songs.error.message}
         </p>
-      ) : !all || fav.loading || (everything && hasNextPage) || (s.pick && total === undefined) ? (
+      ) : !all || ((s.pick || favorites) && total === undefined) ? (
         <p className="sub">Loading</p>
       ) : empty ? (
         <Empty />

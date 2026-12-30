@@ -10,6 +10,7 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
 import type { Api } from "@rabbit-ears/core";
+import type { FavoriteKind } from "@rabbit-ears/core/favorites";
 import { follow, type LiveEvent, type LiveKind } from "@rabbit-ears/core/live";
 import { documentVisibility } from "@rabbit-ears/web-ui";
 
@@ -32,6 +33,8 @@ declare module "@tanstack/react-query" {
        * station's program airing is "aired", not "station": only what shows what is on follows it.
        */
       live?: readonly (Exclude<LiveKind, WatchKind> | "aired")[];
+      /** The kind of item whose stars decide what the query lists; starring or unstarring one reads it again. */
+      starred?: FavoriteKind;
       /** What of watching the query shows, from its data; none, as absent, and watching never reads it again. */
       watch?: (data: never) => WatchScope | undefined;
     };

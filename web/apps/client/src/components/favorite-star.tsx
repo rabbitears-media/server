@@ -40,13 +40,16 @@ export function FavoriteStar({
   const on = !!ids?.has(id);
   const flip = useMutation({
     mutationFn: () => setFavorite(session, id, !on),
-    onSuccess: () =>
+    onSuccess: () => {
       qc.setQueryData<Ids>(starredQuery(session, kind).queryKey, (was) => {
         const next = new Set(was);
         if (on) next.delete(id);
         else next.add(id);
         return next;
-      }),
+      });
+      // A list the server filters to favorites holds one more or one less.
+      void qc.invalidateQueries({ predicate: (q) => q.meta?.starred === kind });
+    },
     onError: (x) => toast(messageOf(x)),
   });
   return (
