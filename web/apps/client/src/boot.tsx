@@ -149,6 +149,9 @@ function SignedIn({
       predicate: (q) => !["me", "health", "who-lock"].includes(String(q.queryKey[0])),
     });
   }, [qc]);
+  // Held in a ref: the router's navigate changes with every route, and the session must not.
+  const go = useRef(navigate);
+  useEffect(() => void (go.current = navigate));
   const session: Session = useMemo(
     () => ({
       api,
@@ -157,9 +160,10 @@ function SignedIn({
       profile,
       signOut,
       reload,
-      switchProfile: () => void navigate(`/who?then=${encodeURIComponent(pathname)}`),
+      // Read at the call, so the value does not change with every navigation.
+      switchProfile: () => void go.current(`/who?then=${encodeURIComponent(location.pathname)}`),
     }),
-    [api, me, health, profile, signOut, reload, navigate, pathname],
+    [api, me, health, profile, signOut, reload],
   );
 
   // At the page load, the device stays its active profile when its adult chose Remember profile

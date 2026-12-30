@@ -2,12 +2,26 @@
 // lock, against a mocked API.
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApi } from "@rabbit-ears/core";
 import { uid } from "@rabbit-ears/core/uid";
 import { profileTabs } from "./device";
 import { music, musicFor } from "./music/engine";
 import { acct, calls, health, json, me, page, renderApp, shell, ts, until } from "./test-support";
+
+// Every session value any component has read.
+const seen = vi.hoisted(() => new Set<unknown>());
+vi.mock("./session", async (orig) => {
+  const m = await orig<typeof import("./session")>();
+  return {
+    ...m,
+    useSession: () => {
+      const s = m.useSession();
+      seen.add(s);
+      return s;
+    },
+  };
+});
 
 const token = () => localStorage.getItem("rabbit-ears.admin.token");
 
@@ -381,6 +395,22 @@ describe("the shell", () => {
     const u = userEvent.setup();
     await u.click(await screen.findByRole("button", { name: /Helga/ }));
     expect(screen.getByRole("menuitem", { name: "Admin" }).getAttribute("href")).toBe("/admin/");
+  });
+
+  it("keeps one session value across navigation, and switches profile from where it is", async () => {
+    renderApp("/", shell());
+    const u = userEvent.setup();
+    await screen.findByRole("navigation", { name: "Library" });
+    seen.clear();
+    await u.click(screen.getByRole("link", { name: "Stations" }));
+    await until(() => location.pathname === "/stations");
+    await u.click(screen.getByRole("link", { name: "Movies" }));
+    await until(() => location.pathname === "/movies");
+    expect(seen.size).toBe(1);
+    await u.click(screen.getByRole("button", { name: /Helga/ }));
+    await u.click(screen.getByRole("menuitem", { name: "Switch profile" }));
+    await until(() => location.pathname === "/who");
+    expect(new URLSearchParams(location.search).get("then")).toBe("/movies");
   });
 
   it("signs out from the profile menu", async () => {
