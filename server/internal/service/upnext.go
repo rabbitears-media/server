@@ -69,7 +69,7 @@ func (s *UpNextService) After(who *account.Account, it *item.Item, p *playlist.P
 			}
 		}
 		if out.Item == nil {
-			row, at, ok, err := s.NextRow(p.ID, it.ID, index, a)
+			row, at, ok, err := s.NextRow(p.ID, it.ID, index, browsing)
 			if err != nil || !ok {
 				return nil, err
 			}

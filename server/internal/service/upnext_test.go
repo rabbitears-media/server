@@ -117,6 +117,22 @@ func TestAfterInAPlaylist(t *testing.T) {
 	wantNothing(t, got, err)
 }
 
+// An adult hiding kids' content gets the next row of the play order they
+// browse, its index in that order, and never a kids' title it hides.
+func TestAfterInAPlaylistSkipsHiddenKidsContent(t *testing.T) {
+	a := newAiring(t)
+	rows, err := a.s.Playlists.Repo().PlayOrder(a.playlist.ID, item.Audience{}, -1, 0)
+	a.must(err)
+	lantern, harbor := rows[0].ItemID, rows[1].ItemID
+	p := a.playlistOf("Mixed", lantern, a.film("Cartoon", "G", 80), harbor)
+	l, err := a.s.Items.Repo().Get(lantern)
+	a.must(err)
+	a.owner.HideKidsContent = true
+	zero, one := 0, 1
+	got, err := a.s.UpNext.After(a.owner, l, p, nil, &zero)
+	wantNext(t, got, err, harbor, &one)
+}
+
 func TestAfterAnItemNotInThePlaylistIsNothing(t *testing.T) {
 	a, _, _, _ := upNext(t)
 	other := a.film("Other", "PG", 90)
