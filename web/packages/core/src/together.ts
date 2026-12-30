@@ -228,10 +228,17 @@ export class Sync {
 
   private take(wt: Together) {
     if (this.stopped || wt.version < this.wt.version) return;
+    const was = this.wt;
     this.wt = wt;
     if (wt.status === "ended") this.stop();
     else this.follow();
-    this.changed(wt);
+    // Hold rows turn not_responding, and members not present, with no new version.
+    if (
+      wt.version !== was.version ||
+      wt.status !== was.status ||
+      JSON.stringify([wt.hold, wt.members]) !== JSON.stringify([was.hold, was.members])
+    )
+      this.changed(wt);
   }
 
   /** Applies the shared state at its instant, or now if that has passed. */

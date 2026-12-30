@@ -8,10 +8,11 @@ import {
   listed,
   others,
   Sync,
+  type HoldRow,
   type Port,
   type Together,
 } from "./together";
-import { type Handler, calls, mockFetch } from "./test-support";
+import { type Handler, calls, json, mockFetch } from "./test-support";
 import { uid } from "./uid";
 
 const until = (f: () => unknown, timeout = 4000) =>
@@ -332,6 +333,42 @@ describe("Sync", () => {
         20_000, 2_000,
       ]);
     });
+  });
+
+  it("tells of an answer only when its version, status, hold or members changed", async () => {
+    const hold = (status: HoldRow["status"]) => ({
+      hold: {
+        id: HOLD,
+        positionMs: 0,
+        devices: [{ accountId: uid(1), name: "Bea", status, thisDevice: true }],
+      },
+    });
+    const gone = { ...HELGA, present: false };
+    let answer: Together | undefined = wt(hold("opening"));
+    const { s, seen } = sync(wt(hold("opening")), {
+      [`GET /watch-together/${uid(3)}`]: () =>
+        answer ?? json({ code: "not_found", message: "gone" }, 404),
+    });
+    await s.poll();
+    expect(seen).toEqual([]);
+    // A hold row turns not_responding, and a member not present, with no new version.
+    answer = wt(hold("not_responding"));
+    await s.poll();
+    answer = wt({ ...hold("not_responding"), members: [gone, BEA] });
+    await s.poll();
+    await s.poll();
+    answer = wt({ ...hold("not_responding"), members: [gone, BEA], version: 2 });
+    await s.poll();
+    answer = undefined;
+    await s.poll();
+    expect(
+      seen.map((w) => [w.version, w.status, w.hold?.devices[0].status, w.members[0].present]),
+    ).toEqual([
+      [1, "joined", "not_responding", true],
+      [1, "joined", "not_responding", false],
+      [2, "joined", "not_responding", false],
+      [2, "ended", "not_responding", false],
+    ]);
   });
 
   it("aborts its held poll when it stops", async () => {
