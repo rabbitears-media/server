@@ -27,8 +27,11 @@ export type WatchScope = "aggregate" | readonly string[] | { beyond: readonly st
 declare module "@tanstack/react-query" {
   interface Register {
     queryMeta: {
-      /** The kinds of live event, other than watching, that change what the query answers. */
-      live?: readonly Exclude<LiveKind, WatchKind>[];
+      /**
+       * The kinds of live event, other than watching, that change what the query answers. A
+       * station's program airing is "aired", not "station": only what shows what is on follows it.
+       */
+      live?: readonly (Exclude<LiveKind, WatchKind> | "aired")[];
       /** What of watching the query shows, from its data; none, as absent, and watching never reads it again. */
       watch?: (data: never) => WatchScope | undefined;
     };
@@ -78,7 +81,9 @@ export function invalidateFor(
   later: Map<string, ReturnType<typeof setTimeout>> = new Map(),
 ) {
   if (!events.length) return qc.invalidateQueries();
-  const kinds = new Set(events.map((e) => e.kind));
+  const kinds = new Set(
+    events.map((e) => (e.kind === "station" && e.change === "aired" ? "aired" : e.kind)),
+  );
   const watched = events.filter((e) => (WATCH as readonly string[]).includes(e.kind));
   const due = new Set<Query>();
   for (const q of qc.getQueryCache().getAll()) {

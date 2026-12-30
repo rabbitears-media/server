@@ -166,7 +166,7 @@ function useHome() {
     queryFn: () => read(),
     // A title the watching rows do not show may enter them: Home is read for it as an aggregate list.
     meta: {
-      live: ["station", "library"],
+      live: ["station", "aired", "library"],
       watch: (rows: Row[]) => ({ beyond: [...watchingIds(rows)] }),
     },
   }).data;

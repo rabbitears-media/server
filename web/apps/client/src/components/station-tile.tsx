@@ -18,7 +18,7 @@ import { StatusMarks } from "./status-marks";
 
 type Kind = Schemas["PlaylistKind"];
 
-/** A station kind's stations, or every kind's; read again when a station changes. */
+/** A station kind's stations, or every kind's; read again when a station or what is on changes. */
 export function useStations(kind?: Kind) {
   const { api } = useSession();
   return useSuspenseQuery({
@@ -27,7 +27,7 @@ export function useStations(kind?: Kind) {
       paged((offset) =>
         ok(api.GET("/stations", { params: { query: { kind, limit: 200, offset } } })),
       ),
-    meta: { live: ["station", "playlist"] },
+    meta: { live: ["station", "aired", "playlist"] },
   }).data;
 }
 

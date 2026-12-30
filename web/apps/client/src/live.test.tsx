@@ -21,7 +21,7 @@ afterEach(() => {
 /** A query in view, as a mounted page holds it; hold() lets go as leaving the page does. */
 async function show(
   name: string,
-  meta: { live?: ["library"]; watch?: (data: never) => WatchScope },
+  meta: { live?: ("library" | "station" | "aired")[]; watch?: (data: never) => WatchScope },
 ) {
   const o = new QueryObserver(qc, {
     queryKey: [name],
@@ -77,6 +77,17 @@ describe("queries without a watch scope", () => {
     expect(page.read()).toBe(1);
     await batch([ev({ kind: "library" })]);
     expect(page.read()).toBe(2);
+  });
+});
+
+describe("station queries", () => {
+  it("read again on a program airing only when they show what is on", async () => {
+    const onNow = await show("on-now", { live: ["station", "aired"] });
+    const schedule = await show("schedule", { live: ["station"] });
+    await batch([ev({ kind: "station", change: "aired", stationId: "s" })]);
+    expect([onNow.read(), schedule.read()]).toEqual([2, 1]);
+    await batch([ev({ kind: "station", stationId: "s" })]);
+    expect([onNow.read(), schedule.read()]).toEqual([3, 2]);
   });
 });
 

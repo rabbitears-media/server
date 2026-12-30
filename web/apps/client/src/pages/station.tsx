@@ -53,6 +53,7 @@ function SongSchedule({ stationId, on }: { stationId: string; on?: Program }) {
       ),
     initialPageParam: 0,
     getNextPageParam: (p) => p.nextOffset,
+    // Not "aired": a song airing changes nothing read from since, and the page marks what is on.
     meta: { live: ["station", "playlist"] },
   });
   if (!q.data)
@@ -110,7 +111,7 @@ export default function StationPage() {
         : undefined;
       return { s, programs, playlist };
     },
-    meta: { live: ["station", "playlist"] },
+    meta: { live: ["station", "aired", "playlist"] },
   });
   const { s, programs, playlist: pl } = data;
   const refresh = () => qc.invalidateQueries({ queryKey: ["station", stationId] });
