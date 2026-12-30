@@ -1,5 +1,5 @@
 // Now playing, opened from the mini player: the song and the Up next queue, or a station's.
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { NEXT_UP } from "@rabbit-ears/core/copy";
 import { audioDetails, join, minutes, plural } from "@rabbit-ears/core/format";
@@ -80,12 +80,46 @@ function ArtSquare({
   );
 }
 
+/** The songs of Up next drawn at first, and added by each Show more. */
+const WINDOW = 100;
+
+/** One song of Up next, at queue index i and row k; it redraws only when its song or place does. */
+const UpRow = memo(function UpRow({
+  m,
+  song,
+  i,
+  k,
+  reorder,
+}: {
+  m: Music;
+  song: Song;
+  i: number;
+  k: number;
+  reorder: ReturnType<typeof useReorder>;
+}) {
+  return (
+    <SongRow
+      art={<AlbumArt id={song.albumId} src={song.posterUrl} cls="sq36" />}
+      title={song.title}
+      sub={song.artistName}
+      ms={song.durationMs}
+      onPlay={() => void m.jump(i)}
+      onRemove={() => m.remove(i)}
+      reorder={reorder.props(k)}
+    />
+  );
+});
+
 function SongNow({ m }: { m: Music }) {
   const s = m.q.current!;
   const { profile } = useSession();
   // Whether the art shows the file details; a visit to the page starts on the art.
   const [open, setOpen] = useState(false);
-  const up = m.q.upNext.map((song, k) => ({ song, i: m.q.index + 1 + k }));
+  const up = m.q.upNext;
+  const first = m.q.index + 1;
+  // Rows drawn; a song moved or focused past them draws more.
+  const [drawn, setDrawn] = useState(WINDOW);
+  const rows = Math.min(drawn, up.length);
   // After a move by key, the focus follows the row.
   const focusAt = useRef(-1);
   const list = useRef<HTMLOListElement>(null);
@@ -96,9 +130,10 @@ function SongNow({ m }: { m: Music }) {
   });
   const reorder = useReorder(up.length, (from, to) => {
     focusAt.current = to;
-    m.move(up[from].i, up[to].i);
+    setDrawn((n) => Math.max(n, to + 1));
+    m.move(first + from, first + to);
   });
-  const last = up.at(-1)?.song;
+  const last = up.at(-1);
   const adult = profile.kind === "adult";
   return (
     <>
@@ -146,22 +181,25 @@ function SongNow({ m }: { m: Music }) {
           </div>
           {up.length ? (
             <ol className="tracks" ref={list}>
-              {up.map(({ song, i }, k) => (
-                <SongRow
-                  key={`${i}-${song.id}`}
-                  art={<AlbumArt id={song.albumId} src={song.posterUrl} cls="sq36" />}
-                  title={song.title}
-                  sub={song.artistName}
-                  ms={song.durationMs}
-                  onPlay={() => void m.jump(i)}
-                  onRemove={() => m.remove(i)}
-                  reorder={reorder.props(k)}
+              {up.slice(0, rows).map((song, k) => (
+                <UpRow
+                  key={`${first + k}-${song.id}`}
+                  m={m}
+                  song={song}
+                  i={first + k}
+                  k={k}
+                  reorder={reorder}
                 />
               ))}
             </ol>
           ) : (
             <p className="sub">Nothing up next.</p>
           )}
+          {rows < up.length ? (
+            <button type="button" className="btn s more" onClick={() => setDrawn(rows + WINDOW)}>
+              {`Show more (${up.length - rows} left)`}
+            </button>
+          ) : null}
           {last ? (
             <p className="sub">
               Drag a song to reorder. The queue {m.q.repeat ? "starts over" : "ends"} after{" "}
