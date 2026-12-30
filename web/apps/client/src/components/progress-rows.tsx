@@ -24,6 +24,12 @@ export function ProgressRows({
   const session = useSession();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  // What shows the container's progress: its page, and Home's continue-watching rows.
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: [container.kind, container.id] }),
+      qc.invalidateQueries({ queryKey: ["home"] }),
+    ]);
   return (
     <>
       {first ? (
@@ -48,7 +54,7 @@ export function ProgressRows({
               itemId: progress.itemId!,
               skip: true,
             });
-            await qc.invalidateQueries();
+            await refresh();
           }}
         >
           Skip to next
@@ -57,7 +63,7 @@ export function ProgressRows({
       <MenuItem
         onSelect={async () => {
           await clearProgress(session, container);
-          await qc.invalidateQueries();
+          await refresh();
         }}
       >
         Clear progress

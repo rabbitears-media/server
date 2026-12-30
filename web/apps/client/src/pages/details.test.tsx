@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
 import { invalidateFor } from "../live";
-import { calls, item, json, me, none, page, renderApp, shell, ts } from "../test-support";
+import { calls, item, json, me, none, page, renderApp, shell, ts, until } from "../test-support";
 
 vi.mock("../player/device", async (orig) => ({
   ...(await orig<typeof import("../player/device")>()),
@@ -810,12 +810,17 @@ describe("collection page", () => {
     expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual([null, null, "true"]);
     const menu = await openMore(u);
     expect(labels(menu).slice(0, 3)).toEqual(["Start over", "Skip to next", "Clear progress"]);
+    const count = (key: string) => calls.filter((c) => c.key === key).length;
+    const [meReads, collectionReads] = [count("GET /me"), count(`GET /collections/${C}`)];
     await u.click(within(menu).getByRole("menuitem", { name: "Skip to next" }));
     await waitFor(() =>
       expect(sent(`PUT ${P}/collections/${C}/progress`)).toEqual([
         { index: 2, itemId: uid(63), restart: false, skip: true },
       ]),
     );
+    // Only what shows the collection's progress is read again.
+    await until(() => count(`GET /collections/${C}`) > collectionReads);
+    expect(count("GET /me")).toBe(meReads);
     await u.click(await screen.findByRole("button", { name: "More" }));
     await u.click(screen.getByRole("menuitem", { name: "Start over" }));
     await waitFor(() => expect(here()).toBe(`/play/${uid(61)}?collection=${C}&pos=0`));
