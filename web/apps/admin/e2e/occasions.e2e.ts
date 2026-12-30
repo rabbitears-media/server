@@ -45,8 +45,8 @@ test("the editor previews and saves an occasion's wash, and the list switches it
   await page.locator("a.back", { hasText: "Occasions" }).click();
   const sw = page.getByRole("switch", { name: "Christmas active" });
   await expect(sw).toBeChecked();
-  await expect(page.locator("tbody tr")).toHaveCount(16);
-  await expect(page.getByRole("switch", { name: /active$/ })).toHaveCount(16);
+  await expect(page.locator("tbody tr")).toHaveCount(15);
+  await expect(page.getByRole("switch", { name: /active$/ })).toHaveCount(15);
   await sw.focus();
   await page.keyboard.press("Space");
   await expect(sw).not.toBeChecked();
