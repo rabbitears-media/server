@@ -19,11 +19,13 @@ export const WATCH = ["watch_state", "playback", "progress"] as const;
 type WatchKind = (typeof WATCH)[number];
 
 /**
- * What a query shows of watching: the ids of its titles, containers and playlists, or
- * "aggregate". `beyond` ids: the page refreshes events on those ids itself, as through
- * useLiveEvents, and the query is read as an aggregate one for any other.
+ * What a query shows of watching: the ids of its titles, containers and playlists (a set, when
+ * a long list holds one across batches), or "aggregate". `beyond` ids: the page refreshes events
+ * on those ids itself, as through useLiveEvents, and the query is read as an aggregate one for
+ * any other.
  */
-export type WatchScope = "aggregate" | readonly string[] | { beyond: readonly string[] };
+export type WatchScope =
+  "aggregate" | readonly string[] | ReadonlySet<string> | { beyond: readonly string[] };
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -99,7 +101,7 @@ export function invalidateFor(
       const scope = (q.meta.watch as (data: unknown) => WatchScope | undefined)(q.state.data);
       if (!scope) continue;
       if (scope !== "aggregate" && !("beyond" in scope)) {
-        const ids = new Set(scope);
+        const ids = "has" in scope ? scope : new Set(scope);
         if (watched.some((e) => touches(e, ids))) due.add(q);
         continue;
       }

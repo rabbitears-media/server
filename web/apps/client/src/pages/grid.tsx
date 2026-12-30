@@ -27,6 +27,14 @@ import { useSession } from "../session";
 type Kind = "tv" | "movies";
 type Item = Schemas["Item"];
 
+const shownIds = new WeakMap<Item[], ReadonlySet<string>>();
+/** The ids of a list, built once per list: every watch batch asks for them. */
+const idsOf = (all: Item[]) => {
+  let ids = shownIds.get(all);
+  if (!ids) shownIds.set(all, (ids = new Set(all.map((i) => i.id))));
+  return ids;
+};
+
 const SORTS = ["Recently added", "Title", "Released", "Last watched"];
 
 /** Links from before the For pick carried the Kids toggle. */
@@ -134,7 +142,7 @@ function Library({ kind }: { kind: Kind }) {
         meta: {
           watch: () => {
             const all = qc.getQueryData<{ all: Item[] }>(listKey)?.all;
-            return tv || byWatching.current || !all ? "aggregate" : all.map((i) => i.id);
+            return tv || byWatching.current || !all ? "aggregate" : idsOf(all);
           },
         },
       },

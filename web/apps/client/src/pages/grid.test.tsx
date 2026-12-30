@@ -796,6 +796,16 @@ describe("drawing only what changed", () => {
     expect(drawn()).toBe(tiles + 1);
   });
 
+  it("gives the watch scope of one library list as the same set each time", async () => {
+    const { client } = renderApp("/movies", library());
+    await screen.findByRole("link", { name: /T60/ });
+    const q = client.getQueryCache().find({ queryKey: ["grid-watch", "movie", uid(1)] })!;
+    const scope = q.meta!.watch as (data: unknown) => unknown;
+    const first = scope(q.state.data);
+    expect([...(first as Set<string>)]).toEqual(trio.map((i) => i.id));
+    expect(scope(q.state.data)).toBe(first);
+  });
+
   it("draws only the title picked, and arranges nothing again, when one is picked", async () => {
     const user = userEvent.setup();
     renderApp("/movies", library());

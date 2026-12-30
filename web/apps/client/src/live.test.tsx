@@ -54,6 +54,21 @@ describe("item-scoped queries", () => {
     expect(page.read()).toBe(2);
   });
 
+  it("take the ids as a set, which is used as it is", async () => {
+    // A scope that held its own set is not copied each batch.
+    class Held extends Set<string> {
+      override [Symbol.iterator](): SetIterator<string> {
+        throw new Error("copied");
+      }
+    }
+    const held = new Held(["a", "b"]);
+    const page = await show("movie", { watch: () => held });
+    await batch([ev({ kind: "watch_state", itemId: "z" })]);
+    expect(page.read()).toBe(1);
+    await batch([ev({ kind: "watch_state", itemId: "b" })]);
+    expect(page.read()).toBe(2);
+  });
+
   it("match a container's progress by its collection or playlist id", async () => {
     const page = await show("coll", { watch: () => ["c1"] });
     await batch([ev({ kind: "progress", playlistId: "p9" })]);
