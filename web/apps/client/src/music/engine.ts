@@ -158,6 +158,7 @@ export class Music {
     void this.pb?.end(this.ms(), true).catch(() => {});
     this.pb = undefined;
     this.detach();
+    this.unfollow();
     this.station = undefined;
     this.error = "";
     this.changed();
@@ -226,7 +227,7 @@ export class Music {
     this.error = "";
     const song = this.q.current;
     this.changed();
-    if (!song) return;
+    if (!song) return this.unfollow();
     const pb = new Playback(this.api, {
       profileId: this.profileId,
       itemId: song.id,
@@ -264,6 +265,11 @@ export class Music {
       browserTarget(),
     );
     return true;
+  }
+
+  private unfollow() {
+    this.unwatch?.();
+    this.unwatch = undefined;
   }
 
   private async attach(s: Stream) {

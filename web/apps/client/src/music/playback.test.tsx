@@ -350,6 +350,29 @@ describe("the music engine, mini player and Now playing", () => {
     await waitFor(() => expect(mini()).toBeNull());
   });
 
+  it("follows display, audio and network changes only while something plays", async () => {
+    const added = vi.spyOn(window, "addEventListener");
+    const removed = vi.spyOn(window, "removeEventListener");
+    const watching = () => added.mock.calls.filter(([e]) => e === "resize").map(([, f]) => f);
+    const dropped = (f: unknown) => removed.mock.calls.some(([e, g]) => e === "resize" && g === f);
+    try {
+      const u = await albumPage();
+      await play(u);
+      await until(() => watching().length === 1);
+      await u.click(within(mini()!).getByRole("button", { name: "Stop" }));
+      expect(dropped(watching()[0])).toBe(true);
+
+      await u.click(document.querySelectorAll<HTMLElement>(".tracks .tr")[3]);
+      await until(() => watching().length === 2);
+      music()!.audio.dispatchEvent(new Event("ended"));
+      await waitFor(() => expect(mini()).toBeNull());
+      expect(dropped(watching()[1])).toBe(true);
+    } finally {
+      added.mockRestore();
+      removed.mockRestore();
+    }
+  });
+
   it("seeks, mutes and sets the volume from the mini player, and remembers the volume", async () => {
     const u = await albumPage();
     await play(u);
