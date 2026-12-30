@@ -89,11 +89,22 @@ func NewHandler(version string, svc *service.Services) (http.Handler, error) {
 	inner := api.HandlerWithOptions(strict, api.StdHTTPServerOptions{BaseURL: BasePath, ErrorHandlerFunc: badRequest})
 	s.replay = g.wrap(inner)
 	mux := http.NewServeMux()
-	mux.Handle("/", gzipJSON(s.replay))
+	mux.Handle("/", gzipJSON(noStore(s.replay)))
 	(&streams{svc}).register(mux)
 	(&downloadFiles{svc}).register(mux)
 	(&extProxy{svc, g}).register(mux)
 	return castCORS(mux), nil
+}
+
+// noStore keeps client HTTP caches from storing an answer whose operation
+// sets no Cache-Control of its own, as no JSON answer does: with no
+// validator, a stored copy could only be served stale. An operation's own
+// header, as on images, replaces it.
+func noStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // castOpen are the paths a Cast receiver's page, of another origin, calls:
