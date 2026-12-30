@@ -621,11 +621,14 @@ export function Player({
         // The forward buffer is the server's goal by length alone: hls.js's
         // size cap would stop a high bitrate short of it and run a low one
         // past it. The browser's own quota still bounds what is held.
+        // Played video is let go 90 s behind: the longest skip back (60 s) lands in what is held,
+        // and a seek further back fetches again what the server still keeps.
         const goal = s.bufferGoalSeconds;
         const x = new Hls({
           startPosition: start,
           autoStartLoad: false,
           testBandwidth: false,
+          backBufferLength: 90,
           ...(goal ? { maxBufferLength: goal, maxBufferSize: 0 } : {}),
         });
         hls = x;
