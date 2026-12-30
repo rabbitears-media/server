@@ -82,7 +82,8 @@ const key = (k: string, init: KeyboardEventInit = {}, on: Element = document.bod
     () => void on.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...init })),
   );
 const fire = (type: string) => act(() => void video().dispatchEvent(new Event(type)));
-const started = () => until(() => document.querySelector(".player video"));
+// The player's listeners, timers and keys are installed with the stream's attach, not its first draw.
+const started = () => until(() => document.querySelector(".player video")?.getAttribute("src"));
 const opts = (menu: string) =>
   [...document.querySelectorAll(`.menu.${menu} .opt b`)].map((o) => o.textContent);
 const segment = (n: number, kind: string, startMs: number, endMs: number) => ({
@@ -184,8 +185,6 @@ describe("the session", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     play(`/play/${uid(5)}`);
     await started();
-    // Its timers are set once the stream is attached.
-    await until(() => video().getAttribute("src"));
     let paused = false;
     Object.defineProperty(video(), "paused", { configurable: true, get: () => paused });
     const sent = () => count(`PUT /playback/sessions/${uid(7)}/throughput`);
@@ -219,7 +218,6 @@ describe("the session", () => {
         gone ? json({ code: "not_found", message: "gone" }, 404) : none(),
     });
     await started();
-    await until(() => video().getAttribute("src"));
     n = 8;
     let paused = false;
     Object.defineProperty(video(), "paused", { configurable: true, get: () => paused });
@@ -326,7 +324,7 @@ describe("controls", () => {
         stream: stream({ mediaFileId: uid(9), sidecars }),
       },
     });
-    await until(() => document.querySelector(".menu.subs"));
+    await started();
   };
 
   it("lists the subtitles and the length of the file in play", async () => {
@@ -383,7 +381,6 @@ describe("controls", () => {
     try {
       const fr = acct(1, "Helga", "adult", { audioLanguage: "fra" });
       await subtitled(`/play/${uid(5)}`, [], { ...me(1), profiles: [fr] });
-      await until(() => video().getAttribute("src"));
       fire("loadedmetadata");
       expect(tracks.map((t) => t.enabled)).toEqual([false, true]);
     } finally {
@@ -509,8 +506,7 @@ describe("controls", () => {
       "POST /playback/sessions": () => json(stream({ mediaFileId: uid(9) }), 201),
     });
     await started();
-    // Its listeners are on once the stream is attached, and it has settled a moment later.
-    await until(() => video().getAttribute("src"));
+    // It has settled a moment later.
     await act(() => new Promise((r) => setTimeout(r, 20)));
     Object.defineProperty(video(), "paused", { configurable: true, get: () => false });
     const head = playhead();
@@ -684,6 +680,7 @@ describe("what comes next", () => {
   it("counts down to the next title, and leaving cancels it", async () => {
     play(`/play/${uid(5)}`, upNext());
     await until(() => screen.queryByRole("button", { name: "Next" }));
+    await started();
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     fire("ended");
     expect(document.querySelector(".upnext")!.textContent).toContain("Next up: T22 in 10s");
@@ -703,6 +700,7 @@ describe("what comes next", () => {
       [`GET /profiles/${uid(1)}/playlists/${uid(9)}`]: { name: "Binge", itemCount: 4 },
     });
     await until(() => screen.queryByRole("button", { name: "Next" }));
+    await started();
     expect(calls.find((c) => c.key === "POST /playback/sessions")!.body).toMatchObject({
       itemId: uid(5),
       playlistId: uid(9),
@@ -730,6 +728,7 @@ describe("what comes next", () => {
       [`PUT /profiles/${uid(1)}/preferences`]: (b: unknown) => b,
     });
     await until(() => screen.queryByRole("button", { name: "Next" }));
+    await started();
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     fire("ended");
     const card = document.querySelector(".upnext")!;
@@ -763,6 +762,7 @@ describe("what comes next", () => {
 
     play(`/play/${uid(5)}`, upNext());
     await until(() => screen.queryByRole("button", { name: "Next" }));
+    await started();
     fire("ended");
     act(() => screen.getByRole("button", { name: "Cancel" }).click());
     await until(() => location.pathname === "/movie/x");
