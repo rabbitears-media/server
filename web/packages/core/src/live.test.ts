@@ -58,6 +58,7 @@ describe("follow", () => {
     routes: Record<string, Handler | unknown>,
     sleep?: (ms: number) => Promise<void>,
     signedOut?: () => void,
+    kinds?: LiveEvent["kind"][],
   ) => {
     heard.length = 0;
     stop = follow(createApi({ baseUrl: "http://x/api/v2", fetch: mockFetch(routes) }), {
@@ -65,6 +66,7 @@ describe("follow", () => {
       visibility,
       sleep,
       signedOut,
+      kinds,
     });
   };
 
@@ -96,6 +98,23 @@ describe("follow", () => {
     expect(kinds.slice(0, 2)).toEqual([
       ["library", "household", "progress"],
       ["library", "household", "progress"],
+    ]);
+  });
+
+  it("follows exactly the kinds a caller names", async () => {
+    const asked: URLSearchParams[] = [];
+    const s = stream();
+    start(
+      { "GET /events": (b: unknown, url: URL) => (asked.push(url.searchParams), s.route(b, url)) },
+      undefined,
+      undefined,
+      ["playback", "watch_together"],
+    );
+    await s.say([{ kind: "playback", change: "moved" }]);
+    await until(() => heard.length === 1);
+    expect(asked.slice(0, 2).map((q) => [q.getAll("kinds"), q.get("exact")])).toEqual([
+      [["playback", "watch_together"], "true"],
+      [["playback", "watch_together"], "true"],
     ]);
   });
 

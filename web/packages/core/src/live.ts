@@ -22,12 +22,17 @@ export interface FollowOptions {
   sleep?: (ms: number) => Promise<void>;
   /** A device signed out, as by its account's deletion elsewhere. */
   signedOut?: () => void;
+  /**
+   * Exactly the kinds to follow, only for a server whose Health.features lists events-exact-kinds;
+   * absent, the first five and LATER.
+   */
+  kinds?: LiveKind[];
 }
 
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const always: Visibility = { hidden: () => false, subscribe: () => () => {} };
 /** The kinds followed besides the first five, which the server sends only to a client that names them. */
-const kinds: LiveKind[] = ["library", "household", "progress"];
+const LATER: LiveKind[] = ["library", "household", "progress"];
 /** The longest wait between two tries of a failing poll. */
 const MAX_WAIT = 30_000;
 
@@ -39,6 +44,7 @@ const MAX_WAIT = 30_000;
  */
 export function follow(api: Api, o: FollowOptions): () => void {
   const { onEvents: tell, visibility = always, sleep = pause, signedOut = () => {} } = o;
+  const query = o.kinds ? { kinds: o.kinds, exact: true } : { kinds: LATER };
   const hidden = () => visibility.hidden();
   let stopped = false;
   let running = false;
@@ -52,7 +58,7 @@ export function follow(api: Api, o: FollowOptions): () => void {
       abort = new AbortController();
       const r = await api
         .GET("/events", {
-          params: { query: cursor === undefined ? { kinds } : { kinds, after: cursor } },
+          params: { query: cursor === undefined ? query : { ...query, after: cursor } },
           signal: abort.signal,
         })
         .catch(() => undefined);
