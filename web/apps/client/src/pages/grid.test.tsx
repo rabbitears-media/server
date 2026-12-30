@@ -3,14 +3,19 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
+import { arrange } from "../browse";
 import { Tile } from "../components/tile";
 import { AGGREGATE_MS, invalidateFor } from "../live";
 import { acct, calls, item, me, none, page, renderApp, shell, ts } from "../test-support";
 
-// Counts the tiles drawn, passing each through.
+// Counts what the grid draws and works out, passing each through.
 vi.mock("../components/tile", async (original) => {
   const actual = await original<typeof import("../components/tile")>();
   return { ...actual, Tile: vi.fn(actual.Tile) };
+});
+vi.mock("../browse", async (original) => {
+  const actual = await original<typeof import("../browse")>();
+  return { ...actual, arrange: vi.fn(actual.arrange) };
 });
 
 const shows = [
@@ -791,15 +796,16 @@ describe("drawing only what changed", () => {
     expect(drawn()).toBe(tiles + 1);
   });
 
-  it("draws only the title picked when one is picked", async () => {
+  it("draws only the title picked, and arranges nothing again, when one is picked", async () => {
     const user = userEvent.setup();
     renderApp("/movies", library());
     await screen.findByRole("link", { name: /T60/ });
     await user.click(screen.getByRole("button", { name: "Select" }));
-    const tiles = drawn();
+    const [tiles, arranged] = [drawn(), vi.mocked(arrange).mock.calls.length];
     await user.click(screen.getByText("T61").closest("a")!);
     const bar = screen.getByRole("toolbar", { name: "Selection" });
     expect(within(bar).getByRole("status").textContent).toBe("1 selected");
     expect(drawn()).toBe(tiles + 1);
+    expect(vi.mocked(arrange).mock.calls.length).toBe(arranged);
   });
 });

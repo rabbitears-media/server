@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
 import { arrange, statsOf } from "./browse";
 import type { State } from "./components/controls";
@@ -88,6 +88,16 @@ describe("arrange", () => {
     expect(ids({ sort: "Title" })).toEqual([2, 1, 3]);
     expect(ids({ sort: "Released" })).toEqual([2, 1, 3]);
     expect(ids({ sort: "Last watched" })).toEqual([2, 1, 3]);
+  });
+
+  it("compares titles with one collator, not a locale lookup per comparison", () => {
+    const compare = vi.spyOn(String.prototype, "localeCompare");
+    try {
+      expect(ids({ sort: "Title" })).toEqual([2, 1, 3]);
+      expect(compare).not.toHaveBeenCalled();
+    } finally {
+      compare.mockRestore();
+    }
   });
 
   it("keeps what every filter on keeps", () => {

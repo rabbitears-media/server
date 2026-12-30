@@ -2,7 +2,15 @@
 // (Genre, For, Channel) with their own menus, Clear, a Filter menu holding all of them for
 // narrow widths, and Sort. Filters ride in the address's query; the sort also persists per
 // profile and list on this browser.
-import { startTransition, useRef, useState, type Ref, type RefObject } from "react";
+import {
+  startTransition,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+  type RefObject,
+} from "react";
 import { useSearchParams } from "react-router";
 import { Icon, Menu, MenuRule } from "@rabbit-ears/web-ui";
 import { MenuRow } from "./menu-rows";
@@ -109,9 +117,12 @@ export function useControls(
     upgrade?.(query);
     return parseState(spec, query, storedSort(key));
   });
-  const [applied, setApplied] = useState(asked);
+  const [held, setApplied] = useState(asked);
   // A pick the list no longer offers, as when its genre went, is dropped.
-  const offered = (s: State) => parseState(spec, writeQuery(spec, s, new URLSearchParams()), null);
+  const offered = useCallback(
+    (s: State) => parseState(spec, writeQuery(spec, s, new URLSearchParams()), null),
+    [spec],
+  );
   const change = (patch: Partial<State>) => {
     const next = offered({ ...asked, ...patch });
     if (patch.sort !== undefined) {
@@ -131,7 +142,10 @@ export function useControls(
     setAsked(next);
     startTransition(() => setApplied(next));
   };
-  return { state: offered(asked), applied: offered(applied), change };
+  // Held steady while the picks and spec are, so what is made of them can be memoized.
+  const state = useMemo(() => offered(asked), [offered, asked]);
+  const applied = useMemo(() => offered(held), [offered, held]);
+  return { state, applied, change };
 }
 
 /** A filter's checkbox: drawn checked once the filter is on. */

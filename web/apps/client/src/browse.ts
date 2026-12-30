@@ -37,6 +37,8 @@ export function statsOf(
   );
 }
 
+const collator = new Intl.Collator();
+
 /** Whether a title belongs to the audience pick, as the server shows it. */
 const forAudience = (i: Item, pick: string | undefined) => !pick || i.shownAudience === pick;
 
@@ -59,7 +61,7 @@ export function arrange(
     .filter((i) => keeps.every((k) => k(i)))
     .sort((a, b) => {
       if (s.sort === "Title")
-        return (a.sortTitle ?? title(a)).localeCompare(b.sortTitle ?? title(b));
+        return collator.compare(a.sortTitle ?? title(a), b.sortTitle ?? title(b));
       if (s.sort === "Released") return (b.parsedYear ?? 0) - (a.parsedYear ?? 0);
       if (s.sort === "Last watched") return played(b) - played(a);
       return b.addedAt.localeCompare(a.addedAt);

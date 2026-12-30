@@ -150,26 +150,29 @@ function Library({ kind }: { kind: Kind }) {
     [watched.ws],
   );
 
-  const spec: Spec = {
-    list: kind,
-    toggles: [
-      ["unwatched", "Unwatched"],
-      ["favorites", "Favorites"],
-    ],
-    pick: genres.length
-      ? {
-          key: "genre",
-          label: "Genre",
-          any: "Any genre",
-          options: genres.map((g) => [g.id, g.name]),
-        }
-      : undefined,
-    pick2:
-      profile.kind === "adult"
-        ? { key: "for", label: "For", any: "Anyone", options: AUDIENCES.map(([a, l]) => [a, l]) }
+  const spec = useMemo<Spec>(
+    () => ({
+      list: kind,
+      toggles: [
+        ["unwatched", "Unwatched"],
+        ["favorites", "Favorites"],
+      ],
+      pick: genres.length
+        ? {
+            key: "genre",
+            label: "Genre",
+            any: "Any genre",
+            options: genres.map((g) => [g.id, g.name]),
+          }
         : undefined,
-    sorts: SORTS.map((x) => [x, x]),
-  };
+      pick2:
+        profile.kind === "adult"
+          ? { key: "for", label: "For", any: "Anyone", options: AUDIENCES.map(([a, l]) => [a, l]) }
+          : undefined,
+      sorts: SORTS.map((x) => [x, x]),
+    }),
+    [kind, genres, profile.kind],
+  );
   const { state, applied, change } = useControls(spec, profile.id, upgrade);
   const sorting = applied.sort === "Last watched" || applied.on.has("unwatched");
   useEffect(() => void (byWatching.current = sorting), [sorting]);
@@ -214,8 +217,11 @@ function Library({ kind }: { kind: Kind }) {
 
   const base = kids ?? all;
   const stats = useMemo(() => statsOf(tv, base, progress, ws), [tv, base, progress, ws]);
-  const list = arrange(base, stats, applied, starred, inGenre);
-  const sel = useSelection(list.map((i) => i.id));
+  const list = useMemo(
+    () => arrange(base, stats, applied, starred, inGenre),
+    [base, stats, applied, starred, inGenre],
+  );
+  const sel = useSelection(useMemo(() => list.map((i) => i.id), [list]));
   // A show the progress omits, as a kid's an adult hides, is left unmarked.
   const stepOf = (i: Item) =>
     progress ? (progress.get(i.id)?.watchStep ?? 100) : (ws?.get(i.id)?.watchStep ?? 0);
