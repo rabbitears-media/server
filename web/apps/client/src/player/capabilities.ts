@@ -161,9 +161,10 @@ export function network(env: Env, q: Quality = AUTO): Schemas["NetworkPathCapabi
   };
 }
 
-export async function snapshot(env: Env, q?: Quality): Promise<Snapshot> {
+/** dec, when given, is a decoder group already probed on env. */
+export async function snapshot(env: Env, q?: Quality, dec = decoder(env)): Promise<Snapshot> {
   return {
-    decoder: await decoder(env),
+    decoder: await dec,
     display: display(env),
     audioRoute: audioRoute(env),
     network: network(env, q),

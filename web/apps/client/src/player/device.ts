@@ -1,9 +1,13 @@
 // What the player reads of this browser: its saved volume, whether hls.js can play here, and the
 // capability snapshot every playback session starts with.
 import type { Quality } from "@rabbit-ears/core/quality";
-import { browserEnv, snapshot, type Snapshot } from "./capabilities";
+import { browserEnv, decoder, snapshot, type Env, type Snapshot } from "./capabilities";
 
-/** The decoder group is probed once per page load; the rest is read fresh on every call. */
+/**
+ * One browser env and decoder probe per page load; the audio channels are read again only after
+ * the output devices change. The rest is read fresh on every call.
+ */
+let env: Promise<Env> | undefined;
 let decoderProbe: Promise<Snapshot["decoder"]> | undefined;
 
 const VOLUME = "rabbit-ears.volume";
@@ -61,18 +65,18 @@ export async function hlsLibrarySupported(): Promise<boolean> {
   );
 }
 
+function pageEnv(lib: boolean): Env {
+  const e = browserEnv(lib);
+  const read = e.audioChannels;
+  let channels: number | undefined;
+  e.audioChannels = () => (channels ??= read());
+  navigator.mediaDevices?.addEventListener("devicechange", () => (channels = undefined));
+  return e;
+}
+
 export async function deviceSnapshot(quality?: Quality): Promise<Snapshot> {
-  const env = browserEnv(await hlsLibrarySupported());
-  const s = await snapshot(
-    {
-      ...env,
-      decodingInfo: decoderProbe
-        ? async () => ({ supported: false, powerEfficient: false, smooth: false })
-        : env.decodingInfo,
-    },
-    quality,
-  );
-  if (decoderProbe) s.decoder = await decoderProbe;
-  else decoderProbe = Promise.resolve(s.decoder);
-  return s;
+  env ??= hlsLibrarySupported().then(pageEnv);
+  const e = await env;
+  decoderProbe ??= decoder(e);
+  return snapshot(e, quality, decoderProbe);
 }
