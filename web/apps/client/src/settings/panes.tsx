@@ -56,7 +56,7 @@ function HomeRows() {
           p.id === profile.id ? { ...p, homeRows: a.homeRows } : p;
         return m && { ...m, account: set(m.account), profiles: m.profiles.map(set) };
       });
-      void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+      void qc.invalidateQueries({ queryKey: ["home"] });
     } catch (x) {
       fail(x);
       setRows(profile.homeRows ?? []);

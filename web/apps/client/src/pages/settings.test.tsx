@@ -224,6 +224,26 @@ describe("browsing", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Nope.");
   });
 
+  it("reads only Home again after a Home row is saved", async () => {
+    open("/settings/browsing", {
+      account: { homeRows: rows },
+      [`PUT /profiles/${uid(1)}/preferences`]: (b: { homeRows: typeof rows }) => ({
+        homeRows: b.homeRows,
+      }),
+    });
+    const shown = await screen.findByRole("switch", { name: "On now" });
+    const reads = () => calls.filter((c) => c.key === "GET /libraries").length;
+    const before = reads();
+    await userEvent.click(shown);
+    await waitFor(() => expect((shown as HTMLInputElement).checked).toBe(false));
+    await waitFor(() =>
+      expect(saved(`PUT /profiles/${uid(1)}/preferences`).length).toBeGreaterThan(0),
+    );
+    // A query refetches on the next tick after its invalidation.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(reads()).toBe(before);
+  });
+
   it("lists Home's rows after Resume and saves a hide and a move, keeping focus", async () => {
     const put = {
       [`PUT /profiles/${uid(1)}/preferences`]: (b: { homeRows: typeof rows }) => ({
