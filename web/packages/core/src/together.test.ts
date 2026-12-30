@@ -125,6 +125,7 @@ describe("Sync", () => {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   it("plays and pauses to match the shared state and seeks only when more than 0.5 s off", async () => {
+    vi.useFakeTimers();
     let shared = wt({ playing: true, positionMs: 1000, version: 2 });
     const { s, port } = sync(wt(), { [`GET /watch-together/${uid(3)}`]: () => shared });
     port.pos = 1200;
@@ -134,8 +135,7 @@ describe("Sync", () => {
 
     port.pos = 1800;
     await s.poll();
-    expect(port.seeks.length).toBe(1);
-    expect(Math.abs(port.seeks[0] - 1000)).toBeLessThan(200);
+    expect(port.seeks).toEqual([1000]);
 
     port.pos = 61_500;
     shared = wt({ playing: false, positionMs: 61_500, version: 3 });
