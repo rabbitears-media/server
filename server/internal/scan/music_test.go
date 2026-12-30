@@ -1,8 +1,11 @@
 package scan
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rabbitears-media/server/server/internal/cover"
 	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/library"
@@ -560,5 +564,38 @@ func TestScanReadsExplicit(t *testing.T) {
 		if s.Explicit == nil {
 			t.Errorf("%s still unread", s.ParsedTitle)
 		}
+	}
+}
+
+// A stored library image is a JPEG at most cover.MaxSide on its longer side,
+// named by the hash of the file it copies: the same file is stored once and
+// a changed one under a new name. A file that is no image is not stored.
+func TestStoredArtIsNormalized(t *testing.T) {
+	dir, src := t.TempDir(), filepath.Join(t.TempDir(), "cover.png")
+	write := func(w, h int) {
+		var b bytes.Buffer
+		must(t, png.Encode(&b, image.NewGray(image.Rect(0, 0, w, h))))
+		must(t, os.WriteFile(src, b.Bytes(), 0o600))
+	}
+	write(3000, 2000)
+	p, err := storeByHash(src, dir)
+	must(t, err)
+	f, err := os.Open(p) //nolint:gosec // test temp file
+	must(t, err)
+	cfg, format, err := image.DecodeConfig(f)
+	_ = f.Close()
+	if err != nil || format != "jpeg" || cfg.Width != cover.MaxSide || cfg.Height != 1066 || filepath.Ext(p) != ".jpg" || filepath.Dir(p) != dir {
+		t.Fatalf("stored %s: %s %dx%d %v", p, format, cfg.Width, cfg.Height, err)
+	}
+	if again, err := storeByHash(src, dir); err != nil || again != p {
+		t.Errorf("the same file again: %s %v", again, err)
+	}
+	write(3000, 2001)
+	if next, err := storeByHash(src, dir); err != nil || next == p {
+		t.Errorf("a changed file: %s %v", next, err)
+	}
+	must(t, os.WriteFile(src, []byte("not an image"), 0o600))
+	if p, err := storeByHash(src, dir); !errors.Is(err, cover.ErrNotImage) {
+		t.Errorf("not an image: %q %v", p, err)
 	}
 }

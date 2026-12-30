@@ -1,8 +1,11 @@
 package scan
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,6 +16,7 @@ import (
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/atomicfile"
+	"github.com/rabbitears-media/server/server/internal/cover"
 	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/genre"
 	"github.com/rabbitears-media/server/server/internal/item"
@@ -450,13 +454,27 @@ func folderCover(dir string) string {
 	return ""
 }
 
-// storeByHash copies src into dir named by its content hash.
+// storeByHash stores src in dir as cover.Normalize makes it, named by the
+// hash of src's bytes, so a file already stored is not decoded again and a
+// changed one gets a new name.
 func storeByHash(src, dir string) (string, error) {
 	b, err := os.ReadFile(src) //nolint:gosec // a cover beside a library file, or one ffmpeg wrote
 	if err != nil {
 		return "", err
 	}
-	return atomicfile.Hashed(dir, strings.ToLower(filepath.Ext(src)), b)
+	h := sha256.Sum256(b)
+	dest := filepath.Join(dir, hex.EncodeToString(h[:8])+".jpg")
+	if _, err := os.Stat(dest); err == nil { //nolint:gosec // a hash under the scanner's thumbnail folder
+		return dest, nil
+	}
+	img, err := cover.Normalize(b)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return "", err
+	}
+	return dest, atomicfile.Write(dest, bytes.NewReader(img))
 }
 
 // pruneArtists removes the performer a song had, before it left them or

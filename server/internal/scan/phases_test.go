@@ -1,8 +1,11 @@
 package scan
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,12 +22,19 @@ import (
 	"github.com/rabbitears-media/server/server/internal/youtube"
 )
 
+// tinyJPEG is a 1×1 JPEG.
+var tinyJPEG = func() []byte {
+	var b bytes.Buffer
+	_ = jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 1, 1)), nil)
+	return b.Bytes()
+}()
+
 // images counts the scanner's generated images, a fake writing each one.
 func images(s *Scanner) *atomic.Int32 {
 	n := &atomic.Int32{}
 	write := func(out string) error {
 		n.Add(1)
-		return errors.Join(os.MkdirAll(filepath.Dir(out), 0o750), os.WriteFile(out, []byte("jpeg"), 0o600))
+		return errors.Join(os.MkdirAll(filepath.Dir(out), 0o750), os.WriteFile(out, tinyJPEG, 0o600))
 	}
 	s.Thumb = func(_ context.Context, _ string, _ int, _, _ int64, out string) error { return write(out) }
 	s.Cover = func(_ context.Context, _, out string) error { return write(out) }

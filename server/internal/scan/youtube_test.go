@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rabbitears-media/server/server/internal/cover"
 	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/library"
@@ -166,7 +167,7 @@ func TestScanYouTubeFolder(t *testing.T) {
 	}
 
 	// A thumbnail replaced under its name is stored under a new one.
-	must(t, os.WriteFile(base+"-thumb.jpg", []byte("another picture"), 0o600))
+	fixtureCopy(t, filepath.Join("music", "Folder Artist", "Folder Album (2019)", "cover.jpg"), base+"-thumb.jpg")
 	later := time.Now().Add(time.Hour)
 	must(t, os.Chtimes(base+"-thumb.jpg", later, later))
 	if sum, err = e.s.Scan(context.Background(), e.lib, nil); err != nil || sum.String() != "1 video updated" {
@@ -296,11 +297,15 @@ func TestAProbedFileWithNoItemIsFiledWithItsSidecars(t *testing.T) {
 	}
 }
 
-// copied reports p a copy of src the scanner stored under ThumbDir/local.
+// copied reports p the copy of src the scanner stored under ThumbDir/local.
 func (e *env) copied(p, src string) bool {
 	a, err := os.ReadFile(p)    //nolint:gosec // the test's temp dir
 	b, err2 := os.ReadFile(src) //nolint:gosec // the test's fixtures
-	return err == nil && err2 == nil && filepath.Dir(p) == filepath.Join(e.s.ThumbDir, "local") && bytes.Equal(a, b)
+	if err != nil || err2 != nil {
+		return false
+	}
+	b, err = cover.Normalize(b)
+	return err == nil && filepath.Dir(p) == filepath.Join(e.s.ThumbDir, "local") && bytes.Equal(a, b)
 }
 
 func TestMalformedSidecarsAreLoggedAndIgnored(t *testing.T) {
