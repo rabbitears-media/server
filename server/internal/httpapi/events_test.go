@@ -142,6 +142,54 @@ func TestASongPlaysUnheard(t *testing.T) {
 	}
 }
 
+// While a video plays on, its own reports say nothing: positions short of
+// a jump, a pause and a resume, and throughput with a position; nor does
+// any report of a station tuned in.
+func TestPlayingOnIsUnheard(t *testing.T) {
+	e := newEnv(t)
+	e.quiet()
+	m, _ := e.playable()
+	st, origin := e.lineup(air{e.probed("h264-high41.mp4", ""), 0})
+	e.svc.Stations.Now = func() time.Time { return origin.Add(2 * time.Second) }
+	me := e.plain.account.ID
+	tv, _ := e.secondDevice(e.plain, "TV", "roku")
+	at := e.cursor(tv)
+
+	v := e.startOn(e.plain.token, me, m)
+	e.position(e.plain.token, v.SessionId, 0)
+	e.position(e.plain.token, v.SessionId, 5_000)
+	if got := e.heard(tv, &at); len(got) != 3 {
+		t.Fatalf("the start, the first position and leaving the start: %+v", got)
+	}
+	reports := func(sid uid.ID, from int64) {
+		t.Helper()
+		path := "/playback/sessions/" + itoa(sid)
+		e.expect(204, "PUT", path+"/position", e.plain.token, map[string]any{"positionMs": from, "paused": true}, nil)
+		e.expect(204, "PUT", path+"/position", e.plain.token, map[string]any{"positionMs": from, "paused": false}, nil)
+		body := throughput(360, 0)
+		body["positionMs"] = from + 10_000
+		e.expect(200, "PUT", path+"/throughput", e.plain.token, body, nil)
+		e.position(e.plain.token, sid, from+20_000)
+	}
+	reports(v.SessionId, 15_000)
+	if got := e.heard(tv, &at); len(got) != 0 {
+		t.Fatalf("a video playing on: %+v", got)
+	}
+	e.expect(204, "DELETE", "/playback/sessions/"+itoa(v.SessionId), e.plain.token, nil, nil)
+	if got := e.heard(tv, &at); len(got) != 1 || !is(got[0], api.EventKindPlayback, live.Ended) {
+		t.Fatalf("the end: %+v", got)
+	}
+
+	var tuned api.StationPlayback
+	e.expect(201, "POST", "/stations/"+itoa(st.Id)+"/playback", e.plain.token, map[string]any{"snapshot": sdrWeb()}, &tuned)
+	e.position(e.plain.token, tuned.Stream.SessionId, 0)
+	reports(tuned.Stream.SessionId, 1_000)
+	e.expect(204, "DELETE", "/playback/sessions/"+itoa(tuned.Stream.SessionId), e.plain.token, nil, nil)
+	if got := e.heard(tv, &at); len(got) != 0 {
+		t.Fatalf("a station tuned in, played and left: %+v", got)
+	}
+}
+
 func TestEventsAreHeldUntilSomethingHappens(t *testing.T) {
 	e := newEnv(t)
 	e.svc.EventHold = 10 * time.Second
