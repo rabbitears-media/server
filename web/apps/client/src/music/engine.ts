@@ -292,7 +292,8 @@ export class Music {
     if (s.streamKind === "hls" && !native) {
       const { default: Hls } = await import("hls.js");
       if (mine !== this.gen) return;
-      const x = new Hls({ startPosition: at });
+      // A station plays on for hours; what has played is let go, as the video player does.
+      const x = new Hls({ startPosition: at, backBufferLength: 90 });
       this.hls = x;
       x.on(Hls.Events.ERROR, (_e, d) => d.fatal && void this.fail(`hls: ${d.type} ${d.details}`));
       x.loadSource(url);
