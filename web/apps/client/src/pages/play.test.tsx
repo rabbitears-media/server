@@ -180,10 +180,12 @@ describe("the session", () => {
     delete (document as { visibilityState?: string }).visibilityState;
   });
 
-  it("sends telemetry, which carries the position, only while playing", async () => {
+  it("sends telemetry, which carries the position, only while playing, and no other report", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     play(`/play/${uid(5)}`);
     await started();
+    // Its timers are set once the stream is attached.
+    await until(() => video().getAttribute("src"));
     let paused = false;
     Object.defineProperty(video(), "paused", { configurable: true, get: () => paused });
     const sent = () => count(`PUT /playback/sessions/${uid(7)}/throughput`);
@@ -193,12 +195,17 @@ describe("the session", () => {
     };
     await tick(10_000);
     expect(sent()).toBe(1);
+    expect(
+      calls.find((c) => c.key === `PUT /playback/sessions/${uid(7)}/throughput`)!.body,
+    ).toEqual(expect.objectContaining({ positionMs: expect.any(Number) }));
+    expect(count(`PUT /playback/sessions/${uid(7)}/position`)).toBe(0);
     paused = true;
     await tick(60_000);
     expect(sent()).toBe(1);
+    expect(count(`PUT /playback/sessions/${uid(7)}/position`)).toBe(0);
   });
 
-  it("reports before playing on after a long pause, and starts an ended session again there", async () => {
+  it("reports playing on after a short pause, and before playing on after a long one, starting an ended session again there", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     let gone = false;
     let n = 7;
@@ -212,6 +219,7 @@ describe("the session", () => {
         gone ? json({ code: "not_found", message: "gone" }, 404) : none(),
     });
     await started();
+    await until(() => video().getAttribute("src"));
     n = 8;
     let paused = false;
     Object.defineProperty(video(), "paused", { configurable: true, get: () => paused });
@@ -236,6 +244,7 @@ describe("the session", () => {
     expect(asked()).toEqual([
       ["POST /playback/sessions", expect.anything()],
       [`PUT /playback/sessions/${uid(7)}/position`, { ...at, paused: true }],
+      [`PUT /playback/sessions/${uid(7)}/position`, { ...at, paused: false }],
       [`PUT /playback/sessions/${uid(7)}/position`, { ...at, paused: true }],
       [`PUT /playback/sessions/${uid(7)}/position`, { ...at, paused: false }],
       ["POST /playback/sessions", expect.objectContaining(at)],

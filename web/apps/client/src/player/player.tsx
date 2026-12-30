@@ -954,11 +954,13 @@ export function Player({
       void pb.position(here(), true).catch(() => {});
     });
     // Ahead of Watch together's listener, which the check's adjusting silences until it plays on.
+    // Playing on is reported as a pause is: telemetry carries the position, not whether it plays.
     video.addEventListener("play", () => {
       const since = pausedAt;
       pausedAt = undefined;
-      if (since === undefined || Date.now() - since < LONG_PAUSE_MS) return;
-      if (!adjusting && !done && !remote) void resume();
+      if (adjusting || done || remote) return;
+      if (since !== undefined && Date.now() - since >= LONG_PAUSE_MS) void resume();
+      else void pb.position(here()).catch(() => {});
     });
     keepVolume(video);
     syncVolume();
@@ -1225,13 +1227,7 @@ export function Player({
         }
       }
     };
-    const timers = [
-      setInterval(
-        () => !video.paused && !adjusting && !remote && void pb.position(here()).catch(() => {}),
-        5000,
-      ),
-      setInterval(telemetry, 10000),
-    ];
+    const timer = setInterval(telemetry, 10000);
     let unwatch = () => {};
     void hlsLibrarySupported().then((lib) => {
       if (done) return;
@@ -1381,7 +1377,7 @@ export function Player({
       onLive.current = undefined;
       ctl.current = undefined;
       clearTimeout(followTimer);
-      timers.forEach(clearInterval);
+      clearInterval(timer);
       clearInterval(upTimer);
       clearTimeout(idleTimer);
       clearTimeout(leftTimer);
