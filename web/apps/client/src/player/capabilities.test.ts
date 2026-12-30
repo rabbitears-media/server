@@ -198,6 +198,29 @@ describe("watchGroups", () => {
     stop();
     expect(listeners.size).toBe(0);
   });
+  it("reads the audio channels once, and again only when the output devices change", () => {
+    const listeners = new Map<string, () => void>();
+    const target = {
+      add: (e: string, f: () => void) => listeners.set(e, f),
+      remove: (e: string) => listeners.delete(e),
+    };
+    let channels = 2;
+    const audioChannels = vi.fn(() => channels);
+    const seen: unknown[] = [];
+    watchGroups(
+      env({ audioChannels }),
+      () => ({}),
+      (c) => seen.push(c),
+      target,
+    );
+    channels = 6;
+    listeners.get("resize")!();
+    listeners.get("connection")!();
+    expect(audioChannels).toHaveBeenCalledTimes(1);
+    listeners.get("devicechange")!();
+    expect(audioChannels).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual([{ audioRoute: { channels: 6, passthroughCodecs: [] } }]);
+  });
 });
 
 describe("browser env", () => {

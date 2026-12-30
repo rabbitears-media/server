@@ -220,9 +220,11 @@ export function watchGroups(
   onChange: (c: Changed) => void,
   target: { add(ev: string, fn: () => void): void; remove(ev: string, fn: () => void): void },
 ): () => void {
+  // Reading the audio route opens an AudioContext, so only a change of output devices reads it again.
+  let route = audioRoute(env);
   const read = (): Groups => ({
     display: display(env),
-    audioRoute: audioRoute(env),
+    audioRoute: route,
     network: network(env, getQuality()),
   });
   let last = read();
@@ -235,9 +237,18 @@ export function watchGroups(
     last = now;
     if (Object.keys(c).length) onChange(c);
   };
-  const events = ["resize", "dynamic-range", "connection", "devicechange"];
-  events.forEach((e) => target.add(e, check));
-  return () => events.forEach((e) => target.remove(e, check));
+  const devices = () => {
+    route = audioRoute(env);
+    check();
+  };
+  const on = Object.entries({
+    resize: check,
+    "dynamic-range": check,
+    connection: check,
+    devicechange: devices,
+  });
+  on.forEach(([e, f]) => target.add(e, f));
+  return () => on.forEach(([e, f]) => target.remove(e, f));
 }
 
 export function browserTarget() {
