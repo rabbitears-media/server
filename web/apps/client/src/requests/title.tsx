@@ -11,7 +11,7 @@ import { Art, ErrorLine, Icon, messageOf } from "@rabbit-ears/web-ui";
 import { Headline, Meta, Synopsis } from "../components/detail-parts";
 import { BackLink } from "../components/tile";
 import { useSession } from "../session";
-import { POLL, Stat, STATUS_LABEL, tintOf } from "./cards";
+import { FOLLOW, Stat, STATUS_LABEL, tintOf } from "./cards";
 
 type Details = Schemas["DiscoverDetails"] & { reason?: string };
 type Part = Schemas["DiscoverTitle"];
@@ -84,7 +84,7 @@ export default function RequestTitlePage({ kind }: { kind: "movie" | "show" }) {
         : undefined;
       return { ...t, reason };
     },
-    ...POLL,
+    ...FOLLOW,
   });
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [pickedParts, setPickedParts] = useState<ReadonlySet<number>>(new Set());

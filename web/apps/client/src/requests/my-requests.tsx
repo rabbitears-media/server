@@ -6,7 +6,7 @@ import { placeholderKind } from "@rabbit-ears/core/artwork";
 import { plural } from "@rabbit-ears/core/format";
 import { Art, messageOf, toast } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
-import { captionOf, RequestsTabs, POLL, Stat, tintOf, titlePath } from "./cards";
+import { captionOf, RequestsTabs, FOLLOW, Stat, tintOf, titlePath } from "./cards";
 
 type Request = Schemas["MediaRequest"];
 const KEY = ["discover", "requests"];
@@ -44,7 +44,7 @@ export default function MyRequests() {
   const { data } = useSuspenseQuery({
     queryKey: KEY,
     queryFn: () => ok(api.GET("/requests", { params: { query: { mine: true } } })),
-    ...POLL,
+    ...FOLLOW,
   });
   const withdraw = useMutation({
     mutationFn: (requestId: string) =>

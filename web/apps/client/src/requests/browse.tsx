@@ -8,7 +8,7 @@ import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
 import { messageOf } from "@rabbit-ears/web-ui";
 import { Section } from "../components/tile";
 import { useSession } from "../session";
-import { TitleCard, RequestsTabs, POLL, type DiscoverTitle } from "./cards";
+import { TitleCard, RequestsTabs, type DiscoverTitle } from "./cards";
 
 const ROW_LABELS: Record<string, string> = {
   trending: "Trending",
@@ -45,7 +45,7 @@ function Rows() {
   const rows = useQuery({
     queryKey: ["discover", "rows"],
     queryFn: () => ok(api.GET("/discover")),
-    ...POLL,
+    staleTime: 0,
   });
   return (
     <Await q={rows}>
@@ -80,7 +80,7 @@ function Results({ q }: { q: string }) {
     queryKey: ["discover", "search", q],
     queryFn: () => ok(api.GET("/discover/search", { params: { query: { q } } })),
     placeholderData: keepPreviousData,
-    ...POLL,
+    staleTime: 0,
   });
   return (
     <Await q={found} fail={searchFailed}>

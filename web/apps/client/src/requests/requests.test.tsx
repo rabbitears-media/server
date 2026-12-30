@@ -621,4 +621,29 @@ describe("My requests", () => {
     open("/requests/mine", { "GET /requests": page([]) });
     expect(await screen.findByText("You have not requested anything yet.")).toBeTruthy();
   });
+
+  it("reads the list again when one of its requests changes", async () => {
+    let status = "pending";
+    let tell: (b: unknown) => void = () => {};
+    open("/requests/mine", {
+      "GET /requests": () => page([request({ id: uid(73), title: "Quiet Machines", status })]),
+      "GET /events": (_: unknown, u: URL) =>
+        u.searchParams.has("after")
+          ? new Promise((r) => (tell = r))
+          : { cursor: "c", resync: false, events: [] },
+    });
+    const row = (await screen.findByRole("link", { name: "Quiet Machines" })).closest("li")!;
+    expect(row.textContent).toContain("Requested");
+    await until(() => calls.some((c) => new URLSearchParams(c.query).has("after")));
+    const asked = new URLSearchParams(calls.find((c) => c.key === "GET /events")!.query);
+    expect(asked.getAll("kinds")).toContain("request");
+    status = "approved";
+    tell({
+      cursor: "d",
+      resync: false,
+      events: [{ kind: "request", change: "approved", requestId: uid(73) }],
+    });
+    await waitFor(() => expect(row.textContent).toContain("Approved"));
+    expect(calls.filter((c) => c.key === "GET /requests")).toHaveLength(2);
+  });
 });

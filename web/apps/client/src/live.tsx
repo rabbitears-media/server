@@ -123,6 +123,19 @@ export function invalidateFor(
 /** A burst of events within this long is one refresh. */
 const BURST_MS = 250;
 
+/** Every kind, exactly: the web client always runs against its own server, which takes them. */
+const KINDS: LiveKind[] = [
+  "watch_state",
+  "playback",
+  "station",
+  "watch_together",
+  "playlist",
+  "library",
+  "household",
+  "progress",
+  "request",
+];
+
 /** Follows the event stream until unmounted or enabled turns false; a 401 calls signedOut. */
 export function useFollowLive(api: Api, enabled: boolean, signedOut: () => void) {
   const qc = useQueryClient();
@@ -149,6 +162,7 @@ export function useFollowLive(api: Api, enabled: boolean, signedOut: () => void)
       },
       visibility: documentVisibility,
       signedOut: () => out.current(),
+      kinds: KINDS,
     });
     return () => (stop(), clearTimeout(due), later.forEach(clearTimeout));
   }, [api, enabled, qc]);

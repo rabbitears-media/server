@@ -24,8 +24,8 @@ export const STATUS_LABEL: Record<Status, string> = {
 export const stateOf = (t: Pick<DiscoverTitle, "itemId" | "request">): Status | undefined =>
   t.itemId ? "available" : t.request?.status;
 
-/** How a list of titles is read again: on a return to the window and every 30 s. */
-export const POLL = { staleTime: 0, refetchOnWindowFocus: true, refetchInterval: 30_000 } as const;
+/** How a page of the profile's requests is read again: on every visit, and as one changes. */
+export const FOLLOW = { staleTime: 0, meta: { live: ["request"] } } as const;
 
 export const kindLabel = (kind: string) => (kind === "movie" ? "Movie" : "TV");
 
