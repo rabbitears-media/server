@@ -9264,8 +9264,8 @@ export interface components {
          *     playback: a video session of the profile `started`, `ended` or was
          *     `moved` to another device; any session of it an admin stopped
          *     `ended`. station: `stationId`'s settings,
-         *     schedule or program on air changed; without `stationId`, the
-         *     stations the profile sees. watch_together: one it finds was
+         *     schedule or program on air changed, the last `aired`; without
+         *     `stationId`, the stations the profile sees. watch_together: one it finds was
          *     `opened`, `joined` or `ended`. playlist: `playlistId` or its
          *     entries or shares changed; without `playlistId`, the profile's
          *     playlists. library: a scan of `libraryId` finished having added,
@@ -9280,7 +9280,7 @@ export interface components {
         EventKind: "watch_state" | "playback" | "station" | "watch_together" | "playlist" | "library" | "household" | "progress" | "request";
         Event: {
             kind: components["schemas"]["EventKind"];
-            /** @description What happened. On a playback event: started, moved or ended. On a watch_together event: opened, joined, left or ended. Not a closed set: a client ignores a change it does not know. */
+            /** @description What happened. On a playback event: started, moved or ended. On a watch_together event: opened, joined, left or ended. On a station event: aired when only its program on air started or ended; absent for any other change to it. Not a closed set: a client ignores a change it does not know. */
             change?: string;
             itemId?: components["schemas"]["Id"];
             /** @description The playback session of a playback event. On a watch_together `opened`, the session it was opened from: the device playing that session joins at once and plays, as Watch together in "Playing on" asks. */

@@ -44,6 +44,9 @@ const (
 	Paused  = "paused"
 	Resumed = "resumed"
 	Stalled = "stalled"
+	// Aired is a station's program on air starting or ending, the station
+	// itself unchanged.
+	Aired = "aired"
 )
 
 // Event is one change. HouseholdID and AccountIDs say who hears it: nil is

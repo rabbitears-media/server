@@ -332,9 +332,10 @@ func TestStationEvents(t *testing.T) {
 	pl := e.nightsPlaylist(map[uid.ID]int64{e.film(e.library("movies"), "Lantern", "2001-01-01", "PG"): 90})
 	neighbor := e.neighbor(e.plain)
 	mine, theirs, elsewhere := e.cursor(e.plain.token), e.cursor(neighbor), e.cursor(e.admin.token)
-	station := func(got []api.Event, id uid.ID) bool {
-		return len(got) > 0 && is(got[0], api.EventKindStation, "") && got[0].StationId != nil && *got[0].StationId == id
+	changed := func(got []api.Event, id uid.ID, change string) bool {
+		return len(got) > 0 && is(got[0], api.EventKindStation, change) && got[0].StationId != nil && *got[0].StationId == id
 	}
+	station := func(got []api.Event, id uid.ID) bool { return changed(got, id, "") }
 
 	var st api.Station
 	e.expect(201, "POST", "/stations", e.plain.token, map[string]any{"name": "Nights", "playlistId": pl}, &st)
@@ -361,7 +362,8 @@ func TestStationEvents(t *testing.T) {
 		t.Fatalf("taken back from every household: %+v", got)
 	}
 
-	// The film is on from 16:00 to 17:30: each end of it is a change on air.
+	// The film is on from 16:00 to 17:30: each end of it is a change on air,
+	// told apart from a change to the station.
 	e.heard(e.plain.token, &mine)
 	from := clock(15, 5)
 	must(t, e.svc.Stations.Aired(from, clock(15, 59)))
@@ -369,11 +371,11 @@ func TestStationEvents(t *testing.T) {
 		t.Fatalf("nothing started or ended: %+v", got)
 	}
 	must(t, e.svc.Stations.Aired(clock(15, 59), clock(16, 0)))
-	if got := e.heard(e.plain.token, &mine); !station(got, st.Id) || len(got) != 1 {
+	if got := e.heard(e.plain.token, &mine); !changed(got, st.Id, "aired") || len(got) != 1 {
 		t.Fatalf("the film came on: %+v", got)
 	}
 	must(t, e.svc.Stations.Aired(clock(16, 0), clock(17, 30)))
-	if got := e.heard(e.plain.token, &mine); !station(got, st.Id) {
+	if got := e.heard(e.plain.token, &mine); !changed(got, st.Id, "aired") {
 		t.Fatalf("the film ended: %+v", got)
 	}
 

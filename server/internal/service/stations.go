@@ -63,24 +63,26 @@ type StationService struct {
 	Events *live.Hub
 }
 
-// announce tells those st is shared with that it, its schedule or what it
-// has on changed.
-func (s *StationService) announce(st *station.Station) {
-	e := live.Event{Kind: live.Station, StationID: new(st.ID)}
+// announce tells those st is shared with that it or its schedule changed.
+func (s *StationService) announce(st *station.Station) { s.Events.Publish(stationEvent(st, "")) }
+
+// stationEvent is a change to st, heard by those st is shared with.
+func stationEvent(st *station.Station, change string) live.Event {
+	e := live.Event{Kind: live.Station, Change: change, StationID: new(st.ID)}
 	switch st.Visibility {
 	case station.Private:
 		e.AccountIDs = []uid.ID{st.AccountID}
 	case station.Household:
 		e.HouseholdID = st.HouseholdID
 	}
-	s.Events.Publish(e)
+	return e
 }
 
 // Announce tells those who see st that it changed.
 func (s *StationService) Announce(st *station.Station) { s.announce(st) }
 
-// Aired announces each station on which a program started or ended after
-// from and by to.
+// Aired tells, as live.Aired, of each station on which a program started or
+// ended after from and by to.
 func (s *StationService) Aired(from, to time.Time) error {
 	ids, err := s.repo.Changing(from, to)
 	if err != nil {
@@ -94,7 +96,7 @@ func (s *StationService) Aired(from, to time.Time) error {
 		if err != nil {
 			return err
 		}
-		s.announce(st)
+		s.Events.Publish(stationEvent(st, live.Aired))
 	}
 	return nil
 }
