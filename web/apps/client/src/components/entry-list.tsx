@@ -3,7 +3,7 @@
 //
 //   const edits = useEntryEdits(playlistId);          // its .error belongs near the page's controls
 //   <EntryList playlistId={id} canEdit edits={edits} on={(e, href, order) => ...} />
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type LiHTMLAttributes, type ReactNode } from "react";
 import { useQueryClient, useSuspenseQuery, type QueryClient } from "@tanstack/react-query";
 import { ok, paged } from "@rabbit-ears/core";
 import { clock } from "@rabbit-ears/core/format";
@@ -12,6 +12,7 @@ import type { Song } from "@rabbit-ears/core/queue";
 import { Art, Icon, Menu, MenuItem, messageOf } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
 import { AddToPlaylist, AddToStation } from "./add-to-playlist";
+import { useDragOver, useIsOver, type DragOver } from "../music/rows";
 import { FavoriteStar } from "./favorite-star";
 import type { WatchScope } from "../live";
 
@@ -166,6 +167,17 @@ function SongEnd({ song }: { song: Song }) {
   );
 }
 
+/** An entry's row, marked while a drag is over it; only it redraws when the mark moves. */
+function QRow({
+  over,
+  at,
+  className,
+  ...rest
+}: LiHTMLAttributes<HTMLLIElement> & { over: DragOver; at: number }) {
+  const is = useIsOver(over, at);
+  return <li className={`${className}${is ? " over" : ""}`} {...rest} />;
+}
+
 export function EntryList({
   playlistId,
   canEdit = true,
@@ -182,7 +194,7 @@ export function EntryList({
 }) {
   const { entries, order } = usePlaylistEntries(playlistId);
   const list = useRef<HTMLOListElement>(null);
-  const [over, setOver] = useState(-1);
+  const over = useDragOver();
   const from = useRef(-1);
   const at = edits.focus;
   useEffect(() => {
@@ -196,9 +208,11 @@ export function EntryList({
             const d = describe(e);
             const m = marks?.(e, order, i, entries);
             return (
-              <li
+              <QRow
                 key={e.id}
-                className={`qrow${m?.current ? " cur" : ""}${over === i ? " over" : ""}`}
+                over={over}
+                at={i}
+                className={`qrow${m?.current ? " cur" : ""}`}
                 data-id={e.itemId}
                 aria-current={m?.current ? "true" : undefined}
                 draggable={canEdit || undefined}
@@ -210,13 +224,13 @@ export function EntryList({
                 onDragOver={(ev) => {
                   if (!canEdit) return;
                   ev.preventDefault();
-                  setOver(i);
+                  over.set(i);
                 }}
-                onDragLeave={() => setOver((o) => (o === i ? -1 : o))}
+                onDragLeave={() => over.at() === i && over.set(-1)}
                 onDrop={(ev) => {
                   if (!canEdit) return;
                   ev.preventDefault();
-                  setOver(-1);
+                  over.set(-1);
                   if (from.current >= 0 && from.current !== i)
                     void edits.move(entries, from.current, i);
                   from.current = -1;
@@ -257,7 +271,7 @@ export function EntryList({
                   </button>
                 ) : null}
                 {e.song ? <SongEnd song={e.song} /> : null}
-              </li>
+              </QRow>
             );
           })}
         </ol>

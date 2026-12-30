@@ -6,6 +6,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
 import { calls, item, json, me, none, page, renderApp, shell, ts } from "../test-support";
 
+// How many times a row has been described, which every draw of the entries' list does.
+const described = vi.hoisted(() => ({ n: 0 }));
+vi.mock("@rabbit-ears/core/playlists", async (real) => {
+  const m = await real<typeof import("@rabbit-ears/core/playlists")>();
+  return {
+    ...m,
+    describe: (...a: Parameters<typeof m.describe>) => (described.n++, m.describe(...a)),
+  };
+});
+
 const player = { play: vi.fn() };
 vi.mock("../music/play", () => ({ usePlay: () => player.play }));
 
@@ -424,9 +434,14 @@ describe("a playlist's entries", () => {
     const li = document.querySelectorAll(".tracks .qrow");
     const data = { setData: () => {} };
     const { fireEvent } = await import("@testing-library/react");
+    const drawn = described.n;
     fireEvent.dragStart(li[0], { dataTransfer: data });
+    fireEvent.dragOver(li[1], { dataTransfer: data });
     fireEvent.dragOver(li[2], { dataTransfer: data });
     expect(li[2].classList.contains("over")).toBe(true);
+    expect(li[1].classList.contains("over")).toBe(false);
+    // Crossing rows redraws the two rows' marks, not the list.
+    expect(described.n).toBe(drawn);
     fireEvent.drop(li[2], { dataTransfer: data });
     await waitFor(() =>
       expect(sent(`PUT ${P}/playlists/${L}/entries/${uid(10)}`)).toEqual([

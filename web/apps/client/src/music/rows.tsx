@@ -1,5 +1,13 @@
 // A song-like row of a track list, and the reordering of rows by drag or by Alt and an arrow.
-import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { clock } from "@rabbit-ears/core/format";
 import { Icon } from "@rabbit-ears/web-ui";
 
@@ -39,9 +47,10 @@ export function SongRow({
   reorder,
   selection,
 }: RowProps) {
+  const over = useIsOver(reorder?.over.store, reorder?.over.i ?? -1);
   return (
     <li
-      className={`qrow${reorder?.over ? " over" : ""}`}
+      className={`qrow${over ? " over" : ""}`}
       data-id={id}
       aria-current={playing === undefined ? undefined : playing ? "true" : "false"}
       {...reorder?.li}
@@ -77,40 +86,75 @@ export function SongRow({
   );
 }
 
-/** Rows that move by drag, or by Alt+Up and Alt+Down; move gets indexes into the rows. */
-export function useReorder(count: number, move: (from: number, to: number) => void) {
-  const [from, setFrom] = useState(-1);
-  const [over, setOver] = useState(-1);
-  const props = (i: number) => ({
-    over: over === i,
-    li: {
-      draggable: true,
-      onDragStart: (e: DragEvent) => {
-        setFrom(i);
-        // Firefox starts a drag only with data set.
-        e.dataTransfer?.setData("text/plain", "");
+/**
+ * The row a drag is over. It lives outside the list so that only the two rows that gain or lose
+ * the mark redraw, not every row.
+ */
+export function useDragOver() {
+  const [store] = useState(() => {
+    let at = -1;
+    const subs = new Set<() => void>();
+    return {
+      at: () => at,
+      set(i: number) {
+        if (i === at) return;
+        at = i;
+        subs.forEach((f) => f());
       },
-      onDragOver: (e: DragEvent) => (e.preventDefault(), setOver(i)),
-      onDragLeave: () => setOver((o) => (o === i ? -1 : o)),
-      onDrop: (e: DragEvent) => {
-        e.preventDefault();
-        setOver(-1);
-        if (from >= 0 && from !== i) move(from, i);
-        setFrom(-1);
-      },
-      onKeyDown: (e: KeyboardEvent) => {
-        const to = !e.altKey
-          ? -1
-          : e.key === "ArrowUp"
-            ? i - 1
-            : e.key === "ArrowDown"
-              ? i + 1
-              : -1;
-        if (to < 0 || to >= count) return;
-        e.preventDefault();
-        move(i, to);
-      },
-    },
+      subscribe: (f: () => void) => (subs.add(f), () => void subs.delete(f)),
+    };
   });
-  return { props };
+  return store;
+}
+export type DragOver = ReturnType<typeof useDragOver>;
+
+const never = () => () => {};
+/** Whether row i is the one a drag is over; false without a store. */
+export const useIsOver = (store: DragOver | undefined, i: number) =>
+  useSyncExternalStore(store ? store.subscribe : never, () => store?.at() === i);
+
+/**
+ * Rows that move by drag, or by Alt+Up and Alt+Down; move gets indexes into the rows. The result
+ * never changes, so rows given it need not redraw when the list does.
+ */
+export function useReorder(count: number, move: (from: number, to: number) => void) {
+  const latest = useRef({ count, move });
+  useEffect(() => void (latest.current = { count, move }));
+  const over = useDragOver();
+  const [handle] = useState(() => {
+    let from = -1;
+    const props = (i: number) => ({
+      over: { store: over, i },
+      li: {
+        draggable: true,
+        onDragStart: (e: DragEvent) => {
+          from = i;
+          // Firefox starts a drag only with data set.
+          e.dataTransfer?.setData("text/plain", "");
+        },
+        onDragOver: (e: DragEvent) => (e.preventDefault(), over.set(i)),
+        onDragLeave: () => over.at() === i && over.set(-1),
+        onDrop: (e: DragEvent) => {
+          e.preventDefault();
+          over.set(-1);
+          if (from >= 0 && from !== i) latest.current.move(from, i);
+          from = -1;
+        },
+        onKeyDown: (e: KeyboardEvent) => {
+          const to = !e.altKey
+            ? -1
+            : e.key === "ArrowUp"
+              ? i - 1
+              : e.key === "ArrowDown"
+                ? i + 1
+                : -1;
+          if (to < 0 || to >= latest.current.count) return;
+          e.preventDefault();
+          latest.current.move(i, to);
+        },
+      },
+    });
+    return { props };
+  });
+  return handle;
 }
