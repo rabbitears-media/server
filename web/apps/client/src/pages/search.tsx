@@ -1,7 +1,7 @@
 // Everything matching ?q across the libraries, as the active profile sees it.
 import type { ReactNode } from "react";
 import { useSearchParams } from "react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ok, type Schemas } from "@rabbit-ears/core";
 import { PersonTile } from "../components/browse-tiles";
 import { ChannelTile, VideoTile } from "../components/youtube-parts";
@@ -46,9 +46,14 @@ function ChannelGrid({ channels }: { channels: Schemas["YouTubeChannel"][] }) {
 
 function Found({ q }: { q: string }) {
   const { api } = useSession();
+  const qc = useQueryClient();
   const { data: r } = useSuspenseQuery({
     queryKey: ["search", q],
-    queryFn: () => ok(api.GET("/search", { params: { query: { q } } })),
+    queryFn: ({ signal }) => {
+      // A suspended query has no observer to lose, so only a newer search can cancel the older.
+      void qc.cancelQueries({ queryKey: ["search"], predicate: (x) => x.queryKey[1] !== q });
+      return ok(api.GET("/search", { params: { query: { q } }, signal }));
+    },
     meta: { live: ["library"] },
   });
   const step = useSteps([...r.movies, ...r.episodes, ...r.shows]);

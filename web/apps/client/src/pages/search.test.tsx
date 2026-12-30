@@ -18,7 +18,7 @@ const found = (extra = {}) => ({
   videos: [],
   ...extra,
 });
-const open = (path: string, result: object, extra = {}) =>
+const open = (path: string, result: object, extra = {}, onRequest?: (req: Request) => void) =>
   renderApp(
     path,
     shell({
@@ -31,6 +31,7 @@ const open = (path: string, result: object, extra = {}) =>
       ]),
       ...extra,
     }),
+    { onRequest },
   );
 
 beforeEach(() => {
@@ -250,5 +251,28 @@ describe("search", () => {
       }),
     ).toBe(hit);
     expect(location.pathname + location.search).toBe("/search?q=toy");
+  });
+
+  it("aborts a search the typing has replaced", async () => {
+    const user = userEvent.setup();
+    const searches: Request[] = [];
+    open(
+      "/",
+      found(),
+      {
+        [`GET /profiles/${uid(1)}/home`]: { rows: [] },
+        // The first search never answers.
+        "GET /search": (_: unknown, u: URL) =>
+          u.searchParams.get("q") === "t" ? new Promise(() => {}) : found(),
+      },
+      (req) => new URL(req.url, "http://x").pathname.endsWith("/search") && searches.push(req),
+    );
+    const box = await screen.findByRole("searchbox", { name: "Search" });
+    await user.type(box, "t");
+    await until(() => searches.length === 1);
+    await user.type(box, "o");
+    await until(() => searches.length === 2);
+    await until(() => searches[0].signal.aborted);
+    expect(searches[1].signal.aborted).toBe(false);
   });
 });

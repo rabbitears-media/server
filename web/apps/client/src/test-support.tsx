@@ -71,12 +71,17 @@ export const shell = (extra: Record<string, Handler | unknown> = {}) => ({
 export function renderApp(
   path: string,
   routes: Record<string, Handler | unknown>,
-  { token = "tok" as string | null } = {},
+  {
+    token = "tok" as string | null,
+    onRequest,
+  }: { token?: string | null; onRequest?: (req: Request) => void } = {},
 ) {
   history.replaceState(null, "", path);
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
   asPageLoad();
   const client = newQueryClient();
-  return { client, ...render(<App client={client} fetch={mockFetch(routes)} />) };
+  const answer = mockFetch(routes);
+  const fetch = (req: Request) => (onRequest?.(req), answer(req));
+  return { client, ...render(<App client={client} fetch={fetch} />) };
 }
