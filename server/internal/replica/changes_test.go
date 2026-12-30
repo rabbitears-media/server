@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rabbitears-media/server/server/internal/replica"
 	"github.com/rabbitears-media/server/server/internal/uid"
@@ -326,6 +327,57 @@ func TestChanged(t *testing.T) {
 	mustExec(t, d, `INSERT INTO household_member (household_id, account_id, created_at) VALUES (uid(202), uid(101), 0)`)
 	if !changed(v) {
 		t.Error("a scope change did not ring")
+	}
+}
+
+// One poll wakes every waiter once the version moves past what each read,
+// and a waiter that read a version the poll has passed is woken at once.
+func TestMovedWakesEveryWaiter(t *testing.T) {
+	d := twoHouseholds(t)
+	s := syncOf(t, d)
+	v, err := s.Version(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, stopA := s.Moved(v)
+	b, stopB := s.Moved(v)
+	select {
+	case <-a:
+		t.Fatal("woken with nothing moved")
+	case <-b:
+		t.Fatal("woken with nothing moved")
+	case <-time.After(3 * replica.Poll):
+	}
+	mustExec(t, d, `UPDATE watch_state SET position_ms = 6 WHERE account_id = uid(112)`)
+	for _, ch := range []<-chan struct{}{a, b} {
+		select {
+		case <-ch:
+		case <-time.After(30 * time.Second):
+			t.Fatal("a move did not wake a waiter")
+		}
+	}
+	late, stop := s.Moved(v)
+	select {
+	case <-late:
+	default:
+		t.Fatal("a waiter behind the poll was not woken at once")
+	}
+
+	// With nobody waiting the poll ends, and the next waiter starts it again.
+	stopA()
+	stopB()
+	stop()
+	time.Sleep(3 * replica.Poll)
+	if v, err = s.Version(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	again, stopAgain := s.Moved(v)
+	defer stopAgain()
+	mustExec(t, d, `UPDATE watch_state SET position_ms = 7 WHERE account_id = uid(112)`)
+	select {
+	case <-again:
+	case <-time.After(30 * time.Second):
+		t.Fatal("a waiter after the poll ended was not woken")
 	}
 }
 

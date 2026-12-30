@@ -25,6 +25,7 @@ type Sync struct {
 	Now     func() time.Time
 	mu      sync.Mutex
 	failing map[failKey]failing
+	watch   watch
 }
 
 // New serves the replicas of d; set Dir before asking for a snapshot.
@@ -96,6 +97,64 @@ func (s *Sync) Version(ctx context.Context) (int64, error) {
 	var v int64
 	err := s.d.QueryRowContext(ctx, `SELECT version FROM sync_clock`).Scan(&v)
 	return v, err
+}
+
+// Poll is how often the version is read while anyone waits on Moved.
+const Poll = 250 * time.Millisecond
+
+// watch is the one poll of the version that wakes every waiter.
+type watch struct {
+	mu      sync.Mutex
+	running bool
+	waiting int
+	version int64         // as of the last poll
+	moved   chan struct{} // closed by the poll that sees the version move
+}
+
+// Moved returns a channel closed once the version is past v, a version the
+// caller read, and stop, to call once it no longer waits. One poll serves
+// every waiter, and runs only while someone waits.
+func (s *Sync) Moved(v int64) (<-chan struct{}, func()) {
+	w := &s.watch
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.running && w.version > v {
+		done := make(chan struct{})
+		close(done)
+		return done, func() {}
+	}
+	if !w.running {
+		w.running, w.version, w.moved = true, v, make(chan struct{})
+		go s.poll()
+	}
+	w.waiting++
+	return w.moved, sync.OnceFunc(func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.waiting--
+	})
+}
+
+func (s *Sync) poll() {
+	w := &s.watch
+	t := time.NewTicker(Poll)
+	defer t.Stop()
+	for range t.C {
+		// A failed read wakes nobody; the next poll reads again.
+		v, err := s.Version(context.Background())
+		w.mu.Lock()
+		if err == nil && v != w.version {
+			w.version = v
+			close(w.moved)
+			w.moved = make(chan struct{})
+		}
+		stop := w.waiting == 0
+		w.running = !stop
+		w.mu.Unlock()
+		if stop {
+			return
+		}
+	}
 }
 
 func (s *Sync) changes(ctx context.Context, household uid.ID, since *int64, cursor string, limit int, whole bool) (Page, error) {

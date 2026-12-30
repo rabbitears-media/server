@@ -15,8 +15,9 @@ import (
 // syncAPIMin is the oldest API version whose action batches are replayed.
 const syncAPIMin = "0.21.0"
 
-// syncPoll is how often a held doorbell looks at the version.
-const syncPoll = 250 * time.Millisecond
+// signOutPoll is how often a held doorbell looks for its sign-out while the
+// version stands still.
+const signOutPoll = time.Second
 
 func (s *Server) syncRanges() api.SyncRanges {
 	return api.SyncRanges{ApiMin: syncAPIMin, ApiMax: s.version, SchemaMin: replica.V1.Version, SchemaMax: replica.V1.Version}
@@ -108,31 +109,45 @@ func (s *Server) WaitSyncVersion(ctx context.Context, r api.WaitSyncVersionReque
 	household := caller(ctx).device.HouseholdID
 	timeout := time.NewTimer(s.svc.EventHold)
 	defer timeout.Stop()
-	tick := time.NewTicker(syncPoll)
-	defer tick.Stop()
-	seen := int64(-1)
+	check := time.NewTicker(signOutPoll)
+	defer check.Stop()
 	for {
 		v, err := s.svc.Sync.Version(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if v != seen {
-			seen = v
-			if out.Changed, err = s.svc.Sync.Changed(ctx, household, *after); err != nil || out.Changed {
-				return out, err
-			}
+		if out.Changed, err = s.svc.Sync.Changed(ctx, household, *after); err != nil || out.Changed {
+			return out, err
 		}
-		select {
-		case <-tick.C:
-			// A sign-out moves no version; the device learns of it at once.
-			if err := s.stillSignedIn(ctx); err != nil {
-				return nil, err
-			}
-		case <-timeout.C:
+		moved, err := s.syncMoved(ctx, v, timeout.C, check.C)
+		if err != nil {
+			return nil, err
+		}
+		if !moved {
 			return out, nil
+		}
+	}
+}
+
+// syncMoved holds until the version moves past v (true), or the hold runs
+// out or the client goes (false). A sign-out moves no version, so it is
+// looked for on every wake and every check.
+func (s *Server) syncMoved(ctx context.Context, v int64, timeout, check <-chan time.Time) (bool, error) {
+	moved, stop := s.svc.Sync.Moved(v)
+	defer stop()
+	for {
+		select {
+		case <-moved:
+			return true, s.stillSignedIn(ctx)
+		case <-check:
+			if err := s.stillSignedIn(ctx); err != nil {
+				return false, err
+			}
+		case <-timeout:
+			return false, nil
 		case <-ctx.Done():
 			// The client has gone; nobody reads this.
-			return out, nil
+			return false, nil
 		}
 	}
 }
