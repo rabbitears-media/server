@@ -11,6 +11,8 @@ let env: Promise<Env> | undefined;
 let decoderProbe: Promise<Snapshot["decoder"]> | undefined;
 
 const VOLUME = "rabbit-ears.volume";
+// A slider drag changes the volume many times a second; only where it settles is saved.
+const SAVE_AFTER_MS = 250;
 /** Starts el at the volume this device last chose and keeps whatever it is set to next. */
 export function keepVolume(el: HTMLMediaElement) {
   try {
@@ -19,12 +21,20 @@ export function keepVolume(el: HTMLMediaElement) {
   } catch {
     /* storage blocked: full volume */
   }
+  // Only a change made here is saved, so another element's newer choice is not overwritten.
+  let saved = el.volume;
+  let save: ReturnType<typeof setTimeout> | undefined;
   el.addEventListener("volumechange", () => {
-    try {
-      localStorage.setItem(VOLUME, String(el.volume));
-    } catch {
-      /* storage blocked: the volume lasts until reload */
-    }
+    clearTimeout(save);
+    save = setTimeout(() => {
+      if (el.volume === saved) return;
+      saved = el.volume;
+      try {
+        localStorage.setItem(VOLUME, String(el.volume));
+      } catch {
+        /* storage blocked: the volume lasts until reload */
+      }
+    }, SAVE_AFTER_MS);
   });
 }
 

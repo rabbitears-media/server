@@ -71,3 +71,29 @@ describe("deviceSnapshot", () => {
     expect(s.network).toMatchObject({ auto: false, maxBitrate: 4_000_000 });
   });
 });
+
+describe("keepVolume", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it("starts at the saved volume and saves a new one once, after the changes settle", async () => {
+    const { keepVolume } = await fresh();
+    vi.useFakeTimers();
+    localStorage.setItem("rabbit-ears.volume", "0.3");
+    const el = document.createElement("video");
+    keepVolume(el);
+    expect(el.volume).toBe(0.3);
+    const saved = vi.spyOn(Storage.prototype, "setItem");
+    for (const v of [0.4, 0.5, 0.6]) {
+      el.volume = v;
+      el.dispatchEvent(new Event("volumechange"));
+      vi.advanceTimersByTime(100);
+    }
+    expect(saved).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(saved.mock.calls).toEqual([["rabbit-ears.volume", "0.6"]]);
+  });
+});
