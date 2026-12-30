@@ -290,6 +290,31 @@ describe("Sync", () => {
       return r;
     };
 
+    it("ticks only while the state it applied plays", async () => {
+      vi.useFakeTimers();
+      let answer: unknown = wt();
+      const { s } = sync(wt(), {
+        [`GET /watch-together/${uid(3)}`]: (_b: unknown, url: URL) =>
+          url.search.includes("afterVersion") ? new Promise(() => {}) : answer,
+      });
+      void s.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(0);
+      answer = wt({ playing: true, version: 2 });
+      await s.sample();
+      expect(vi.getTimerCount()).toBe(1);
+      answer = wt({ positionMs: 5_000, version: 3 });
+      await s.sample();
+      expect(vi.getTimerCount()).toBe(0);
+      answer = wt({ playing: true, positionMs: 5_000, version: 4 });
+      await s.sample();
+      expect(vi.getTimerCount()).toBe(1);
+      answer = json({ code: "not_found", message: "gone" }, 404);
+      await s.sample();
+      expect(s.stopped).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
     it("leaves a buffering player be until it can play", async () => {
       vi.useFakeTimers();
       const port = new FakePort();

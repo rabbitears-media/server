@@ -141,6 +141,8 @@ export class Sync {
   stopped = false;
   private due?: ReturnType<typeof setTimeout>;
   private timer?: ReturnType<typeof setInterval>;
+  /** Set once start has its clock samples; the timed correction waits for them. */
+  private sampled = false;
   private settled = 0;
   /** How far behind the shared position a seek while playing leaves this player; a correction aims that far ahead. */
   private lag = 0;
@@ -174,7 +176,8 @@ export class Sync {
   async start() {
     for (let i = 0; i < SAMPLES && !this.stopped; i++) await this.sample();
     if (this.stopped) return;
-    this.timer = setInterval(() => this.wt.playing && this.correct(), 1000);
+    this.sampled = true;
+    this.tick();
     let retry = RETRY_MS;
     while (!this.stopped) {
       const v = this.wt.version;
@@ -263,8 +266,19 @@ export class Sync {
     else this.apply();
   }
 
+  /** Runs the timed correction while the state applied plays. */
+  private tick() {
+    if (this.sampled && !this.stopped && this.wt.playing)
+      this.timer ??= setInterval(() => this.correct(), 1000);
+    else {
+      clearInterval(this.timer);
+      this.timer = undefined;
+    }
+  }
+
   /** moved: the shared position moved, so the player goes to it at once. */
   private apply(moved = true) {
+    this.tick();
     if (this.wt.playing && this.port.paused()) {
       // Catching up on one that plays with no hold: only this player waits, at the shared position, until it can play at once.
       // It seeks there once, not after the moving position, so it can finish loading; the seek on play is within what it loaded.
