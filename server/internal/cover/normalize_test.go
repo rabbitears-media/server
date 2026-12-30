@@ -152,3 +152,29 @@ func TestNormalizeAppliesExifOrientation(t *testing.T) {
 		t.Error("metadata kept")
 	}
 }
+
+// Shrink bounds the width as shown, after the Exif orientation, keeping the
+// shape, and never scales up.
+func TestShrinkBoundsTheShownWidth(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		src         []byte
+		width, w, h int
+	}{
+		{"portrait", encoded(t, asPNG, halves(1000, 1500)), 342, 342, 513},
+		{"landscape", encoded(t, asJPEG, halves(1600, 900)), 780, 780, 438},
+		{"turned", withOrientation(encoded(t, asJPEG, halves(1500, 1000)), 6), 342, 342, 513},
+		{"narrower already", encoded(t, asPNG, halves(100, 300)), 185, 100, 300},
+	} {
+		out, err := cover.Shrink(c.src, c.width)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if b := decoded(t, out).Bounds(); b.Dx() != c.w || b.Dy() != c.h {
+			t.Errorf("%s: %v, want %dx%d", c.name, b, c.w, c.h)
+		}
+	}
+	if _, err := cover.Shrink([]byte("nope"), 185); !errors.Is(err, cover.ErrNotImage) {
+		t.Errorf("not an image: %v", err)
+	}
+}

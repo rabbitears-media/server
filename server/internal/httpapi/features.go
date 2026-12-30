@@ -9,6 +9,7 @@ import (
 // introduced it. A name is never removed or reused while a client floor
 // still admits a client that may look for it.
 var features = map[string]string{
+	"artwork-width":                "0.63.0", // GET /artwork/{store}/{name}?width=
 	"diagnostic-report":            "0.61.0", // GET /diagnostics/report
 	"events-exact-kinds":           "0.63.0", // GET /events?exact=true
 	"favorites-filter":             "0.63.0", // listMusicAlbums, listMusicSongs and listYouTubeVideos favorite

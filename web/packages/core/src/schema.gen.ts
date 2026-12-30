@@ -12561,7 +12561,10 @@ export interface operations {
     };
     getArtwork: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The smallest copy of the image the server makes at least this many pixels wide: a smaller TMDB size, or a scaled JPEG of an image of its own; the image itself when it is no wider or no such copy is made. Listed in Health.features as artwork-width. */
+                width?: 185 | 342 | 780;
+            };
             header?: {
                 "If-None-Match"?: string;
             };

@@ -38,7 +38,14 @@ var decoding sync.Mutex
 // Normalize proves b is an image and returns it as a JPEG at most MaxSide
 // on its longer side, upright by its Exif orientation, transparency on
 // black, and with no metadata.
-func Normalize(b []byte) ([]byte, error) {
+func Normalize(b []byte) ([]byte, error) { return scaled(b, MaxSide, MaxSide) }
+
+// Shrink is Normalize at most width pixels wide as shown, whatever its
+// height.
+func Shrink(b []byte, width int) ([]byte, error) { return scaled(b, width, MaxPixels) }
+
+// scaled is Normalize within maxW×maxH as shown.
+func scaled(b []byte, maxW, maxH int) ([]byte, error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(b))
 	if err != nil {
 		return nil, ErrNotImage
@@ -52,27 +59,32 @@ func Normalize(b []byte) ([]byte, error) {
 	if err != nil {
 		return nil, ErrNotImage
 	}
-	w, h := fit(src.Bounds().Dx(), src.Bounds().Dy())
+	o := 1
+	if format == "jpeg" {
+		o = orientation(b)
+	}
+	if o >= 5 { // turned a quarter: the stored width is the shown height
+		maxW, maxH = maxH, maxW
+	}
+	w, h := fit(src.Bounds().Dx(), src.Bounds().Dy(), maxW, maxH)
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(dst, dst.Bounds(), image.Black, image.Point{}, draw.Src)
 	xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Over, nil)
-	if format == "jpeg" {
-		dst = orient(dst, orientation(b))
-	}
+	dst = orient(dst, o)
 	var out bytes.Buffer
 	err = jpeg.Encode(&out, dst, &jpeg.Options{Quality: 85})
 	return out.Bytes(), err
 }
 
-// fit scales w×h down to fit MaxSide, never up.
-func fit(w, h int) (int, int) {
-	if w <= MaxSide && h <= MaxSide {
+// fit scales w×h down to fit maxW×maxH, never up.
+func fit(w, h, maxW, maxH int) (int, int) {
+	if w <= maxW && h <= maxH {
 		return w, h
 	}
-	if w >= h {
-		return MaxSide, max(1, h*MaxSide/w)
+	if w*maxH >= h*maxW {
+		return maxW, max(1, h*maxW/w)
 	}
-	return max(1, w*MaxSide/h), MaxSide
+	return max(1, w*maxH/h), maxH
 }
 
 // orientation reads the Exif orientation (1 to 8) of a JPEG, 1 when it has

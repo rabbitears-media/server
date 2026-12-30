@@ -3,15 +3,19 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"image"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/account"
 	"github.com/rabbitears-media/server/server/internal/apikey"
+	"github.com/rabbitears-media/server/server/internal/atomicfile"
 	"github.com/rabbitears-media/server/server/internal/collection"
 	"github.com/rabbitears-media/server/server/internal/cover"
 	"github.com/rabbitears-media/server/server/internal/db"
@@ -339,15 +343,28 @@ func (s *ItemService) Artwork(ctx context.Context, it *item.Item, a item.Audienc
 	}
 }
 
+// tmdbWidths are the narrower sizes TMDB makes of a poster and of a
+// backdrop, narrowest first; a headshot has none.
+var tmdbWidths = map[string][]int{item.PosterSize: {185, 342}, item.BackdropSize: {300, 780}}
+
 // Stored is the file of the image at the address store/name, a TMDB one
 // downloaded on first use while the data shows it, or, for a poster or
-// backdrop, while discovery is on; db.ErrNotFound otherwise.
-func (s *ItemService) Stored(ctx context.Context, store, name string) (string, error) {
+// backdrop, while discovery is on; db.ErrNotFound otherwise. A width above
+// 0 asks for the smallest copy at least that wide: TMDB's narrower size, or
+// a scaled copy of the server's own image (see sized).
+func (s *ItemService) Stored(ctx context.Context, store, name string, width int) (string, error) {
+	size := store
+	for _, w := range tmdbWidths[store] {
+		if width > 0 && w >= width {
+			size = "w" + strconv.Itoa(w)
+			break
+		}
+	}
 	var p string
 	tmdb := store == item.HeadshotSize || store == item.PosterSize || store == item.BackdropSize
 	switch {
 	case (tmdb || store == item.StoreCAA) && s.ImageDir != "":
-		p = filepath.Join(s.ImageDir, store, name)
+		p = filepath.Join(s.ImageDir, size, name)
 	case store == item.StoreLocal || store == item.StoreMusic:
 		p = db.DataAbs(filepath.Join("thumbnails", store, name))
 	case store == item.StoreYouTube:
@@ -356,7 +373,10 @@ func (s *ItemService) Stored(ctx context.Context, store, name string) (string, e
 		return "", db.ErrNotFound
 	}
 	if _, err := os.Stat(p); err == nil {
-		return p, nil
+		if tmdb {
+			return p, nil
+		}
+		return sized(p, store, name, width), nil
 	}
 	if !tmdb || s.Images == nil {
 		return "", db.ErrNotFound
@@ -366,18 +386,52 @@ func (s *ItemService) Stored(ctx context.Context, store, name string) (string, e
 		return "", err
 	}
 	if !shown {
-		return s.discoverImage(ctx, store, name)
+		return s.discoverImage(ctx, store, size, name)
 	}
-	return s.Images.CacheImage(ctx, s.ImageDir, store, "/"+name)
+	return s.Images.CacheImage(ctx, s.ImageDir, size, "/"+name)
 }
 
-// discoverImage serves a poster or backdrop from DiscoverDir, downloading it
-// first when absent. The file's modification time is when it was last used.
-func (s *ItemService) discoverImage(ctx context.Context, store, name string) (string, error) {
+// sized is p, the server's own image at store/name, as a JPEG at most width
+// pixels wide, made once under cache/artwork/<width>/<store>; p itself for
+// width 0, an image no wider, or one that cannot be scaled. Copies are made
+// only at the few widths getArtwork admits, each smaller than its image.
+func sized(p, store, name string, width int) string {
+	if width <= 0 {
+		return p
+	}
+	dest := db.DataAbs(filepath.Join("cache", "artwork", strconv.Itoa(width), store, name+".jpg"))
+	if _, err := os.Stat(dest); err == nil {
+		return dest
+	}
+	b, err := os.ReadFile(p) //nolint:gosec // p is under the data folder, built from a validated address
+	if err != nil {
+		return p
+	}
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(b)); err == nil && cfg.Width <= width {
+		return p
+	}
+	out, err := cover.Shrink(b, width)
+	if err == nil {
+		err = os.MkdirAll(filepath.Dir(dest), 0o750)
+	}
+	if err == nil {
+		err = atomicfile.Write(dest, bytes.NewReader(out))
+	}
+	if err != nil {
+		logstore.Log("server").Warn("Artwork not scaled; serving it whole", "path", p, "width", width, "err", err)
+		return p
+	}
+	return dest
+}
+
+// discoverImage serves a poster or backdrop from DiscoverDir at size,
+// downloading it first when absent. The file's modification time is when it
+// was last used.
+func (s *ItemService) discoverImage(ctx context.Context, store, size, name string) (string, error) {
 	if s.DiscoverOn == nil || !s.DiscoverOn() || s.DiscoverDir == "" || s.Images == nil || (store != item.PosterSize && store != item.BackdropSize) {
 		return "", db.ErrNotFound
 	}
-	p, err := s.Images.CacheImage(ctx, s.DiscoverDir, store, "/"+name)
+	p, err := s.Images.CacheImage(ctx, s.DiscoverDir, size, "/"+name)
 	if err != nil {
 		return "", err
 	}

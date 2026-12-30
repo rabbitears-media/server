@@ -1,7 +1,10 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/jpeg"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -206,4 +209,70 @@ func TestEachObjectCarriesItsArtURL(t *testing.T) {
 	e.expect(201, "POST", base+"/"+itoa(pl.Id)+"/entries", tok, map[string]any{"itemId": m}, nil)
 	e.expect(200, "GET", base+"/"+itoa(pl.Id), tok, nil, &pl)
 	same("playlist", pl.PosterUrl, "w500/kite.jpg")
+}
+
+// A width asks for the smallest copy at least that wide: TMDB's narrower
+// size, or a scaled copy of the server's own image, made once; the image
+// itself when it is no wider. Each copy has its own validator.
+func TestArtworkServesACopyAtAWidth(t *testing.T) {
+	e := newEnv(t)
+	data := t.TempDir()
+	dbtest.DataDir(t, data)
+	images := &fakeImages{}
+	e.svc.Items.Images, e.svc.Items.ImageDir = images, filepath.Join(data, "images")
+	movie := &item.Item{LibraryID: e.library("movies"), Kind: item.Movie, ParsedTitle: "Lamplight"}
+	must(t, e.svc.Items.Repo().Create(movie))
+	must(t, e.svc.Items.Repo().SetMetadata(&item.Metadata{ItemID: movie.ID, Status: item.Matched, PosterPath: "/lamp.jpg", BackdropPath: "/wide.jpg"}))
+	own := func(name string, w, h int) {
+		var b bytes.Buffer
+		must(t, jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, w, h)), nil))
+		p := filepath.Join(data, "thumbnails", "local", name)
+		must(t, os.MkdirAll(filepath.Dir(p), 0o750))
+		must(t, os.WriteFile(p, b.Bytes(), 0o600))
+	}
+	own("0123abcd.jpg", 1000, 1500)
+	own("small.jpg", 120, 180)
+
+	for path, want := range map[string]string{
+		"/artwork/w500/lamp.jpg?width=185":  "w185/lamp.jpg",
+		"/artwork/w500/lamp.jpg?width=342":  "w342/lamp.jpg",
+		"/artwork/w500/lamp.jpg?width=780":  "w500/lamp.jpg",
+		"/artwork/w1280/wide.jpg?width=185": "w300/wide.jpg",
+		"/artwork/w1280/wide.jpg?width=342": "w780/wide.jpg",
+		"/artwork/w1280/wide.jpg?width=780": "w780/wide.jpg",
+	} {
+		res, body := e.raw("GET", path, e.plain.token)
+		if res.StatusCode != 200 || string(body) != want || res.Header.Get("Cache-Control") != "private, max-age=31536000, immutable" {
+			t.Errorf("%s: %d %q, want %q, %v", path, res.StatusCode, body, want, res.Header)
+		}
+	}
+
+	shown := func(path string) (*http.Response, image.Config) {
+		t.Helper()
+		res, body := e.raw("GET", path, e.plain.token)
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(body))
+		if res.StatusCode != 200 || err != nil || res.Header.Get("Content-Type") != "image/jpeg" {
+			t.Fatalf("%s: %d %v %v", path, res.StatusCode, err, res.Header)
+		}
+		return res, cfg
+	}
+	res, cfg := shown("/artwork/local/0123abcd.jpg?width=342")
+	if cfg.Width != 342 || cfg.Height != 513 || res.Header.Get("ETag") != `"local/0123abcd.jpg?width=342"` {
+		t.Errorf("scaled copy %dx%d %v", cfg.Width, cfg.Height, res.Header)
+	}
+	copies, _ := filepath.Glob(filepath.Join(data, "cache", "artwork", "342", "local", "*"))
+	if len(copies) != 1 {
+		t.Errorf("copies kept %v", copies)
+	}
+	if _, cfg := shown("/artwork/local/0123abcd.jpg"); cfg.Width != 1000 {
+		t.Errorf("the image itself is %d wide", cfg.Width)
+	}
+	if _, cfg := shown("/artwork/local/small.jpg?width=185"); cfg.Width != 120 {
+		t.Errorf("a narrower image is %d wide", cfg.Width)
+	}
+	if copies, _ := filepath.Glob(filepath.Join(data, "cache", "artwork", "185", "local", "*")); len(copies) != 0 {
+		t.Errorf("a narrower image was copied: %v", copies)
+	}
+	e.expect(400, "GET", "/artwork/local/0123abcd.jpg?width=500", e.plain.token, nil, nil)
+	e.expect(404, "GET", "/artwork/local/ffffffff.jpg?width=342", e.plain.token, nil, nil)
 }

@@ -35,7 +35,7 @@ func discoverItems(t *testing.T, on bool) (items *service.ItemService, imageDir,
 
 func TestStoredServesDiscoverImageWhenOn(t *testing.T) {
 	items, imageDir, discoverDir, fetched := discoverItems(t, true)
-	got, err := items.Stored(t.Context(), "w500", "abc.jpg")
+	got, err := items.Stored(t.Context(), "w500", "abc.jpg", 0)
 	if want := filepath.Join(discoverDir, "w500", "abc.jpg"); err != nil || got != want {
 		t.Fatalf("%q %v, want %q", got, err, want)
 	}
@@ -46,35 +46,38 @@ func TestStoredServesDiscoverImageWhenOn(t *testing.T) {
 	if err := os.Chtimes(got, old, old); err != nil {
 		t.Fatal(err)
 	}
-	again, err := items.Stored(t.Context(), "w500", "abc.jpg")
+	again, err := items.Stored(t.Context(), "w500", "abc.jpg", 0)
 	if err != nil || again != got || fetched.Load() != 1 {
 		t.Fatalf("%q %v after %d downloads", again, err, fetched.Load())
 	}
 	if st, _ := os.Stat(got); time.Since(st.ModTime()) > time.Hour {
 		t.Errorf("serving left the modification time at %v", st.ModTime())
 	}
-	if _, err := items.Stored(t.Context(), "w1280", "abc.jpg"); err != nil || fetched.Load() != 2 {
+	if _, err := items.Stored(t.Context(), "w1280", "abc.jpg", 0); err != nil || fetched.Load() != 2 {
 		t.Errorf("backdrops are served too: %v, %d downloads", err, fetched.Load())
+	}
+	if got, err := items.Stored(t.Context(), "w500", "abc.jpg", 342); err != nil || got != filepath.Join(discoverDir, "w342", "abc.jpg") {
+		t.Errorf("a narrower poster: %q %v", got, err)
 	}
 }
 
 func TestStoredRefusesDiscoverImageWhenOff(t *testing.T) {
 	items, _, discoverDir, fetched := discoverItems(t, false)
-	if _, err := items.Stored(t.Context(), "w500", "abc.jpg"); !errors.Is(err, db.ErrNotFound) || fetched.Load() != 0 {
+	if _, err := items.Stored(t.Context(), "w500", "abc.jpg", 0); !errors.Is(err, db.ErrNotFound) || fetched.Load() != 0 {
 		t.Errorf("%v after %d downloads", err, fetched.Load())
 	}
 	if es, _ := os.ReadDir(discoverDir); len(es) != 0 {
 		t.Errorf("%d entries in the folder", len(es))
 	}
 	items.DiscoverOn = nil
-	if _, err := items.Stored(t.Context(), "w500", "abc.jpg"); !errors.Is(err, db.ErrNotFound) {
+	if _, err := items.Stored(t.Context(), "w500", "abc.jpg", 0); !errors.Is(err, db.ErrNotFound) {
 		t.Errorf("no switch means off: %v", err)
 	}
 }
 
 func TestStoredDiscoverRejectsHeadshotStore(t *testing.T) {
 	items, _, _, fetched := discoverItems(t, true)
-	if _, err := items.Stored(t.Context(), "w185", "abc.jpg"); !errors.Is(err, db.ErrNotFound) || fetched.Load() != 0 {
+	if _, err := items.Stored(t.Context(), "w185", "abc.jpg", 0); !errors.Is(err, db.ErrNotFound) || fetched.Load() != 0 {
 		t.Errorf("%v after %d downloads", err, fetched.Load())
 	}
 }
@@ -82,7 +85,7 @@ func TestStoredDiscoverRejectsHeadshotStore(t *testing.T) {
 func TestStoredDiscoverRejectsCraftedNames(t *testing.T) {
 	items, _, _, fetched := discoverItems(t, true)
 	for _, name := range []string{"../x.jpg", "a/b.jpg", "x.gif", ".jpg"} {
-		if _, err := items.Stored(t.Context(), "w500", name); err == nil || fetched.Load() != 0 {
+		if _, err := items.Stored(t.Context(), "w500", name, 0); err == nil || fetched.Load() != 0 {
 			t.Errorf("%q: %v after %d downloads", name, err, fetched.Load())
 		}
 	}
