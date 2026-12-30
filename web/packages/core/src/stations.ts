@@ -80,9 +80,6 @@ export const MIN_WAIT_MS = 1000;
 // The server's clock less this one's, as of the last tuning in.
 let skew = 0;
 
-/** Records the server's clock less this one's, which tuning in learns. */
-export const setServerSkew = (ms: number) => void (skew = ms);
-
 const serverNow = () => Date.now() + skew;
 
 export type Tuned<S> =

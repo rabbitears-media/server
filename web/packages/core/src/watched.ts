@@ -1,6 +1,6 @@
 // A title's or container's watch step, as the mark on its tile and the toggle on its page show it,
 // and the three-state status it supersedes.
-import { ok, type Schemas } from "./api";
+import { ok } from "./api";
 import { showProgress, watchStates, type Item, type ViewerCtx } from "./data";
 
 /**
@@ -89,12 +89,6 @@ export function watchStatus(of: Single | Counts): WatchStatus {
   if (of?.watched) return "watched";
   return (of?.positionMs ?? 0) > 0 ? "partial" : "unwatched";
 }
-
-/** A show's status from its progress; a show the progress omits, as a kid's an adult hides, is left unmarked. */
-export const showStatus = (p: Schemas["ShowProgress"] | undefined): WatchStatus =>
-  p
-    ? watchStatus({ total: p.episodes, watched: p.episodes - p.unwatched, started: p.inProgress })
-    : "watched";
 
 /** The counts of a container's children eps, by their watch states ws. */
 export const countsOf = (
