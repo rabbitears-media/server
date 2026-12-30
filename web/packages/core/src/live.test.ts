@@ -186,7 +186,7 @@ describe("follow", () => {
     expect(s.asked).toEqual(["", "c0"]);
   });
 
-  it("stops in the background, and on return reloads once and follows from a new cursor", async () => {
+  it("stops in the background, and on return follows on from its cursor without a reload", async () => {
     const s = stream();
     start({ "GET /events": s.route });
     await until(() => s.held());
@@ -196,8 +196,21 @@ describe("follow", () => {
     expect(heard).toEqual([]);
     expect(s.asked).toEqual(["", "c0"]);
     hide("visible");
-    await until(() => s.asked.length === 4);
+    await until(() => s.held());
+    expect(s.asked).toEqual(["", "c0", "c0"]);
+    await s.say([{ kind: "station", stationId: uid(4) }]);
+    await until(() => heard.length === 1);
+    expect(heard).toEqual([[{ kind: "station", stationId: uid(4) }]]);
+  });
+
+  it("on a return the server cannot continue from, reloads once", async () => {
+    const s = stream();
+    start({ "GET /events": s.route });
+    await until(() => s.held());
+    hide("hidden");
+    hide("visible");
+    await s.say([], true);
+    await until(() => heard.length === 1);
     expect(heard).toEqual([[]]);
-    expect(s.asked.slice(2)).toEqual(["", "c1"]);
   });
 });

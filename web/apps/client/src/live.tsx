@@ -1,7 +1,7 @@
 // Live updates: while signed in, unlocked and in view, core's follower holds a poll of the
 // server's event stream. Each batch invalidates the queries that declared, in meta.live, a kind
-// it holds, so what a page shows is read again in place; an empty batch (a resync, or a return
-// to the tab) invalidates every query. The server sends a profile only its own watch changes.
+// it holds, so what a page shows is read again in place; an empty batch (a resync) invalidates
+// every query. The server sends a profile only its own watch changes.
 // A watch change (kinds in WATCH) reaches only a query that declared meta.watch, naming either
 // the ids it shows, which must match the event's, or "aggregate" for a list whose order,
 // membership or counts derive from watching across many titles: that is read again at most

@@ -34,8 +34,8 @@ const MAX_WAIT = 30_000;
 /**
  * Follows the stream until the function returned is called. A failed or
  * refused poll is tried again after a growing wait; a device signed out is not
- * asked again. In the background nothing is asked, and on return everything
- * shown is reloaded once.
+ * asked again. In the background nothing is asked; on return it follows on
+ * from its cursor, which the server answers with a resync when it cannot.
  */
 export function follow(api: Api, o: FollowOptions): () => void {
   const { onEvents: tell, visibility = always, sleep = pause, signedOut = () => {} } = o;
@@ -43,10 +43,10 @@ export function follow(api: Api, o: FollowOptions): () => void {
   let stopped = false;
   let running = false;
   let abort: AbortController | undefined;
+  let cursor: string | undefined;
   const run = async () => {
     if (running) return;
     running = true;
-    let cursor: string | undefined;
     let wait = 1000;
     while (!stopped && !hidden()) {
       abort = new AbortController();
@@ -75,7 +75,6 @@ export function follow(api: Api, o: FollowOptions): () => void {
   const unsubscribe = visibility.subscribe(() => {
     if (stopped) return;
     if (hidden()) return abort?.abort();
-    tell([]);
     void run();
   });
   void run();
