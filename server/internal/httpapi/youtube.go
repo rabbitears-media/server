@@ -76,7 +76,7 @@ func (s *Server) ListYouTubeChannels(ctx context.Context, r api.ListYouTubeChann
 	limit, offset := paging(r.Params.Limit, r.Params.Offset)
 	out := api.ListYouTubeChannels200JSONResponse{Items: []api.YouTubeChannel{}}
 	rows, err := s.svc.YouTube.Repo().Channels(youtube.ChannelFilter{LibraryID: r.Params.LibraryId, Q: or(r.Params.Q, ""),
-		Sort: enumStr(r.Params.Sort), AccountID: &caller(ctx).profile.ID, Audience: browse(ctx), Limit: limit + 1, Offset: offset})
+		Sort: enumStr(r.Params.Sort), Order: enumStr(r.Params.Order), AccountID: &caller(ctx).profile.ID, Audience: browse(ctx), Limit: limit + 1, Offset: offset})
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +100,7 @@ func (s *Server) ListYouTubeVideos(ctx context.Context, r api.ListYouTubeVideosR
 	out := api.ListYouTubeVideos200JSONResponse{Items: []api.YouTubeVideo{}}
 	rows, err := s.svc.YouTube.Repo().Videos(youtube.VideoFilter{LibraryID: r.Params.LibraryId, ChannelID: r.Params.ChannelId,
 		Unwatched: or(r.Params.Unwatched, false), InProgress: or(r.Params.InProgress, false), Q: or(r.Params.Q, ""),
-		Sort: enumStr(r.Params.Sort), AccountID: &caller(ctx).profile.ID, Audience: browse(ctx), Limit: limit + 1, Offset: offset})
+		Favorite: or(r.Params.Favorite, false), Order: enumStr(r.Params.Order), Sort: enumStr(r.Params.Sort), AccountID: &caller(ctx).profile.ID, Audience: browse(ctx), Limit: limit + 1, Offset: offset})
 	if err != nil {
 		return nil, err
 	}

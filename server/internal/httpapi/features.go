@@ -11,6 +11,8 @@ import (
 var features = map[string]string{
 	"diagnostic-report":            "0.61.0", // GET /diagnostics/report
 	"events-exact-kinds":           "0.63.0", // GET /events?exact=true
+	"favorites-filter":             "0.63.0", // listMusicAlbums, listMusicSongs and listYouTubeVideos favorite
+	"list-order":                   "0.63.0", // listMusicAlbums, listMusicSongs, listYouTubeChannels and listYouTubeVideos order
 	"request-events-to-requesters": "0.63.0", // a request event reaches the profiles that requested it
 	"watch-state-filters":          "0.63.0", // listWatchStates itemIds and kind, listShowProgress showIds
 }

@@ -23,6 +23,7 @@ type ChannelFilter struct {
 	ID        *uid.ID
 	Q         string
 	Sort      string  // title (default), latest, or best: a title starting with Q first
+	Order     string  // asc or desc, of the sort's key; empty is the sort's own direction
 	AccountID *uid.ID // whose watch state counts as unwatched
 	Audience  item.Audience
 	Limit     int // 0 means db.DefaultLimit, db.NoLimit every row
@@ -57,6 +58,7 @@ func (r *Repo) Channels(f ChannelFilter) ([]*ChannelView, error) {
 	case "best":
 		by = `instr(lower(c.parsed_title), lower(?3)) != 1, ` + by
 	}
+	by = db.Direct(f.Order, by, f.Sort == "latest")
 	rows, err := r.d.Query(`SELECT c.id, c.library_id, c.parsed_title, (SELECT m.overview FROM shown_metadata m WHERE m.item_id = c.id),
 			(SELECT m.external_id FROM shown_metadata m WHERE m.item_id = c.id), COALESCE(c.audience, ''), c.added_at,
 			(SELECT COUNT(*) FROM item v WHERE v.parent_id = c.id),
@@ -90,7 +92,11 @@ type VideoFilter struct {
 	Unwatched bool
 	// InProgress keeps videos with a resume position, watched or not.
 	InProgress bool
-	Q          string
+	// Favorite keeps videos AccountID starred.
+	Favorite bool
+	Q        string
+	// Order is asc or desc, of the sort's key; empty is the sort's own direction.
+	Order string
 	// Sort is newest (default), oldest, title, channel, length, played, or
 	// best: a title starting with Q first, then by title.
 	Sort      string
@@ -160,6 +166,7 @@ func (r *Repo) Videos(f VideoFilter) ([]*VideoView, error) {
 	if by == "" {
 		by = newest
 	}
+	by = db.Direct(f.Order, by, by == newest || f.Sort == "length" || f.Sort == "played")
 	rows, err := r.d.Query(`SELECT v.id, v.library_id, v.parent_id, c.parsed_title, v.parsed_title, (SELECT ms.overview FROM shown_metadata ms WHERE ms.item_id = v.id),
 			m.published_at, (SELECT ms.external_id FROM shown_metadata ms WHERE ms.item_id = v.id),
 			v.added_at, (SELECT f.duration_ms FROM `+edition.ItemFile+` x JOIN media_file f ON f.id = x.media_file_id WHERE x.item_id = v.id ORDER BY f.id LIMIT 1) AS dur,
@@ -171,10 +178,11 @@ func (r *Repo) Videos(f VideoFilter) ([]*VideoView, error) {
 			LEFT JOIN watch_state w ON w.item_id = v.id AND w.account_id = ?5
 		WHERE v.kind = 'video' AND (?1 IS NULL OR v.library_id = ?1) AND (?2 IS NULL OR v.parent_id = ?2)
 			AND (?3 IS NULL OR v.id = ?3) AND (?4 = 0 OR COALESCE(w.watched, 0) = 0) AND (?11 = '' OR instr(lower(v.parsed_title), lower(?11)) > 0)
-			AND (?14 = 0 OR COALESCE(w.position_ms, 0) > 0) AND `+item.VisibleOf("v")+`
+			AND (?14 = 0 OR COALESCE(w.position_ms, 0) > 0) AND (?15 = 0 OR EXISTS (SELECT 1 FROM favorite fv WHERE fv.account_id = ?5 AND fv.item_id = v.id))
+			AND `+item.VisibleOf("v")+`
 		ORDER BY `+by+` LIMIT ?12 OFFSET ?13`,
 		append(append([]any{f.LibraryID, f.ChannelID, f.ID, f.Unwatched, f.AccountID}, f.Audience.Args()...),
-			f.Q, db.Limit(f.Limit), f.Offset, f.InProgress)...)
+			f.Q, db.Limit(f.Limit), f.Offset, f.InProgress, f.Favorite)...)
 	return db.Collect(rows, err, func(s db.Scanner) (*VideoView, error) {
 		var v VideoView
 		var overview, external sql.NullString

@@ -5419,6 +5419,8 @@ paths:
         - name: sort
           in: query
           schema: { $ref: "#/components/schemas/MusicAlbumSort" }
+        - $ref: "#/components/parameters/ListOrder"
+        - $ref: "#/components/parameters/FavoriteOnly"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -5478,6 +5480,8 @@ paths:
         - name: sort
           in: query
           schema: { $ref: "#/components/schemas/MusicSongSort" }
+        - $ref: "#/components/parameters/ListOrder"
+        - $ref: "#/components/parameters/FavoriteOnly"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -5561,6 +5565,7 @@ paths:
         - name: sort
           in: query
           schema: { $ref: "#/components/schemas/YouTubeChannelSort" }
+        - $ref: "#/components/parameters/ListOrder"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -5652,6 +5657,8 @@ paths:
         - name: sort
           in: query
           schema: { $ref: "#/components/schemas/YouTubeVideoSort" }
+        - $ref: "#/components/parameters/ListOrder"
+        - $ref: "#/components/parameters/FavoriteOnly"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -8316,6 +8323,27 @@ components:
         Only those whose sort name, a leading "The " ignored, starts with this
         letter, or with anything but A to Z for `#`.
       schema: { type: string, pattern: "^[A-Z#]$" }
+    FavoriteOnly:
+      name: favorite
+      in: query
+      description: >-
+        Only what the active profile starred itself, as listFavorites with the
+        kind lists it; a song is not kept for its album or artist being starred.
+        Total and paging count only those. Named favorites-filter in
+        Health.features.
+      schema: { type: boolean, default: false }
+    ListOrder:
+      name: order
+      in: query
+      description: >-
+        The direction of the sort's key: asc is smallest first (A to Z, oldest
+        first), desc largest first. Absent keeps the sort's own direction:
+        desc for album sorts year and added, song sorts added and popular,
+        channel sort latest, and video sorts newest (the default), length and
+        played; asc for every other sort. The other direction is its exact
+        reverse, rows without the key included, and a q search still lists its
+        title prefix matches first. Named list-order in Health.features.
+      schema: { type: string, enum: [asc, desc] }
 
   responses:
     BadRequest:

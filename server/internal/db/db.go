@@ -135,6 +135,45 @@ func Limit(n int) int {
 	return n
 }
 
+// Direct returns the ORDER BY list by in the direction order names, "asc" or
+// "desc", of its key. descending says by already runs descending; an empty
+// order keeps by as it is. Reversing flips every term, so it is the exact
+// reverse of by, nulls included.
+func Direct(order, by string, descending bool) string {
+	if order == "" || (order == "desc") == descending {
+		return by
+	}
+	var terms []string
+	depth, start := 0, 0
+	for i, c := range by {
+		switch c {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		case ',':
+			if depth == 0 {
+				terms = append(terms, by[start:i])
+				start = i + 1
+			}
+		}
+	}
+	terms = append(terms, by[start:])
+	for i, t := range terms {
+		t = strings.TrimSpace(t)
+		switch {
+		case strings.HasSuffix(t, " DESC"):
+			t = strings.TrimSuffix(t, " DESC") + " ASC"
+		case strings.HasSuffix(t, " ASC"):
+			t = strings.TrimSuffix(t, " ASC") + " DESC"
+		default:
+			t += " DESC"
+		}
+		terms[i] = t
+	}
+	return strings.Join(terms, ", ")
+}
+
 // Now is the current instant as the database keeps it: UTC, to the millisecond.
 func Now() time.Time { return Instant(time.Now()) }
 

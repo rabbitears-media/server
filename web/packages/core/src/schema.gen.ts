@@ -9831,6 +9831,10 @@ export interface components {
         SsoProviderId: components["schemas"]["Id"];
         /** @description Only those whose sort name, a leading "The " ignored, starts with this letter, or with anything but A to Z for `#`. */
         MusicLetter: string;
+        /** @description Only what the active profile starred itself, as listFavorites with the kind lists it; a song is not kept for its album or artist being starred. Total and paging count only those. Named favorites-filter in Health.features. */
+        FavoriteOnly: boolean;
+        /** @description The direction of the sort's key: asc is smallest first (A to Z, oldest first), desc largest first. Absent keeps the sort's own direction: desc for album sorts year and added, song sorts added and popular, channel sort latest, and video sorts newest (the default), length and played; asc for every other sort. The other direction is its exact reverse, rows without the key included, and a q search still lists its title prefix matches first. Named list-order in Health.features. */
+        ListOrder: "asc" | "desc";
     };
     requestBodies: never;
     headers: never;
@@ -16023,6 +16027,10 @@ export interface operations {
                 /** @description Case-insensitive substring of the title. */
                 q?: string;
                 sort?: components["schemas"]["MusicAlbumSort"];
+                /** @description The direction of the sort's key: asc is smallest first (A to Z, oldest first), desc largest first. Absent keeps the sort's own direction: desc for album sorts year and added, song sorts added and popular, channel sort latest, and video sorts newest (the default), length and played; asc for every other sort. The other direction is its exact reverse, rows without the key included, and a q search still lists its title prefix matches first. Named list-order in Health.features. */
+                order?: components["parameters"]["ListOrder"];
+                /** @description Only what the active profile starred itself, as listFavorites with the kind lists it; a song is not kept for its album or artist being starred. Total and paging count only those. Named favorites-filter in Health.features. */
+                favorite?: components["parameters"]["FavoriteOnly"];
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
             };
@@ -16081,6 +16089,10 @@ export interface operations {
                 /** @description Case-insensitive substring of the title. */
                 q?: string;
                 sort?: components["schemas"]["MusicSongSort"];
+                /** @description The direction of the sort's key: asc is smallest first (A to Z, oldest first), desc largest first. Absent keeps the sort's own direction: desc for album sorts year and added, song sorts added and popular, channel sort latest, and video sorts newest (the default), length and played; asc for every other sort. The other direction is its exact reverse, rows without the key included, and a q search still lists its title prefix matches first. Named list-order in Health.features. */
+                order?: components["parameters"]["ListOrder"];
+                /** @description Only what the active profile starred itself, as listFavorites with the kind lists it; a song is not kept for its album or artist being starred. Total and paging count only those. Named favorites-filter in Health.features. */
+                favorite?: components["parameters"]["FavoriteOnly"];
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
             };
@@ -16165,6 +16177,8 @@ export interface operations {
                 /** @description Case-insensitive substring of the title. */
                 q?: string;
                 sort?: components["schemas"]["YouTubeChannelSort"];
+                /** @description The direction of the sort's key: asc is smallest first (A to Z, oldest first), desc largest first. Absent keeps the sort's own direction: desc for album sorts year and added, song sorts added and popular, channel sort latest, and video sorts newest (the default), length and played; asc for every other sort. The other direction is its exact reverse, rows without the key included, and a q search still lists its title prefix matches first. Named list-order in Health.features. */
+                order?: components["parameters"]["ListOrder"];
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
             };
@@ -16254,6 +16268,10 @@ export interface operations {
                 /** @description Case-insensitive substring of the title. */
                 q?: string;
                 sort?: components["schemas"]["YouTubeVideoSort"];
+                /** @description The direction of the sort's key: asc is smallest first (A to Z, oldest first), desc largest first. Absent keeps the sort's own direction: desc for album sorts year and added, song sorts added and popular, channel sort latest, and video sorts newest (the default), length and played; asc for every other sort. The other direction is its exact reverse, rows without the key included, and a q search still lists its title prefix matches first. Named list-order in Health.features. */
+                order?: components["parameters"]["ListOrder"];
+                /** @description Only what the active profile starred itself, as listFavorites with the kind lists it; a song is not kept for its album or artist being starred. Total and paging count only those. Named favorites-filter in Health.features. */
+                favorite?: components["parameters"]["FavoriteOnly"];
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
             };

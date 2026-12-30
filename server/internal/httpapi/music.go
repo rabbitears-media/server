@@ -125,6 +125,7 @@ func (s *Server) ListMusicAlbums(ctx context.Context, r api.ListMusicAlbumsReque
 	out := api.ListMusicAlbums200JSONResponse{Items: []api.MusicAlbum{}}
 	f := item.MusicFilter{LibraryID: r.Params.LibraryId, ArtistID: r.Params.ArtistId,
 		GenreID: r.Params.GenreId, Letter: or(r.Params.Letter, ""), Q: or(r.Params.Q, ""), Sort: enumStr(r.Params.Sort),
+		Order: enumStr(r.Params.Order), Favorite: or(r.Params.Favorite, false),
 		AccountID: &caller(ctx).profile.ID, Clean: clean(ctx), Limit: limit + 1, Offset: offset}
 	rows, err := s.svc.Music.Repo().Albums(f)
 	if err != nil {
@@ -154,7 +155,8 @@ func (s *Server) ListMusicSongs(ctx context.Context, r api.ListMusicSongsRequest
 	out := api.ListMusicSongs200JSONResponse{Items: []api.MusicSong{}}
 	f := item.MusicFilter{LibraryID: r.Params.LibraryId, AlbumID: r.Params.AlbumId,
 		ArtistID: r.Params.ArtistId, GenreID: r.Params.GenreId, Q: or(r.Params.Q, ""), Sort: enumStr(r.Params.Sort),
-		Clean: clean(ctx), Limit: limit + 1, Offset: offset}
+		Order: enumStr(r.Params.Order), Favorite: or(r.Params.Favorite, false),
+		AccountID: &caller(ctx).profile.ID, Clean: clean(ctx), Limit: limit + 1, Offset: offset}
 	rows, err := s.svc.Music.Repo().Songs(f)
 	if err != nil {
 		return nil, err

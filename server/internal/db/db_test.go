@@ -182,3 +182,22 @@ func TestColumnCollectsOneColumnRows(t *testing.T) {
 		t.Errorf("names = %v, %v; want [a c]", names, err)
 	}
 }
+
+func TestDirect(t *testing.T) {
+	const by = `x IS NULL, COALESCE(a, b) COLLATE NOCASE, (SELECT COUNT(*) FROM t WHERE u = v) DESC, y DESC,
+		id`
+	for _, c := range []struct {
+		name, order, want string
+		descending        bool
+	}{
+		{"no order keeps it", "", by, false},
+		{"ascending list asked ascending", "asc", by, false},
+		{"descending list asked descending", "desc", by, true},
+		{"ascending list asked descending", "desc", `x IS NULL DESC, COALESCE(a, b) COLLATE NOCASE DESC, (SELECT COUNT(*) FROM t WHERE u = v) ASC, y ASC, id DESC`, false},
+		{"descending list asked ascending", "asc", `x IS NULL DESC, COALESCE(a, b) COLLATE NOCASE DESC, (SELECT COUNT(*) FROM t WHERE u = v) ASC, y ASC, id DESC`, true},
+	} {
+		if got := db.Direct(c.order, by, c.descending); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}

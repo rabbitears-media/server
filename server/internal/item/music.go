@@ -38,7 +38,9 @@ type MusicFilter struct {
 	Letter    string  // A to Z or #, of the sort name
 	Q         string  // case-insensitive substring of the name or title; prefix matches first
 	Sort      string  // the API's sort names; empty is the view's default
-	AccountID *uid.ID // whose plays fill an album's LastPlayedAt
+	AccountID *uid.ID // whose plays fill an album's LastPlayedAt, and whose stars Favorite reads
+	Order     string  // albums and songs: asc or desc, of the sort's key; empty is the sort's own direction
+	Favorite  bool    // only what AccountID starred itself, not through its album or artist
 	// Clean keeps what a kid hears, as VisibleOf says, and counts and adds
 	// up only songs not explicit.
 	Clean  bool
@@ -46,11 +48,11 @@ type MusicFilter struct {
 	Offset int
 }
 
-// args binds f as ?1 to ?11 in the order the music queries use.
+// args binds f as ?1 to ?12 in the order the music queries use.
 func (f MusicFilter) args() []any {
 	f.Limit = db.Limit(f.Limit)
 	ids, _ := json.Marshal(f.IDs)
-	return []any{f.LibraryID, f.ArtistID, f.AlbumID, f.GenreID, f.Letter, f.Q, string(ids), f.AccountID, f.Limit, f.Offset, f.Clean}
+	return []any{f.LibraryID, f.ArtistID, f.AlbumID, f.GenreID, f.Letter, f.Q, string(ids), f.AccountID, f.Limit, f.Offset, f.Clean, f.Favorite}
 }
 
 func sortKey(a string) string {
@@ -71,7 +73,8 @@ func common(f MusicFilter, a, g string) string {
 	w := `(?1 IS NULL OR ` + a + `.library_id = ?1) AND (?11 = 0 OR ` + CleanOf(a) + `)
 		AND (?4 IS NULL OR EXISTS (SELECT 1 FROM shown_genre ig WHERE ig.item_id IN (` + a + `.id, ` + g + `.id) AND ig.genre_id = ?4))
 		AND (?5 = '' OR ` + letterOf(a) + ` = ?5)
-		AND (?6 = '' OR instr(lower(` + a + `.parsed_title), lower(?6)) > 0)`
+		AND (?6 = '' OR instr(lower(` + a + `.parsed_title), lower(?6)) > 0)
+		AND (?12 = 0 OR EXISTS (SELECT 1 FROM favorite fv WHERE fv.account_id = ?8 AND fv.item_id = ` + a + `.id))`
 	if len(f.IDs) > 0 {
 		// Only a term that stands alone lets the ids drive the primary key.
 		w += ` AND ` + a + `.id IN (SELECT unhex(value, '-') FROM json_each(?7))`
@@ -215,6 +218,7 @@ func (r *Repo) Albums(f MusicFilter) ([]*AlbumView, error) {
 	if by == "" {
 		by = sortKey("al") + `, al.id`
 	}
+	by = db.Direct(f.Order, by, f.Sort == "year" || f.Sort == "added")
 	rows, err := r.d.Query(`SELECT `+prefixed("al")+`, ar.parsed_title, `+AlbumSongsOf("al", "?11")+`, `+AlbumDurationOf("al", "?11")+`,
 			`+AlbumLosslessOf("al")+`,
 			(SELECT MAX(p.started_at) FROM playback_session p JOIN item s ON s.id = p.item_id WHERE s.parent_id = al.id AND p.account_id = ?8 AND p.station = 0),
@@ -273,6 +277,7 @@ func (r *Repo) Songs(f MusicFilter) ([]*SongView, error) {
 	default:
 		by = sortKey("s") + `, s.id`
 	}
+	by = db.Direct(f.Order, by, f.Sort == "added" || f.Sort == "popular")
 	rows, err := r.d.Query(`SELECT `+prefixed("s")+`, `+SongColumns+`, `+posterURL("s", "0")+`
 		`+songsFrom(f)+order(f, "s", by), f.args()...)
 	return db.Collect(rows, err, func(sc db.Scanner) (*SongView, error) {
