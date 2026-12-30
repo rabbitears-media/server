@@ -286,6 +286,9 @@ func (s *Server) ListItems(ctx context.Context, r api.ListItemsRequestObject) (a
 // items converts a page of catalog items with their metadata, genres and
 // whether they are unavailable.
 func (s *Server) items(ctx context.Context, rows []*item.Item, admin bool) ([]api.Item, error) {
+	if len(rows) == 0 {
+		return []api.Item{}, nil
+	}
 	ids := make([]uid.ID, len(rows))
 	for i, it := range rows {
 		ids[i] = it.ID

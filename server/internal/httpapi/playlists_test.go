@@ -212,6 +212,22 @@ func TestPlaylistsTV(t *testing.T) {
 	if r := order.Items[2]; r.Kind != api.PlaylistEntryKindEpisode || r.Item == nil || r.Item.Id != s2e1 || r.Show == nil || r.Show.Id != show || r.Song != nil || r.DurationMs != nil {
 		t.Fatalf("an episode row %+v", r)
 	}
+	for i, r := range order.Items {
+		if r.Item == nil || r.Item.Id != items[i] || r.Show == nil || r.Show.Id != show {
+			t.Fatalf("row %d %+v", i, r)
+		}
+	}
+	var list api.PlaylistEntryPage
+	e.expect(200, "GET", one+"/entries", tok, nil, &list)
+	if len(list.Items) != 3 {
+		t.Fatalf("entries %+v", list.Items)
+	}
+	for i, want := range []api.PlaylistEntry{eShow, eSeason, eEp} {
+		got := list.Items[i]
+		if got.Id != want.Id || got.Item == nil || got.Item.Id != want.Item.Id || (got.Show == nil) != (want.Show == nil) || got.Show != nil && got.Show.Id != show {
+			t.Fatalf("entry %d %+v, want %+v", i, got, want)
+		}
+	}
 	e.expect(200, "GET", one+"/play-order?limit=2&offset=2", tok, nil, &order)
 	if items, _ := playIDs(order); !slices.Equal(items, []uid.ID{s2e1, s1e1}) || order.NextOffset == nil || *order.NextOffset != 4 {
 		t.Fatalf("paged %v %v", items, order.NextOffset)

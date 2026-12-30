@@ -89,22 +89,39 @@ func playlistError(err error) error {
 	return err
 }
 
-// withShow is a catalog item with its show beside a season or episode, with
-// paths as the caller sees them.
-func (s *Server) withShow(ctx context.Context, it *item.Item, admin bool) (api.Item, *api.Item, error) {
-	v, err := s.item(ctx, it, admin)
-	if err != nil || it.Kind != item.Season && it.Kind != item.Episode {
-		return v, nil, err
+// withShows is each catalog item with its show beside a season or episode
+// (nil beside anything else), with paths as the caller sees them, the items
+// and the shows each read at once.
+func (s *Server) withShows(ctx context.Context, its []*item.Item, admin bool) ([]api.Item, []*api.Item, error) {
+	var ups []*item.Item
+	for _, it := range its {
+		if it.Kind != item.Season && it.Kind != item.Episode {
+			continue
+		}
+		up, err := s.svc.Items.Repo().Get(*it.ParentID)
+		if err == nil && up.Kind == item.Season {
+			up, err = s.svc.Items.Repo().Get(*up.ParentID)
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		ups = append(ups, up)
 	}
-	up, err := s.svc.Items.Repo().Get(*it.ParentID)
-	if err == nil && up.Kind == item.Season {
-		up, err = s.svc.Items.Repo().Get(*up.ParentID)
-	}
+	vs, err := s.items(ctx, its, admin)
 	if err != nil {
-		return v, nil, err
+		return nil, nil, err
 	}
-	show, err := s.item(ctx, up, admin)
-	return v, &show, err
+	upVs, err := s.items(ctx, ups, admin)
+	if err != nil {
+		return nil, nil, err
+	}
+	shows := make([]*api.Item, len(its))
+	for i, it := range its {
+		if it.Kind == item.Season || it.Kind == item.Episode {
+			shows[i], upVs = &upVs[0], upVs[1:]
+		}
+	}
+	return vs, shows, nil
 }
 
 // toEntry fills the one of item, artist, album, song, video, channel or
@@ -119,7 +136,7 @@ func (s *Server) toEntry(ctx context.Context, e *playlist.Entry) (api.PlaylistEn
 	if err != nil {
 		return api.PlaylistEntry{}, err
 	}
-	return s.entryWith(ctx, e, t, w[e.ID])
+	return one(s.entriesWith(ctx, []*playlist.Entry{e}, map[uid.ID]playlist.Total{e.ID: t}, w))
 }
 
 // entryStep is the watch step of an entry of kind whose rows are w: a
@@ -136,42 +153,70 @@ func entryStep(kind api.PlaylistEntryKind, w playlist.Watch) *api.WatchStep {
 	return step(watchstate.ContainerStep(w.Count, w.Watched, w.Started))
 }
 
-// entryWith is toEntry with the entry's totals and watch already counted.
-func (s *Server) entryWith(ctx context.Context, e *playlist.Entry, t playlist.Total, w playlist.Watch) (api.PlaylistEntry, error) {
+// entriesWith is toEntry of each entry with its totals and watch already
+// counted, the catalog items of all of them read at once.
+func (s *Server) entriesWith(ctx context.Context, es []*playlist.Entry, totals map[uid.ID]playlist.Total,
+	watch map[uid.ID]playlist.Watch) ([]api.PlaylistEntry, error) {
+	out := make([]api.PlaylistEntry, len(es))
+	var its []*item.Item
+	var at []int
+	for i, e := range es {
+		v, it, err := s.entryWith(ctx, e, totals[e.ID], watch[e.ID])
+		if err != nil {
+			return nil, err
+		}
+		out[i] = v
+		if it != nil {
+			its, at = append(its, it), append(at, i)
+		}
+	}
+	vs, shows, err := s.withShows(ctx, its, caller(ctx).asAdmin())
+	if err != nil {
+		return nil, err
+	}
+	for k, i := range at {
+		out[i].Item, out[i].Show = &vs[k], shows[k]
+	}
+	return out, nil
+}
+
+// entryWith is one entry of entriesWith, but for a catalog item's Item and
+// Show: it answers that item for the caller to fill them.
+func (s *Server) entryWith(ctx context.Context, e *playlist.Entry, t playlist.Total, w playlist.Watch) (api.PlaylistEntry, *item.Item, error) {
 	out := api.PlaylistEntry{Id: e.ID, PlaylistId: e.PlaylistID, Position: e.Position, Rank: &e.Rank, AddedAt: e.AddedAt, ItemCount: t.Count, DurationMs: t.DurationMs,
 		CreatedAt: e.CreatedAt, ModifiedAt: e.ModifiedAt}
 	var err error
 	if out.CreatedBy, out.ModifiedBy, err = s.editors(ctx, e.CreatedBy, e.ModifiedBy); err != nil {
-		return out, err
+		return out, nil, err
 	}
 	if e.CollectionID != nil {
 		c, err := s.svc.Collections.Repo().Get(*e.CollectionID)
 		if err != nil {
-			return out, err
+			return out, nil, err
 		}
 		art, err := s.svc.Collections.Repo().Art(c.ID, browse(ctx))
 		if err != nil {
-			return out, err
+			return out, nil, err
 		}
 		view := &collection.View{Collection: *c, MovieCount: out.ItemCount, Art: art}
 		if err = s.watched(ctx, view); err != nil {
-			return out, err
+			return out, nil, err
 		}
 		v := toCollection(view)
 		out.Kind, out.CollectionId, out.Collection = api.PlaylistEntryKindCollection, e.CollectionID, &v
 		out.WatchStep = entryStep(out.Kind, w)
-		return out, nil
+		return out, nil, nil
 	}
 	it, err := s.svc.Items.Repo().Get(*e.ItemID)
 	if err != nil {
-		return out, err
+		return out, nil, err
 	}
 	out.ItemId, out.Kind = e.ItemID, api.PlaylistEntryKind(it.Kind)
 	out.WatchStep = entryStep(out.Kind, w)
 	if e.EditionID != nil {
 		name, err := s.editionName(it.ID, *e.EditionID)
 		if err != nil {
-			return out, err
+			return out, nil, err
 		}
 		out.EditionId, out.EditionName = e.EditionID, name
 	}
@@ -180,38 +225,36 @@ func (s *Server) entryWith(ctx context.Context, e *playlist.Entry, t playlist.To
 	case item.Song:
 		v, err := one(s.svc.Music.Repo().Songs(only))
 		if err != nil {
-			return out, err
+			return out, nil, err
 		}
 		song := toSong(v)
 		out.Song = &song
 	case item.Album:
 		views, err := s.svc.Music.Repo().Albums(only)
 		if err != nil {
-			return out, err
+			return out, nil, err
 		}
 		v, err := one(s.musicAlbums(views))
 		out.Album = &v
-		return out, err
+		return out, nil, err
 	case item.Artist:
 		views, err := s.svc.Music.Repo().Artists(only)
 		if err != nil {
-			return out, err
+			return out, nil, err
 		}
 		v, err := one(s.musicArtists(views))
 		out.Artist = &v
-		return out, err
+		return out, nil, err
 	case item.Video:
 		out.Video, err = s.video(ctx, it.ID)
-		return out, err
+		return out, nil, err
 	case item.Channel:
 		out.Channel, err = s.channel(ctx, it.ID)
-		return out, err
+		return out, nil, err
 	default:
-		v, show, err := s.withShow(ctx, it, caller(ctx).asAdmin())
-		out.Item, out.Show = &v, show
-		return out, err
+		return out, it, nil
 	}
-	return out, nil
+	return out, nil, nil
 }
 
 // ListPlaylists pages by name the profile's playlists and those shared
@@ -319,16 +362,10 @@ func (s *Server) ListPlaylistEntries(ctx context.Context, r api.ListPlaylistEntr
 	if err != nil {
 		return nil, err
 	}
-	out := api.ListPlaylistEntries200JSONResponse{Items: []api.PlaylistEntry{}}
+	out := api.ListPlaylistEntries200JSONResponse{}
 	rows, out.NextOffset = window(rows, limit, offset)
-	for _, e := range rows {
-		v, err := s.entryWith(ctx, e, totals[e.ID], watch[e.ID])
-		if err != nil {
-			return nil, err
-		}
-		out.Items = append(out.Items, v)
-	}
-	return out, nil
+	out.Items, err = s.entriesWith(ctx, rows, totals, watch)
+	return out, err
 }
 
 // ListPlaylistPlayOrder pages what playing the playlist plays to the active
@@ -363,6 +400,8 @@ func (s *Server) ListPlaylistPlayOrder(ctx context.Context, r api.ListPlaylistPl
 		}
 	}
 	names := map[uid.ID]*string{}
+	var its []*item.Item
+	var at []int
 	for _, row := range rows {
 		v := api.PlaylistPlayOrderItem{EntryId: *row.EntryID, ItemId: row.ItemID, Kind: api.PlaylistEntryKind(row.Kind), DurationMs: row.RuntimeMs}
 		if row.EditionID != nil {
@@ -388,13 +427,16 @@ func (s *Server) ListPlaylistPlayOrder(ctx context.Context, r api.ListPlaylistPl
 			if err != nil {
 				return nil, err
 			}
-			got, show, err := s.withShow(ctx, it, caller(ctx).asAdmin())
-			if err != nil {
-				return nil, err
-			}
-			v.Item, v.Show = &got, show
+			its, at = append(its, it), append(at, len(out.Items))
 		}
 		out.Items = append(out.Items, v)
+	}
+	vs, shows, err := s.withShows(ctx, its, caller(ctx).asAdmin())
+	if err != nil {
+		return nil, err
+	}
+	for k, i := range at {
+		out.Items[i].Item, out.Items[i].Show = &vs[k], shows[k]
 	}
 	return out, nil
 }

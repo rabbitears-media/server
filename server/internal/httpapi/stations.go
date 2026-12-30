@@ -153,7 +153,7 @@ func (s *Server) stationFrom(ctx context.Context, in *api.StationInput, st *stat
 // reading metadata, genres and songs for all of them at once.
 func (s *Server) programs(ctx context.Context, ps []*station.Program, admin bool) ([]api.StationProgram, error) {
 	out := make([]api.StationProgram, len(ps))
-	var its, shows []*item.Item
+	var its []*item.Item
 	var songs []uid.ID
 	for i, p := range ps {
 		out[i] = api.StationProgram{ItemId: p.ItemID, EditionId: p.EditionID, StartsAt: p.Start, EndsAt: p.End, DurationMs: p.RuntimeMs}
@@ -168,20 +168,6 @@ func (s *Server) programs(ctx context.Context, ps []*station.Program, admin bool
 		its = append(its, it)
 		if it.Kind == item.Song {
 			songs = append(songs, it.ID)
-			continue
-		}
-		if it.Kind == item.Video {
-			continue
-		}
-		var up *item.Item
-		if it.Kind == item.Season || it.Kind == item.Episode {
-			if up, err = s.svc.Items.Repo().Get(*it.ParentID); err == nil && up.Kind == item.Season {
-				up, err = s.svc.Items.Repo().Get(*up.ParentID)
-			}
-			if err != nil {
-				return nil, err
-			}
-			shows = append(shows, up)
 		}
 	}
 	byID := map[uid.ID]api.MusicSong{}
@@ -200,11 +186,7 @@ func (s *Server) programs(ctx context.Context, ps []*station.Program, admin bool
 			films = append(films, it)
 		}
 	}
-	vs, err := s.items(ctx, films, admin)
-	if err != nil {
-		return nil, err
-	}
-	ups, err := s.items(ctx, shows, admin)
+	vs, shows, err := s.withShows(ctx, films, admin)
 	if err != nil {
 		return nil, err
 	}
@@ -223,10 +205,7 @@ func (s *Server) programs(ctx context.Context, ps []*station.Program, admin bool
 			}
 			continue
 		}
-		out[i].Item, vs = &vs[0], vs[1:]
-		if it.Kind == item.Season || it.Kind == item.Episode {
-			out[i].Show, ups = &ups[0], ups[1:]
-		}
+		out[i].Item, out[i].Show, vs, shows = &vs[0], shows[0], vs[1:], shows[1:]
 	}
 	return out, nil
 }
