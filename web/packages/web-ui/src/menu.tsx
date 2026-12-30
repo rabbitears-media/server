@@ -28,6 +28,10 @@ export function Menu({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // Rows mount at the first open and stay, so what a pick opened (a dialog, say) outlives the
+  // menu closing; a menu never opened costs nothing.
+  const [opened, setOpened] = useState(false);
+  if (open && !opened) setOpened(true);
   const wrap = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -76,7 +80,7 @@ export function Menu({
           all[(at + by + all.length) % all.length]?.focus();
         }}
       >
-        {children}
+        {opened ? children : null}
       </div>
     </div>
   );
