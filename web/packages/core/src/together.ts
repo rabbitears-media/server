@@ -30,6 +30,9 @@ const SETTLE_MS = 3000;
 const SAMPLES = 3;
 /** A held poll answered unchanged after at least this long ran out its hold. */
 const HELD_MS = 1000;
+/** The wait after a failed poll, doubled for each failure in a row up to MAX_RETRY_MS. */
+const RETRY_MS = 1000;
+const MAX_RETRY_MS = 30_000;
 
 /** Whether m is this device: the profile's other device is not. */
 export const mine = (m: Member, me: string) => m.accountId === me && m.thisDevice !== false;
@@ -143,6 +146,8 @@ export class Sync {
   private catching = false;
   /** Aborted on stop, so a held poll does not stay open. */
   private abort = new AbortController();
+  /** What the latest failed request's Retry-After asked, in ms. */
+  private retryAfter = 0;
 
   constructor(
     private api: Api,
@@ -164,13 +169,18 @@ export class Sync {
     for (let i = 0; i < SAMPLES && !this.stopped; i++) await this.sample();
     if (this.stopped) return;
     this.timer = setInterval(() => this.correct(), 1000);
+    let retry = RETRY_MS;
     while (!this.stopped) {
       const v = this.wt.version;
       const t0 = Date.now();
-      const answered = await this.poll();
-      // A hold that ran out is asked again at once: a change in the gap would be heard late. A failure, or an answer that came back unchanged and quick, waits.
-      if (!this.stopped && this.wt.version === v && !(answered && Date.now() - t0 >= HELD_MS))
-        await sleep(1000);
+      if (!(await this.poll())) {
+        if (!this.stopped) await sleep(Math.min(MAX_RETRY_MS, Math.max(retry, this.retryAfter)));
+        retry = Math.min(retry * 2, MAX_RETRY_MS);
+        continue;
+      }
+      retry = RETRY_MS;
+      // A hold that ran out is asked again at once: a change in the gap would be heard late. An answer that came back unchanged and quick waits.
+      if (!this.stopped && this.wt.version === v && Date.now() - t0 < HELD_MS) await sleep(1000);
     }
   }
   stop() {
@@ -201,6 +211,7 @@ export class Sync {
       wt = await f();
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) this.take({ ...this.wt, status: "ended" });
+      this.retryAfter = e instanceof ApiError ? (e.retryAfter ?? 0) * 1000 : 0;
       return false;
     }
     if (timed) this.clock(wt, t0, Date.now());

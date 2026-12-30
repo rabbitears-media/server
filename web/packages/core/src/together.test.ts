@@ -1,5 +1,5 @@
 // Watch Together: the sync rule against a fake player, against a mocked API.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApi } from "./api";
 import { color } from "./data";
 import {
@@ -291,6 +291,47 @@ describe("Sync", () => {
     s.stop();
     await run;
     expect(held).toBeGreaterThanOrEqual(2);
+  });
+
+  describe("after a failed poll", () => {
+    afterEach(() => vi.useRealTimers());
+    const failure = (status: number, headers: Record<string, string> = {}) =>
+      new Response(JSON.stringify({ code: "unavailable", message: "down" }), {
+        status,
+        headers: { "content-type": "application/json", ...headers },
+      });
+    /** Starts one whose held polls answer each in turn, the last for the rest; the gaps between them, in ms, after ms. */
+    const gaps = async (ms: number, ...answers: (() => unknown)[]) => {
+      vi.useFakeTimers();
+      const at: number[] = [];
+      const { s } = sync(wt(), {
+        [`GET /watch-together/${uid(3)}`]: (_b: unknown, url: URL) => {
+          if (!url.search.includes("afterVersion")) return wt();
+          at.push(Date.now());
+          return (answers.length > 1 ? answers.shift()! : answers[0])();
+        },
+      });
+      const run = s.start();
+      await vi.advanceTimersByTimeAsync(ms);
+      s.stop();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await run;
+      return at.slice(1).map((t, i) => t - at[i]);
+    };
+    const down = () => failure(503);
+
+    it("waits twice as long after each in a row, up to 30 s, and 1 s again once one answers", async () => {
+      const fails = Array<() => unknown>(8).fill(down);
+      expect(await gaps(125_000, ...fails, () => wt(), down)).toEqual([
+        1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 30_000, 1_000, 1_000, 2_000,
+      ]);
+    });
+
+    it("waits as long as a 429's Retry-After asks", async () => {
+      expect(await gaps(22_000, () => failure(429, { "Retry-After": "20" }), down)).toEqual([
+        20_000, 2_000,
+      ]);
+    });
   });
 
   it("aborts its held poll when it stops", async () => {
