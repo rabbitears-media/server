@@ -76,12 +76,21 @@ const sync = (
   port = new FakePort(),
 ) => {
   const seen: Together[] = [];
+  const requests: Request[] = [];
+  const answer = mockFetch(routes);
   const api = createApi({
     baseUrl: "http://x/api/v2",
     tokens: { get: () => "t" },
-    fetch: mockFetch(routes),
+    // As fetch does, an aborted request fails at once.
+    fetch: (req) => {
+      requests.push(req);
+      return new Promise((res, rej) => {
+        req.signal.addEventListener("abort", () => rej(req.signal.reason));
+        answer(req).then(res, rej);
+      });
+    },
   });
-  return { s: new Sync(api, state, port, (w) => seen.push(w)), port, seen };
+  return { s: new Sync(api, state, port, (w) => seen.push(w)), port, seen, requests };
 };
 
 beforeEach(() => {
@@ -282,6 +291,17 @@ describe("Sync", () => {
     s.stop();
     await run;
     expect(held).toBeGreaterThanOrEqual(2);
+  });
+
+  it("aborts its held poll when it stops", async () => {
+    const { s, requests } = sync(wt(), {
+      [`GET /watch-together/${uid(3)}`]: () => new Promise(() => {}),
+    });
+    const polled = s.poll();
+    await until(() => requests.length === 1);
+    s.stop();
+    expect(requests[0].signal.aborted).toBe(true);
+    expect(await polled).toBe(false);
   });
 
   it("applies a change at its instant on the server's clock", async () => {

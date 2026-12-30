@@ -78,7 +78,13 @@ export const quit = (
  * One poll; with after, held by the server until the version passes it. rttMs tells it how soon
  * this client can act on a change. Every request says this device waits for everyone.
  */
-const get = (api: Api, watchTogetherId: string, after?: number, rttMs?: number) =>
+const get = (
+  api: Api,
+  watchTogetherId: string,
+  signal: AbortSignal,
+  after?: number,
+  rttMs?: number,
+) =>
   ok(
     api.GET("/watch-together/{watchTogetherId}", {
       params: {
@@ -89,6 +95,7 @@ const get = (api: Api, watchTogetherId: string, after?: number, rttMs?: number) 
           waits: true,
         },
       },
+      signal,
     }),
   );
 
@@ -134,6 +141,8 @@ export class Sync {
   private told = "";
   /** Set while this player waits to play from the shared position once it can. */
   private catching = false;
+  /** Aborted on stop, so a held poll does not stay open. */
+  private abort = new AbortController();
 
   constructor(
     private api: Api,
@@ -168,16 +177,20 @@ export class Sync {
     this.stopped = true;
     clearInterval(this.timer);
     clearTimeout(this.due);
+    this.abort.abort();
   }
 
   /** One quick answer, its serverTimeMs taken as of the round trip's midpoint. */
   async sample() {
-    await this.request(() => get(this.api, this.wt.id, undefined, this.trip));
+    await this.request(() => get(this.api, this.wt.id, this.abort.signal, undefined, this.trip));
   }
 
   /** One held poll for the next change; whether the server answered. */
   async poll() {
-    return this.request(() => get(this.api, this.wt.id, this.wt.version, this.trip), false);
+    return this.request(
+      () => get(this.api, this.wt.id, this.abort.signal, this.wt.version, this.trip),
+      false,
+    );
   }
 
   private async request(f: () => Promise<Together>, timed = true) {
