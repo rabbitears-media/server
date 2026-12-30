@@ -11,7 +11,7 @@ import { MusicMore } from "../music/more";
 import { Meta } from "../components/detail-parts";
 import { PlayRow } from "../music/play-row";
 import { usePlay } from "../music/play";
-import { useMusic } from "../music/engine";
+import { useCurrentSongId } from "../music/engine";
 import { albumsOf, songsOf } from "../music/queries";
 import { SongRow } from "../music/rows";
 import { AlbumTile } from "../music/tiles";
@@ -21,7 +21,7 @@ export default function ArtistPage() {
   const artistId = useParams().id!;
   const { api } = useSession();
   const play = usePlay();
-  const current = useMusic()?.q.current?.id;
+  const current = useCurrentSongId();
   const { data } = useSuspenseQuery({
     queryKey: ["music", "artist", artistId],
     queryFn: async () => {

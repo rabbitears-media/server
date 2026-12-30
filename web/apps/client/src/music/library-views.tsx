@@ -19,7 +19,7 @@ import {
 } from "../components/controls";
 import { useStarred } from "../components/favorite-star";
 import { usePlay } from "./play";
-import { musicFor, useMusic } from "./engine";
+import { musicFor, useCurrentSongId } from "./engine";
 import { albumsOf, artistsOf } from "./queries";
 import { SongRow } from "./rows";
 import { SelectBar } from "../components/select-bar";
@@ -236,7 +236,7 @@ const PAGE = 200;
 export function SongsView() {
   const { api, profile } = useSession();
   const play = usePlay();
-  const current = useMusic()?.q.current?.id;
+  const current = useCurrentSongId();
   const wasShown = Number(useSearchParams()[0].get("shown"));
   // Songs are filed under their albums' genres.
   const genres = useSuspenseQuery({

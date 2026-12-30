@@ -401,3 +401,6 @@ export function useMusic(): Music | undefined {
   useSyncExternalStore(subscribe, readVersion);
   return engine;
 }
+
+/** The id of the song in play, redrawing only when it changes, not on play, pause or queue edits. */
+export const useCurrentSongId = () => useSyncExternalStore(subscribe, () => engine?.q.current?.id);

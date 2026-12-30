@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { ok } from "@rabbit-ears/core";
 import { minutes, plural } from "@rabbit-ears/core/format";
 import { BackLink } from "../components/tile";
-import { useMusic } from "../music/engine";
+import { useCurrentSongId } from "../music/engine";
 import { FavoriteStar } from "../components/favorite-star";
 import { MusicMore } from "../music/more";
 import { Meta } from "../components/detail-parts";
@@ -19,7 +19,7 @@ export default function AlbumPage() {
   const albumId = useParams().id!;
   const { api } = useSession();
   const play = usePlay();
-  const current = useMusic()?.q.current?.id;
+  const current = useCurrentSongId();
   const { data } = useSuspenseQuery({
     queryKey: ["music", "album", albumId],
     queryFn: async () => {
