@@ -22,6 +22,7 @@ import {
   type Selection,
 } from "../components/select-bar";
 import { Section, Tile, WatchDot } from "../components/tile";
+import { useWindowedRows } from "../components/windowed-rows";
 import { useSession } from "../session";
 
 type Kind = "tv" | "movies";
@@ -234,13 +235,20 @@ function Library({ kind }: { kind: Kind }) {
   const stepOf = (i: Item) =>
     progress ? (progress.get(i.id)?.watchStep ?? 100) : (ws?.get(i.id)?.watchStep ?? 0);
   const label = tv ? "Shows" : "Movies";
+  const grid = useRef<HTMLDivElement>(null);
+  const shown = useWindowedRows(list.length, grid);
   return (
     <>
       <Controls spec={spec} state={state} change={change} />
       <Section label={label}>
-        <div className={sel.on ? "grid selecting" : "grid"} {...sel.list}>
+        <div
+          ref={grid}
+          className={sel.on ? "grid selecting" : "grid"}
+          style={shown.style}
+          {...sel.list}
+        >
           {list.length ? (
-            list.map((i) => (
+            list.slice(shown.from, shown.to).map((i) => (
               <LibraryTile
                 key={i.id}
                 item={i}

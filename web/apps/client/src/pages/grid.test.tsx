@@ -1,7 +1,7 @@
 // The TV and Movies grids: marks, filters, sorts, views and selection.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
 import { arrange } from "../browse";
 import { Tile } from "../components/tile";
@@ -817,5 +817,147 @@ describe("drawing only what changed", () => {
     expect(within(bar).getByRole("status").textContent).toBe("1 selected");
     expect(drawn()).toBe(tiles + 1);
     expect(vi.mocked(arrange).mock.calls.length).toBe(arranged);
+  });
+});
+
+describe("a large library", () => {
+  const COLS = 4;
+  const ROW = 300;
+  const GAP = 18;
+  const STRIDE = ROW + GAP;
+  const COUNT = 500;
+  const TOP = 100;
+  const big = Array.from({ length: COUNT }, (_, i) => item(i + 1, "movie"));
+  let scrolled = 0;
+  const restore: (() => void)[] = [];
+  const spy = (obj: object, key: string, value: PropertyDescriptor) => {
+    const was = Object.getOwnPropertyDescriptor(obj, key);
+    Object.defineProperty(obj, key, { configurable: true, ...value });
+    restore.push(() =>
+      was ? Object.defineProperty(obj, key, was) : Reflect.deleteProperty(obj, key),
+    );
+  };
+  const isGrid = (el: unknown) => el instanceof Element && el.classList.contains("grid");
+  const scrollTo = async (y: number) => {
+    scrolled = y;
+    await act(async () => {
+      window.dispatchEvent(new Event("scroll"));
+      await new Promise((r) => setTimeout(r, 50));
+    });
+  };
+
+  beforeEach(() => {
+    scrolled = 0;
+    // jsdom lays nothing out: four columns of 300px rows with an 18px gap, the grid 100px down.
+    const real = window.getComputedStyle.bind(window);
+    const style = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
+      isGrid(el)
+        ? ({
+            display: "grid",
+            visibility: "visible",
+            gridTemplateColumns: Array(COLS).fill("150px").join(" "),
+            rowGap: `${GAP}px`,
+          } as unknown as CSSStyleDeclaration)
+        : real(el, pseudo),
+    );
+    restore.push(() => style.mockRestore());
+    spy(HTMLElement.prototype, "offsetHeight", {
+      get(this: HTMLElement) {
+        return this.classList.contains("seltile") ? ROW : 0;
+      },
+    });
+    const rect = Element.prototype.getBoundingClientRect;
+    spy(Element.prototype, "getBoundingClientRect", {
+      value(this: Element) {
+        return isGrid(this) ? { ...rect.call(this), top: TOP - scrolled } : rect.call(this);
+      },
+    });
+  });
+  afterEach(() => restore.splice(0).forEach((undo) => undo()));
+
+  const library = () =>
+    tv(1, {
+      "GET /items": (_: unknown, u: URL) => page(u.searchParams.get("kind") === "movie" ? big : []),
+    });
+  const mounted = () => document.querySelectorAll(".grid .seltile").length;
+  const grid = () => document.querySelector<HTMLElement>(".grid")!;
+  const selectedCount = () =>
+    within(screen.getByRole("toolbar", { name: "Selection" })).getByRole("status").textContent;
+  const px = (v: string) => parseFloat(v) || 0;
+
+  it("mounts only the rows near the viewport, with padding for the rest", async () => {
+    renderApp("/movies", library());
+    await screen.findByRole("link", { name: /^T1\b/ }, { timeout: 10_000 });
+    await waitFor(() => expect(mounted()).toBeLessThan(80));
+    expect(names()).toContain("T1");
+    expect(names()).not.toContain("T400");
+    const height = () =>
+      px(grid().style.paddingTop) +
+      px(grid().style.paddingBottom) +
+      (mounted() / COLS) * STRIDE -
+      GAP;
+    // The whole list's height is kept, so the scrollbar and the page's foot do not move.
+    expect(Math.abs(height() - ((COUNT / COLS) * STRIDE - GAP))).toBeLessThan(1);
+
+    await scrollTo(60 * STRIDE);
+    expect(names()).toContain("T241");
+    expect(names()).not.toContain("T1");
+    expect(mounted()).toBeLessThan(80);
+    expect(px(grid().style.paddingTop)).toBeGreaterThan(40 * STRIDE);
+    expect(Math.abs(height() - ((COUNT / COLS) * STRIDE - GAP))).toBeLessThan(1);
+
+    await scrollTo(0);
+    expect(names()).toContain("T1");
+    expect(names()).not.toContain("T241");
+  });
+
+  it("selects every title with Cmd-A and not only the mounted ones", async () => {
+    const user = userEvent.setup();
+    renderApp("/movies", library());
+    await screen.findByRole("link", { name: /^T1\b/ }, { timeout: 10_000 });
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.keyboard("{Meta>}a{/Meta}");
+    expect(selectedCount()).toBe(`${COUNT} selected`);
+    expect(mounted()).toBeLessThan(80);
+  });
+
+  it("takes a Shift range from a title in one window to one in another", async () => {
+    const user = userEvent.setup();
+    renderApp("/movies", library());
+    await screen.findByRole("link", { name: /^T1\b/ }, { timeout: 10_000 });
+    await user.click(screen.getByRole("button", { name: "Select T1" }));
+    await scrollTo(60 * STRIDE);
+    await user.keyboard("{Shift>}");
+    await user.click(screen.getByText("T241").closest("a")!);
+    await user.keyboard("{/Shift}");
+    expect(selectedCount()).toBe("241 selected");
+  });
+
+  it("keeps the focused title mounted when the page scrolls away from it", async () => {
+    renderApp("/movies", library());
+    const first = (await screen.findByRole(
+      "link",
+      { name: /^T1\b/ },
+      { timeout: 10_000 },
+    )) as HTMLElement;
+    act(() => first.focus());
+    await scrollTo(60 * STRIDE);
+    expect(document.activeElement).toBe(first);
+    expect(first.isConnected).toBe(true);
+    expect(names()).toContain("T241");
+  });
+
+  it("carries on from the focused title, not from the page's top, when Tab is pressed after scrolling", async () => {
+    const user = userEvent.setup();
+    renderApp("/movies", library());
+    const first = (await screen.findByRole(
+      "link",
+      { name: /^T1\b/ },
+      { timeout: 10_000 },
+    )) as HTMLElement;
+    act(() => first.focus());
+    await scrollTo(60 * STRIDE);
+    await user.tab();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Select T1");
   });
 });
