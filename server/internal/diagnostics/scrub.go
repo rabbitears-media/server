@@ -122,14 +122,6 @@ func (s *Scrubber) id(kind string, id uid.ID) string {
 	return t
 }
 
-// OptID is ID for an optional id; empty for nil.
-func (s *Scrubber) OptID(kind string, id *uid.ID) string {
-	if id == nil {
-		return ""
-	}
-	return s.ID(kind, *id)
-}
-
 // shortName is the length under which a name is replaced only in the case
 // it was stored in: a host called m4 is not the chip called M4.
 const shortName = 4
