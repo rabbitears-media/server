@@ -156,9 +156,12 @@ describe("a movie grid", () => {
     expect(within(poster).getByRole("img", { name: "25 percent watched" })).toBeTruthy();
   });
 
-  it("reads the watch states and never the show progress for Movies", async () => {
+  it("reads the movies' watch states and never the show progress for Movies", async () => {
     renderApp("/movies", movies());
     await screen.findByRole("link", { name: /T30/ });
+    expect(
+      calls.filter((c) => c.key === `GET /profiles/${uid(1)}/watch-state`).map((c) => c.query),
+    ).toEqual(["?kind=movie&limit=200&offset=0"]);
     expect(calls.some((c) => c.key.endsWith("/show-progress"))).toBe(false);
     expect(calls.filter((c) => c.key === "GET /items" && c.query.includes("kind=show"))).toEqual(
       [],

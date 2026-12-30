@@ -11,7 +11,13 @@ export { calls, json, none, until } from "@rabbit-ears/core/test-support";
 
 export const ts = "2026-01-01T00:00:00Z";
 export const page = (items: unknown[]) => ({ items });
-export const health = { status: "ok", version: "1.0.0", setupRequired: false, serverName: "Den" };
+export const health = {
+  status: "ok",
+  version: "1.0.0",
+  setupRequired: false,
+  serverName: "Den",
+  features: ["watch-state-filters"],
+};
 
 export const acct = (id: number, name: string, kind = "adult", extra = {}) => ({
   id: uid(id),

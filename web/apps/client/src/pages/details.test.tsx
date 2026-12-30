@@ -14,6 +14,7 @@ vi.mock("../player/device", async (orig) => ({
 
 const P = `/profiles/${uid(1)}`;
 const sent = (key: string) => calls.filter((c) => c.key === key).map((c) => c.body);
+const reads = (path: string) => calls.filter((c) => c.key === `GET ${path}`).map((c) => c.query);
 const hrefOf = (name: string | RegExp) => screen.getByRole("link", { name }).getAttribute("href");
 const here = () => location.pathname + location.search;
 
@@ -317,6 +318,9 @@ describe("movie page", () => {
     expect(
       within(screen.getByRole("region", { name: "Dune Collection" })).getByText("Dune: Part Two"),
     ).toBeTruthy();
+    expect(reads(`${P}/watch-state`)).toEqual([
+      `?itemIds=${uid(11)}&itemIds=${uid(12)}&limit=200&offset=0`,
+    ]);
     const length = history.length;
     await u.click(within(after).getByRole("link"));
     expect(here()).toBe(`/movie/${uid(11)}`);
@@ -346,6 +350,7 @@ describe("movie page", () => {
         .getAllByRole("link")
         .map((a) => a.getAttribute("href")),
     ).toEqual([`/occasion/${uid(7)}`, `/movie/${uid(13)}`]);
+    expect(reads(`${P}/watch-state`)).toEqual([`?itemIds=${uid(13)}&limit=200&offset=0`]);
   });
 
   it("goes with Watch Together in place: Play together, and no edition to choose", async () => {
@@ -780,6 +785,9 @@ describe("collection page", () => {
     expect(screen.getByText("1 of 3").closest(".span1")!.textContent).toBe("1 of 3 · One");
     const rows = within(screen.getByRole("region", { name: "Movies" })).getAllByRole("button");
     expect(rows.map((r) => r.querySelector(".n")!.textContent)).toEqual(["1", "2", "3"]);
+    expect(reads(`${P}/watch-state`)).toEqual([
+      `?itemIds=${uid(61)}&itemIds=${uid(62)}&itemIds=${uid(63)}&limit=200&offset=0`,
+    ]);
   });
 
   it("continues where its progress is, and offers Start over, Skip to next and Clear", async () => {
@@ -850,5 +858,7 @@ describe("person page", () => {
       `/show/${uid(20)}`,
     ]);
     expect(calls.find((c) => c.key === "GET /items")!.query).toContain(`personId=${uid(70)}`);
+    expect(reads(`${P}/watch-state`)).toEqual([`?itemIds=${uid(10)}&limit=200&offset=0`]);
+    expect(reads(`${P}/show-progress`)).toEqual([`?showIds=${uid(20)}&limit=200&offset=0`]);
   });
 });

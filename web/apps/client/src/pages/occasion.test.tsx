@@ -1,9 +1,9 @@
 // The client's exemplar page: a suspense query, tiles with watch dots, and live refresh.
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
 import { washBackground } from "@rabbit-ears/core/wash";
-import { AGGREGATE_MS, invalidateFor } from "../live";
+import { invalidateFor } from "../live";
 import { calls, item, page, renderApp, shell } from "../test-support";
 
 const occasion = (colors?: string[], active = true) => ({
@@ -67,12 +67,15 @@ describe("occasion page", () => {
     });
     const tile = await screen.findByRole("link", { name: /Elf/ });
     expect(within(tile).getByRole("img", { name: "Unwatched", hidden: true })).toBeTruthy();
+    const reads = () => calls.filter((c) => c.key === `GET /profiles/${uid(1)}/watch-state`);
+    expect(reads().map((c) => c.query)).toEqual([
+      `?itemIds=${uid(70)}&itemIds=${uid(71)}&limit=200&offset=0`,
+    ]);
     watched = true;
-    // The marks are read again at most once a minute: this change comes a minute after the read.
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.now() + AGGREGATE_MS);
-    await act(() => invalidateFor(client, [{ kind: "watch_state" } as never]));
-    vi.useRealTimers();
+    await act(() => invalidateFor(client, [{ kind: "watch_state", itemId: uid(99) } as never]));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(reads()).toHaveLength(1);
+    await act(() => invalidateFor(client, [{ kind: "watch_state", itemId: uid(70) } as never]));
     await waitFor(() =>
       expect(within(tile).queryByRole("img", { name: "Unwatched", hidden: true })).toBeNull(),
     );

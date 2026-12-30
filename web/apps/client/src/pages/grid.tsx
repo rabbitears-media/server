@@ -121,7 +121,7 @@ function Library({ kind }: { kind: Kind }) {
         queryKey: ["grid-watch", itemKind, profile.id],
         queryFn: async () => ({
           progress: tv ? await showProgress(session) : undefined,
-          ws: tv ? undefined : await watchStates(session),
+          ws: tv ? undefined : await watchStates(session, { kind: "movie" }),
         }),
         meta: {
           watch: () => {

@@ -30,7 +30,7 @@ export default function CollectionPage() {
     queryKey: ["collection", collectionId],
     queryFn: async () => {
       const p = { params: { path: { collectionId } } };
-      const [c, movies, ws, progress] = await Promise.all([
+      const [c, [movies, ws], progress] = await Promise.all([
         ok(api.GET("/collections/{collectionId}", p)),
         paged((offset) =>
           ok(
@@ -38,8 +38,10 @@ export default function CollectionPage() {
               params: { ...p.params, query: { limit: 200, offset } },
             }),
           ),
+        ).then(
+          async (movies) =>
+            [movies, await watchStates(session, { itemIds: movies.map((m) => m.id) })] as const,
         ),
-        watchStates(session),
         getProgress(session, container).catch(() => undefined),
       ]);
       return { c, movies, ws, progress };
