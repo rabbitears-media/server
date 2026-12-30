@@ -464,3 +464,25 @@ func TestDeletingEveryMemberEndsTheWatchTogether(t *testing.T) {
 		t.Fatalf("with every member deleted: %+v, %v", w, err)
 	}
 }
+
+// One whose members all went quiet ends, and says so, on the periodic
+// settle, without anyone reading it.
+func TestQuietWatchTogetherEndsWithoutARead(t *testing.T) {
+	p := newJoinedPair(t, time.Date(2026, 11, 17, 20, 0, 0, 0, time.UTC))
+	p.s.Events = live.NewHub(100)
+	cursor := p.s.Events.Cursor()
+	*p.now = p.now.Add(service.QuietEnd - time.Second)
+	must(t, p.s.EndQuiet())
+	if es, _, _, _ := p.s.Events.Since(cursor); len(es) != 0 {
+		t.Fatalf("told %+v before the members went quiet", es)
+	}
+	*p.now = p.now.Add(time.Second)
+	must(t, p.s.EndQuiet())
+	if w, err := together.New(p.d).Get(p.id); err != nil || w.EndedAt == nil || w.EndedBy != nil {
+		t.Fatalf("after the quiet: %+v, %v", w, err)
+	}
+	es, _, _, _ := p.s.Events.Since(cursor)
+	if len(es) != 1 || es[0].Change != live.Ended || *es[0].WatchTogetherID != p.id {
+		t.Fatalf("told %+v, want it ended", es)
+	}
+}

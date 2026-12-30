@@ -233,6 +233,16 @@ func reap(ctx context.Context, p *service.PlaybackService) {
 	})
 }
 
+// quiet ends the Watch togethers whose members went quiet within half of
+// QuietEnd of it, so their followers hear it then.
+func quiet(ctx context.Context, w *service.WatchTogetherService) {
+	every(ctx, service.QuietEnd/2, func() {
+		if err := w.EndQuiet(); err != nil {
+			logstore.Log("playback").Warn("Could not end quiet Watch togethers", "err", err)
+		}
+	})
+}
+
 // clean removes expired downloads and the conversions and files nobody
 // needs, hourly, whether or not a conversion is being made.
 func clean(ctx context.Context, d *service.DownloadService) {
@@ -552,8 +562,9 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var bg sync.WaitGroup
-	bg.Add(7)
+	bg.Add(8)
 	go func() { defer bg.Done(); reap(ctx, svc.Playback) }()
+	go func() { defer bg.Done(); quiet(ctx, svc.Together) }()
 	go func() { defer bg.Done(); forget(ctx, svc.Auth) }()
 	go func() { defer bg.Done(); clean(ctx, svc.Downloads) }()
 	go func() { defer bg.Done(); expire(ctx, svc.Friends, svc.Offers, svc.Auth) }()

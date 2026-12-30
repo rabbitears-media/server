@@ -867,6 +867,24 @@ func (s *WatchTogetherService) Departed(ids []uid.ID) error {
 	return nil
 }
 
+// EndQuiet ends, and announces, every open Watch together whose members
+// went quiet, which otherwise ends only when something reads it.
+func (s *WatchTogetherService) EndQuiet() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	list, err := s.repo.Open(nil, nil)
+	if err != nil {
+		return err
+	}
+	for _, w := range list {
+		if _, err := s.settle(w, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // LeaveAccount takes a profile out of the open Watch togethers it is in: a
 // revoked account has left on every device. A deleted one goes through
 // Watching and Departed instead.
