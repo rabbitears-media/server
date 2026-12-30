@@ -1,35 +1,41 @@
 // What the viewer knows about the library, read through the API as the active
 // profile. The server filters by the profile's ceilings; nothing here does.
-import { ApiError, ok, paged, type Api, type paths, type Schemas } from "./api";
+import { ApiError, ok, type Api, type paths, type Schemas } from "./api";
 import { tint } from "./uid";
 
 export type Item = Schemas["Item"];
 export type Me = Schemas["Me"];
 export type WatchState = Schemas["WatchState"];
 
-/** What reads as the active profile need: the API and that profile. */
+/** What reads as the active profile need: the API and that profile, and what the server has. */
 export interface ViewerCtx {
   api: Api;
   profile: { id: string };
+  /** The server's /health; without it, reads use nothing listed in its features. */
+  health?: Pick<Schemas["Health"], "features">;
 }
 
+/** Whether the server takes listWatchStates' itemIds and kind and listShowProgress' showIds. */
+const filters = (ctx: ViewerCtx) => !!ctx.health?.features?.includes("watch-state-filters");
+
+/** The most ids one itemIds or showIds takes. */
+const MAX_IDS = 100;
+
+const PAGE = 200;
+
 /**
- * Every item of a listing. The listing carries no total, so after the first
+ * Every row of a listing. The listing carries no total, so after the first
  * page the rest are asked for several at a time, in order, until one is the
  * last; at most a few past the end come back empty.
  */
-export async function items(
-  api: Api,
-  query: NonNullable<paths["/items"]["get"]["parameters"]["query"]>,
-): Promise<Item[]> {
-  const limit = 200;
-  const at = (offset: number) =>
-    ok(api.GET("/items", { params: { query: { ...query, limit, offset } } }));
+async function inWaves<T>(
+  at: (offset: number) => Promise<{ items: T[]; nextOffset?: number }>,
+): Promise<T[]> {
   let page = await at(0);
   const out = [...page.items];
   while (page.nextOffset !== undefined) {
     const from = page.nextOffset;
-    const wave = await Promise.all([0, 1, 2, 3].map((i) => at(from + i * limit)));
+    const wave = await Promise.all([0, 1, 2, 3].map((i) => at(from + i * PAGE)));
     for (page of wave) {
       out.push(...page.items);
       if (page.nextOffset === undefined) break;
@@ -38,17 +44,65 @@ export async function items(
   return out;
 }
 
-/** The profile's watch states, or only those under the show or season parentId names. */
+/**
+ * The rows read answers for ids, MAX_IDS to a request, all at once; read once with none when
+ * ids is undefined or the server takes no ids, and nothing for no ids.
+ */
+async function byIds<T>(
+  ctx: ViewerCtx,
+  ids: string[] | undefined,
+  read: (ids?: string[]) => Promise<T[]>,
+): Promise<T[]> {
+  if (ids?.length === 0) return [];
+  if (!ids || !filters(ctx)) return read();
+  ids = [...new Set(ids)];
+  const chunks = Array.from({ length: Math.ceil(ids.length / MAX_IDS) }, (_, i) =>
+    ids.slice(i * MAX_IDS, (i + 1) * MAX_IDS),
+  );
+  return (await Promise.all(chunks.map(read))).flat();
+}
+
+/** Every item of a listing. */
+export async function items(
+  api: Api,
+  query: NonNullable<paths["/items"]["get"]["parameters"]["query"]>,
+): Promise<Item[]> {
+  return inWaves((offset) =>
+    ok(api.GET("/items", { params: { query: { ...query, limit: PAGE, offset } } })),
+  );
+}
+
+type WatchStateQuery = Omit<
+  NonNullable<paths["/profiles/{profileId}/watch-state"]["get"]["parameters"]["query"]>,
+  "limit" | "offset"
+>;
+
+/**
+ * The profile's watch states: those under the show or season a string names, or those query
+ * keeps. A server without watch-state-filters takes no itemIds or kind and answers more, which
+ * a caller reads by id.
+ */
 export async function watchStates(
   ctx: ViewerCtx,
-  parentId?: string,
+  query: string | WatchStateQuery = {},
 ): Promise<Map<string, WatchState>> {
-  const id = ctx.profile.id;
-  const all = await paged((offset) =>
-    ok(
-      ctx.api.GET("/profiles/{profileId}/watch-state", {
-        params: { path: { profileId: id }, query: { parentId, limit: 200, offset } },
-      }),
+  const { itemIds, kind, parentId } = typeof query === "string" ? { parentId: query } : query;
+  const all = await byIds(ctx, itemIds, (ids) =>
+    inWaves((offset) =>
+      ok(
+        ctx.api.GET("/profiles/{profileId}/watch-state", {
+          params: {
+            path: { profileId: ctx.profile.id },
+            query: {
+              parentId,
+              itemIds: ids,
+              kind: filters(ctx) ? kind : undefined,
+              limit: PAGE,
+              offset,
+            },
+          },
+        }),
+      ),
     ),
   );
   return new Map(all.map((w) => [w.itemId, w]));
@@ -68,13 +122,24 @@ export async function watchState(ctx: ViewerCtx, itemId: string): Promise<WatchS
   }
 }
 
-/** The profile's progress through each show it sees, by show. */
-export async function showProgress(ctx: ViewerCtx): Promise<Map<string, Schemas["ShowProgress"]>> {
-  const all = await paged((offset) =>
-    ok(
-      ctx.api.GET("/profiles/{profileId}/show-progress", {
-        params: { path: { profileId: ctx.profile.id }, query: { limit: 200, offset } },
-      }),
+/**
+ * The profile's progress through each show it sees, or through showIds alone, by show. A server
+ * without watch-state-filters takes no showIds and answers every show, which a caller reads by id.
+ */
+export async function showProgress(
+  ctx: ViewerCtx,
+  { showIds }: { showIds?: string[] } = {},
+): Promise<Map<string, Schemas["ShowProgress"]>> {
+  const all = await byIds(ctx, showIds, (ids) =>
+    inWaves((offset) =>
+      ok(
+        ctx.api.GET("/profiles/{profileId}/show-progress", {
+          params: {
+            path: { profileId: ctx.profile.id },
+            query: { showIds: ids, limit: PAGE, offset },
+          },
+        }),
+      ),
     ),
   );
   return new Map(all.map((p) => [p.showId, p]));

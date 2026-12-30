@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { containerStep, stepLabel, titleStep, watchIcon, watchStatus } from "./watched";
+import { beforeEach, describe, expect, it } from "vitest";
+import { API_BASE, createApi } from "./api";
+import type { Item } from "./data";
+import { calls, mockFetch } from "./test-support";
+import { containerStep, stepLabel, stepsOf, titleStep, watchIcon, watchStatus } from "./watched";
 
 // The server's cases, which every client's tests check.
 const vectors = JSON.parse(
@@ -86,5 +89,57 @@ describe("watchStatus of a container", () => {
   });
   it("is unwatched when empty", () => {
     expect(watchStatus({ total: 0, watched: 0, started: false })).toBe("unwatched");
+  });
+});
+
+describe("stepsOf", () => {
+  const P = "/profiles/p1";
+  const item = (id: string, kind: Item["kind"]) => ({ id, kind }) as Item;
+  const [movie, ep, show, other] = [
+    item("m1", "movie"),
+    item("e1", "episode"),
+    item("s1", "show"),
+    item("m2", "movie"),
+  ];
+  const ctx = (features?: string[]) => ({
+    api: createApi({
+      baseUrl: `http://x${API_BASE}`,
+      fetch: mockFetch({
+        [`GET ${P}/watch-state`]: {
+          items: [
+            { itemId: "m1", watchStep: 100 },
+            { itemId: "e1", watchStep: 35 },
+          ],
+        },
+        [`GET ${P}/show-progress`]: { items: [{ showId: "s1", watchStep: 40 }] },
+      }),
+    }),
+    profile: { id: "p1" },
+    health: features && { features },
+  });
+  const sent = () => calls.map((c) => c.key.replace(P, "") + c.query);
+  beforeEach(() => void (calls.length = 0));
+
+  it("reads only the states of the items given from a server that takes ids", async () => {
+    const step = await stepsOf(ctx(["watch-state-filters"]), [movie, ep, show]);
+    expect([step(movie), step(ep), step(show), step(other)]).toEqual([100, 35, 40, 0]);
+    expect(sent().sort()).toEqual([
+      "GET /show-progress?showIds=s1&limit=200&offset=0",
+      "GET /watch-state?itemIds=m1&itemIds=e1&limit=200&offset=0",
+    ]);
+  });
+
+  it("reads every state from a server that takes no ids", async () => {
+    const step = await stepsOf(ctx(), [movie, ep, show]);
+    expect([step(movie), step(ep), step(show)]).toEqual([100, 35, 40]);
+    expect(sent().sort()).toEqual([
+      "GET /show-progress?limit=200&offset=0",
+      "GET /watch-state?limit=200&offset=0",
+    ]);
+  });
+
+  it("reads nothing a kind it is not given needs", async () => {
+    await stepsOf(ctx(["watch-state-filters"]), [movie]);
+    expect(sent()).toEqual(["GET /watch-state?itemIds=m1&limit=200&offset=0"]);
   });
 });

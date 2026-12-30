@@ -107,16 +107,19 @@ export const countsOf = (
 });
 
 /**
- * The step of each of items, reading only the states they need: a title with no state is 0, and
- * a show the progress omits, as a kid's an adult hides, is 100 (unmarked).
+ * The step of each of items, reading only their states (every state from a server without
+ * watch-state-filters): a title with no state is 0, and a show the progress omits, as a kid's an
+ * adult hides, is 100 (unmarked).
  */
 export async function stepsOf(
   ctx: ViewerCtx,
-  items: Pick<Item, "kind">[],
+  items: Pick<Item, "id" | "kind">[],
 ): Promise<(i: Item) => WatchStep> {
+  const titles = items.filter((i) => i.kind !== "show").map((i) => i.id);
+  const shows = items.filter((i) => i.kind === "show").map((i) => i.id);
   const [ws, progress] = await Promise.all([
-    items.some((i) => i.kind !== "show") ? watchStates(ctx) : undefined,
-    items.some((i) => i.kind === "show") ? showProgress(ctx) : undefined,
+    titles.length ? watchStates(ctx, { itemIds: titles }) : undefined,
+    shows.length ? showProgress(ctx, { showIds: shows }) : undefined,
   ]);
   return (i) =>
     i.kind === "show" ? (progress?.get(i.id)?.watchStep ?? 100) : (ws?.get(i.id)?.watchStep ?? 0);

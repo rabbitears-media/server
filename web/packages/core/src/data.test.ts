@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { playTarget, type Item, type WatchState } from "./data";
+import { beforeEach, describe, expect, it } from "vitest";
+import { API_BASE, createApi } from "./api";
+import { playTarget, showProgress, watchStates, type Item, type WatchState } from "./data";
+import { calls, mockFetch } from "./test-support";
 
 const ep = (id: string, seasonNumber: number, episodeNumber: number) =>
   ({ id, kind: "episode", seasonNumber, episodeNumber }) as Item;
@@ -51,5 +53,85 @@ describe("playTarget", () => {
 
   it("has nothing to start with no episodes", () => {
     expect(playTarget([], new Map())).toBeUndefined();
+  });
+});
+
+describe("watchStates and showProgress", () => {
+  const P = "/profiles/p1";
+  const ctx = (features?: string[]) => ({
+    api: createApi({
+      baseUrl: `http://x${API_BASE}`,
+      fetch: mockFetch({
+        [`GET ${P}/watch-state`]: (_: unknown, url: URL) => rows(url, 3, (n) => ({ itemId: n })),
+        [`GET ${P}/show-progress`]: (_: unknown, url: URL) => rows(url, 3, (n) => ({ showId: n })),
+      }),
+    }),
+    profile: { id: "p1" },
+    health: features && { features },
+  });
+  // A listing of total rows, each with the id "r<n>", paged as the server pages it.
+  const rows = (url: URL, total: number, row: (id: string) => object) => {
+    const offset = Number(url.searchParams.get("offset"));
+    const limit = Number(url.searchParams.get("limit"));
+    const end = Math.min(total, offset + limit);
+    const items = Array.from({ length: Math.max(0, end - offset) }, (_, i) =>
+      row(`r${offset + i}`),
+    );
+    return end < total ? { items, nextOffset: end } : { items };
+  };
+  const queries = (path: string) =>
+    calls.filter((c) => c.key === `GET ${P}${path}`).map((c) => new URLSearchParams(c.query));
+  beforeEach(() => void (calls.length = 0));
+
+  it("reads the pages after the first several at a time", async () => {
+    let inFlight = 0;
+    let most = 0;
+    const api = createApi({
+      baseUrl: `http://x${API_BASE}`,
+      fetch: mockFetch({
+        [`GET ${P}/watch-state`]: async (_: unknown, url: URL) => {
+          most = Math.max(most, ++inFlight);
+          await new Promise((r) => setTimeout(r, 5));
+          inFlight--;
+          return rows(url, 1100, (n) => ({ itemId: n }));
+        },
+      }),
+    });
+    const ws = await watchStates({ api, profile: { id: "p1" } });
+    expect(ws.size).toBe(1100);
+    expect(ws.has("r1099")).toBe(true);
+    expect(most).toBe(4);
+    expect(queries("/watch-state").map((q) => Number(q.get("offset")))).toEqual([
+      0, 200, 400, 600, 800, 1000, 1200, 1400, 1600,
+    ]);
+  });
+
+  it("asks for the ids and kind named, 100 at a time, of a server that takes them", async () => {
+    const ids = Array.from({ length: 150 }, (_, i) => `i${i}`);
+    await watchStates(ctx(["watch-state-filters"]), { itemIds: ids, kind: "movie" });
+    const [a, b] = queries("/watch-state");
+    expect(a.getAll("itemIds")).toEqual(ids.slice(0, 100));
+    expect(b.getAll("itemIds")).toEqual(ids.slice(100));
+    expect([a.get("kind"), b.get("kind")]).toEqual(["movie", "movie"]);
+    await showProgress(ctx(["watch-state-filters"]), { showIds: ["s1", "s2"] });
+    expect(queries("/show-progress")[0].getAll("showIds")).toEqual(["s1", "s2"]);
+  });
+
+  it("reads everything once from a server that takes no ids or kind", async () => {
+    const ws = await watchStates(ctx(), { itemIds: ["a", "b"], kind: "movie" });
+    expect(ws.size).toBe(3);
+    await showProgress(ctx(["diagnostic-report"]), { showIds: ["s1"] });
+    expect([...queries("/watch-state"), ...queries("/show-progress")].map(String)).toEqual([
+      "limit=200&offset=0",
+      "limit=200&offset=0",
+    ]);
+  });
+
+  it("reads nothing for no ids, and under a parent by its id", async () => {
+    expect((await watchStates(ctx(["watch-state-filters"]), { itemIds: [] })).size).toBe(0);
+    expect((await showProgress(ctx(), { showIds: [] })).size).toBe(0);
+    expect(calls).toEqual([]);
+    await watchStates(ctx(), "s1");
+    expect(queries("/watch-state")[0].get("parentId")).toBe("s1");
   });
 });
