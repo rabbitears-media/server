@@ -26,6 +26,8 @@ const TRANSCODE_DRIFT_MS = 3000;
 const SEEK_MS = 2000;
 /** After a correcting seek, the player is left this long to buffer before the next. */
 const SETTLE_MS = 3000;
+/** The most a correction aims ahead for its seek's lag; under SEEK_MS, so its own seek never reads as the viewer's. */
+const MAX_LAG_MS = 1500;
 /** Clock samples taken before following. */
 const SAMPLES = 3;
 /** A held poll answered unchanged after at least this long ran out its hold. */
@@ -140,6 +142,10 @@ export class Sync {
   private due?: ReturnType<typeof setTimeout>;
   private timer?: ReturnType<typeof setInterval>;
   private settled = 0;
+  /** How far behind the shared position a seek while playing leaves this player; a correction aims that far ahead. */
+  private lag = 0;
+  /** Set by a correction's seek while playing until the first check after it settles reads the lag it left. */
+  private aimed = false;
   /** The hold and status last told to the server. */
   private told = "";
   /** Set while this player waits to play from the shared position once it can. */
@@ -168,7 +174,7 @@ export class Sync {
   async start() {
     for (let i = 0; i < SAMPLES && !this.stopped; i++) await this.sample();
     if (this.stopped) return;
-    this.timer = setInterval(() => this.correct(), 1000);
+    this.timer = setInterval(() => this.wt.playing && this.correct(), 1000);
     let retry = RETRY_MS;
     while (!this.stopped) {
       const v = this.wt.version;
@@ -231,7 +237,14 @@ export class Sync {
     const was = this.wt;
     this.wt = wt;
     if (wt.status === "ended") this.stop();
-    else this.follow();
+    else if (
+      wt.playing !== was.playing ||
+      wt.effectivePositionMs !== was.effectivePositionMs ||
+      wt.effectiveAtMs !== was.effectiveAtMs
+    )
+      this.follow();
+    // One that leaves the shared position where it was is checked as the timer checks.
+    else if (!this.due) this.apply(false);
     // Hold rows turn not_responding, and members not present, with no new version.
     if (
       wt.version !== was.version ||
@@ -250,7 +263,8 @@ export class Sync {
     else this.apply();
   }
 
-  private apply() {
+  /** moved: the shared position moved, so the player goes to it at once. */
+  private apply(moved = true) {
     if (this.wt.playing && this.port.paused()) {
       // Catching up on one that plays with no hold: only this player waits, at the shared position, until it can play at once.
       // It seeks there once, not after the moving position, so it can finish loading; the seek on play is within what it loaded.
@@ -262,7 +276,9 @@ export class Sync {
       this.port.play();
     } else if (!this.wt.playing && !this.port.paused()) this.port.pause();
     this.catching = false;
-    this.correct(true);
+    // What the player does after a move is no lag of the last correction's.
+    if (moved) this.aimed = false;
+    this.correct(moved);
     this.ready();
   }
 
@@ -298,14 +314,26 @@ export class Sync {
     );
   }
 
+  /** Seeks to the shared position when too far off it: now at once, else once the last seek settled and the player can play. */
   private correct(now = false) {
     if (this.stopped || this.due || this.busy) return;
-    if (!now && (this.catching || !this.wt.playing || Date.now() < this.settled)) return;
-    const to = this.expected();
-    const off = this.port.ms() - to;
+    // A buffering player stands still; seeking it on would drop what it is loading.
+    if (
+      !now &&
+      (this.catching || Date.now() < this.settled || (this.port.loaded?.() ?? "ready") !== "ready")
+    )
+      return;
+    const at = this.expected();
+    const off = this.port.ms() - at;
+    if (!now && this.aimed) {
+      this.lag = Math.min(MAX_LAG_MS, Math.max(0, this.lag - off));
+      this.aimed = false;
+    }
     if (Math.abs(off) <= this.allowance()) return;
+    const to = at + (this.wt.playing ? this.lag : 0);
     this.port.seek(to);
     this.port.jumped?.(to, off);
+    this.aimed = this.wt.playing;
     this.settled = Date.now() + SETTLE_MS;
   }
 

@@ -62,14 +62,36 @@ class FakePort implements Port {
   seeks: number[] = [];
   paused = () => this.isPaused;
   ms = () => this.pos;
-  play = () => (this.isPaused = false);
-  pause = () => (this.isPaused = true);
-  seek = (ms: number) => (this.pos = ms) && this.seeks.push(ms);
+  play: Port["play"] = () => (this.isPaused = false);
+  pause: Port["pause"] = () => (this.isPaused = true);
+  seek: Port["seek"] = (ms: number) => (this.pos = ms) && this.seeks.push(ms);
   isTranscoding = false;
   jumps: [number, number][] = [];
   transcoding = () => this.isTranscoding;
   jumped = (ms: number, driftMs: number) => this.jumps.push([ms, driftMs]);
   loaded?: () => "starting" | "buffering" | "ready";
+}
+/** A player that plays on with the clock; each seek resumes lagMs late, reading its target till then. */
+class ClockPort extends FakePort {
+  lagMs = 0;
+  /** Told of each seek, as a player's seeked event tells Sync.local. */
+  seeked?: () => void;
+  private since = Date.now();
+  ms = () => this.pos + (this.isPaused ? 0 : Math.max(0, Date.now() - this.since));
+  play = () => {
+    if (this.isPaused) this.since = Date.now();
+    this.isPaused = false;
+  };
+  pause = () => {
+    this.pos = this.ms();
+    this.isPaused = true;
+  };
+  seek = (ms: number) => {
+    this.pos = ms;
+    this.since = Date.now() + this.lagMs;
+    this.seeks.push(ms);
+    this.seeked?.();
+  };
 }
 const sync = (
   state: Together,
@@ -97,6 +119,7 @@ const sync = (
 beforeEach(() => {
   calls.length = 0;
 });
+afterEach(() => vi.useRealTimers());
 
 describe("Sync", () => {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -162,16 +185,18 @@ describe("Sync", () => {
     });
 
   it("sits paused on a hold's position and tells each change of its status once", async () => {
+    vi.useFakeTimers();
     const port = new FakePort();
     let loaded: "starting" | "buffering" | "ready" = "starting";
     port.loaded = () => loaded;
     port.isPaused = false;
     port.pos = 50_000;
+    const hold = held();
     const { s } = sync(
       wt({ playing: true, positionMs: 50_000 }),
       {
-        [`GET /watch-together/${uid(3)}`]: () => held(),
-        [`PUT /watch-together/${uid(3)}/readiness`]: () => held(),
+        [`GET /watch-together/${uid(3)}`]: () => hold,
+        [`PUT /watch-together/${uid(3)}/readiness`]: () => hold,
       },
       port,
     );
@@ -190,9 +215,10 @@ describe("Sync", () => {
     s.ready();
     await until(() => told().length === 3);
     expect(told().map((b) => b.status)).toEqual(["starting", "buffering", "ready"]);
+    // Off its frame it is buffering again, and once its last seek settled the hold seeks it back.
+    await vi.advanceTimersByTimeAsync(3_000);
     port.pos = 64_000;
     s.ready();
-    // Off its frame it is buffering again, and the hold seeks it back.
     await until(() => told().length >= 4);
     expect(told()[3].status).toBe("buffering");
     expect(port.pos).toBe(60_000);
@@ -248,6 +274,96 @@ describe("Sync", () => {
     expect(port.seeks).toEqual([60_000]);
   });
 
+  describe("correcting drift", () => {
+    /** Starts one playing at 10 s now, whose held polls never answer. */
+    const playing = (port: FakePort) => {
+      const shared = wt({ playing: true, positionMs: 10_000 });
+      const r = sync(
+        shared,
+        {
+          [`GET /watch-together/${uid(3)}`]: (_b: unknown, url: URL) =>
+            url.search.includes("afterVersion") ? new Promise(() => {}) : shared,
+        },
+        port,
+      );
+      void r.s.start();
+      return r;
+    };
+
+    it("leaves a buffering player be until it can play", async () => {
+      vi.useFakeTimers();
+      const port = new FakePort();
+      let loaded: "buffering" | "ready" = "buffering";
+      port.loaded = () => loaded;
+      port.isPaused = false;
+      port.pos = 10_000;
+      const { s } = playing(port);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(port.seeks).toEqual([]);
+      loaded = "ready";
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(port.seeks).toEqual([16_000]);
+      s.stop();
+    });
+
+    it("aims ahead by the lag its last seek left, so a seek that resumes late is not repeated", async () => {
+      vi.useFakeTimers();
+      const port = new ClockPort();
+      port.lagMs = 1_200;
+      port.isPaused = false;
+      port.pos = 8_000;
+      const { s } = playing(port);
+      await vi.advanceTimersByTimeAsync(30_000);
+      // At 0 s 2 s behind, at 3 s the 1.2 s the seek left; then in step.
+      expect(port.seeks).toEqual([10_000, 14_200]);
+      expect(Math.abs(port.ms() - s.expected())).toBeLessThan(10);
+      s.stop();
+    });
+
+    it("never aims so far ahead that its own seek reads as the viewer's", async () => {
+      vi.useFakeTimers();
+      const port = new ClockPort();
+      port.lagMs = 5_000;
+      port.isPaused = false;
+      port.pos = 8_000;
+      const { s } = playing(port);
+      port.seeked = () => s.local();
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(port.seeks.length).toBeGreaterThan(2);
+      expect(calls.filter((c) => c.key.endsWith("/state"))).toEqual([]);
+      s.stop();
+    });
+
+    it("leaves a seek to settle on an answer that does not move the shared position", async () => {
+      vi.useFakeTimers();
+      const port = new FakePort();
+      port.isPaused = false;
+      port.pos = 50_000;
+      // Its seek lands 2.5 s later; until then it reads where it was.
+      port.seek = (ms) => port.seeks.push(ms) && setTimeout(() => (port.pos = ms), 2_500);
+      const hold = held();
+      const { s } = sync(
+        wt({ playing: true, positionMs: 50_000 }),
+        {
+          [`GET /watch-together/${uid(3)}`]: () => hold,
+          [`PUT /watch-together/${uid(3)}/readiness`]: () => hold,
+        },
+        port,
+      );
+      await s.poll();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(port.seeks).toEqual([60_000]);
+      // While a hold is in progress a held poll answers every 2 s, changed or not.
+      await vi.advanceTimersByTimeAsync(2_000);
+      await s.poll();
+      expect(port.seeks).toEqual([60_000]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      port.pos = 64_000;
+      await s.poll();
+      expect(port.seeks).toEqual([60_000, 60_000]);
+    });
+  });
+
   it("holds each poll with the version it has", async () => {
     const { s } = sync(wt({ version: 4 }), {
       [`GET /watch-together/${uid(3)}`]: () => wt({ version: 4 }),
@@ -295,7 +411,6 @@ describe("Sync", () => {
   });
 
   describe("after a failed poll", () => {
-    afterEach(() => vi.useRealTimers());
     const failure = (status: number, headers: Record<string, string> = {}) =>
       new Response(JSON.stringify({ code: "unavailable", message: "down" }), {
         status,
