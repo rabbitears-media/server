@@ -11460,6 +11460,10 @@ export interface operations {
                 offset?: components["parameters"]["Offset"];
                 /** @description Only the states of items under this one: a show's seasons and episodes, or a season's episodes. */
                 parentId?: components["schemas"]["Id"];
+                /** @description Only the states of these items, as `itemIds=<id>`; repeated for more than one. An item with no state, or one the profile may not see, is left out. Health.features lists watch-state-filters. */
+                itemIds?: components["schemas"]["Id"][];
+                /** @description Only the states of items of this kind. Health.features lists watch-state-filters. */
+                kind?: components["schemas"]["AnyItemKind"];
             };
             header?: never;
             path: {
@@ -11627,6 +11631,8 @@ export interface operations {
             query?: {
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
+                /** @description Only these shows, as `showIds=<id>`; repeated for more than one. A show the profile may not see, or an id of no show, is left out. Health.features lists watch-state-filters. */
+                showIds?: components["schemas"]["Id"][];
             };
             header?: never;
             path: {

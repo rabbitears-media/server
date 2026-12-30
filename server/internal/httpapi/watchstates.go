@@ -19,7 +19,8 @@ func (s *Server) ListWatchStates(ctx context.Context, r api.ListWatchStatesReque
 		return nil, err
 	}
 	limit, offset := paging(r.Params.Limit, r.Params.Offset)
-	rows, err := s.svc.WatchStates.Repo().List(r.ProfileId, r.Params.ParentId, service.BrowseAudienceFor(who), limit+1, offset)
+	f := watchstate.Filter{ParentID: r.Params.ParentId, ItemIDs: or(r.Params.ItemIds, nil), Kind: enumStr(r.Params.Kind)}
+	rows, err := s.svc.WatchStates.Repo().List(r.ProfileId, f, service.BrowseAudienceFor(who), limit+1, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +165,7 @@ func (s *Server) ListShowProgress(ctx context.Context, r api.ListShowProgressReq
 		return nil, err
 	}
 	limit, offset := paging(r.Params.Limit, r.Params.Offset)
-	rows, err := s.svc.WatchStates.Repo().ShowProgress(r.ProfileId, service.BrowseAudienceFor(who), limit+1, offset)
+	rows, err := s.svc.WatchStates.Repo().ShowProgress(r.ProfileId, or(r.Params.ShowIds, nil), service.BrowseAudienceFor(who), limit+1, offset)
 	if err != nil {
 		return nil, err
 	}

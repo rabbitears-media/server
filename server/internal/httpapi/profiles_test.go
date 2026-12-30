@@ -473,6 +473,75 @@ func TestWatchStatesUnderAShowOrSeason(t *testing.T) {
 	}
 }
 
+// A page reads the states of the titles it shows, or of one kind, and the
+// progress of the shows it shows, as the profile may see them.
+func TestWatchStatesOfItemsAndKind(t *testing.T) {
+	e := newEnv(t)
+	c := e.catalog()
+	me := "/profiles/" + itoa(e.plain.account.ID)
+	for _, id := range []uid.ID{c.g, c.pg, c.kidEp, c.adultEp} {
+		e.expect(200, "PUT", me+"/watch-state/"+itoa(id), e.plain.token, map[string]any{"watched": true}, nil)
+	}
+	of := func(name string, ids ...uid.ID) string {
+		q := url.Values{}
+		for _, id := range ids {
+			q.Add(name, itoa(id))
+		}
+		return q.Encode()
+	}
+	sorted := func(ids ...uid.ID) []uid.ID { return slices.SortedFunc(slices.Values(ids), uid.ID.Compare) }
+	states := func(query string) []uid.ID {
+		t.Helper()
+		var page api.WatchStatePage
+		e.expect(200, "GET", me+"/watch-state?"+query, e.plain.token, nil, &page)
+		var out []uid.ID
+		for _, w := range page.Items {
+			out = append(out, w.ItemId)
+		}
+		return sorted(out...)
+	}
+	shows := func(query string) []uid.ID {
+		t.Helper()
+		var out []uid.ID
+		for _, p := range e.showProgress(e.plain.account.ID, "?"+query).Items {
+			out = append(out, p.ShowId)
+		}
+		return sorted(out...)
+	}
+	if got := states(of("itemIds", c.g, c.adultEp, c.r)); !slices.Equal(got, sorted(c.g, c.adultEp)) {
+		t.Fatalf("the items named that have a state: %v", got)
+	}
+	if got := states("kind=movie"); !slices.Equal(got, sorted(c.g, c.pg)) {
+		t.Fatalf("the movies: %v", got)
+	}
+	if got := states("kind=episode&" + of("itemIds", c.g, c.kidEp)); !slices.Equal(got, []uid.ID{c.kidEp}) {
+		t.Fatalf("both narrow: %v", got)
+	}
+	if got := shows(of("showIds", c.adultShow, c.g)); !slices.Equal(got, []uid.ID{c.adultShow}) {
+		t.Fatalf("the shows named: %v", got)
+	}
+
+	e.expect(200, "PUT", me+"/preferences", e.plain.token, map[string]any{"hideKidsContent": true}, nil)
+	if got := states(of("itemIds", c.g, c.pg, c.kidEp)); !slices.Equal(got, []uid.ID{c.pg}) {
+		t.Fatalf("kids' content stays hidden: %v", got)
+	}
+	if got := states("kind=movie"); !slices.Equal(got, []uid.ID{c.pg}) {
+		t.Fatalf("kids' movies stay hidden: %v", got)
+	}
+	if got := shows(of("showIds", c.adultShow, c.kidShow)); !slices.Equal(got, []uid.ID{c.adultShow}) {
+		t.Fatalf("the kids' show stays hidden: %v", got)
+	}
+
+	many := make([]uid.ID, 101)
+	for i := range many {
+		many[i] = uid.N(1000 + i)
+	}
+	e.expect(200, "GET", me+"/watch-state?"+of("itemIds", many[:100]...), e.plain.token, nil, nil)
+	e.expect(400, "GET", me+"/watch-state?"+of("itemIds", many...), e.plain.token, nil, nil)
+	e.expect(400, "GET", me+"/show-progress?"+of("showIds", many...), e.plain.token, nil, nil)
+	e.expect(400, "GET", me+"/watch-state?kind=planet", e.plain.token, nil, nil)
+}
+
 // Me.requests is true only for an adult profile while requests are on.
 func TestMeRequests(t *testing.T) {
 	e := newEnv(t)

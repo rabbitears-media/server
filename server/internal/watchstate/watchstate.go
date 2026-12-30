@@ -4,6 +4,7 @@ package watchstate
 
 import (
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/db"
@@ -223,15 +224,30 @@ func (r *Repo) list(q string, args ...any) ([]*State, error) {
 	return db.Collect(rows, err, scan)
 }
 
-// List pages through every state of an account, most recently played first
-// and never-played last; a parentID other than nil keeps the items under
-// it, its children and theirs.
-func (r *Repo) List(accountID uid.ID, parentID *uid.ID, a item.Audience, limit, offset int) ([]*State, error) {
-	return r.list(`SELECT `+read+`
-		FROM watch_state w JOIN item ON item.id = w.item_id WHERE w.account_id = ?1 AND `+item.VisibleWhere+`
+// Filter narrows List. Zero values mean no constraint.
+type Filter struct {
+	ParentID *uid.ID // the items under it, its children and theirs
+	ItemIDs  []uid.ID
+	Kind     string
+}
+
+// List pages through the states of an account f keeps, most recently played
+// first and never-played last.
+func (r *Repo) List(accountID uid.ID, f Filter, a item.Audience, limit, offset int) ([]*State, error) {
+	ids, err := json.Marshal(f.ItemIDs)
+	if err != nil {
+		return nil, err
+	}
+	q := `SELECT ` + read + `
+		FROM watch_state w JOIN item ON item.id = w.item_id WHERE w.account_id = ?1 AND ` + item.VisibleWhere + `
 		AND (?2 IS NULL OR item.parent_id = ?2 OR item.parent_id IN (SELECT p.id FROM item p WHERE p.parent_id = ?2))
-		ORDER BY w.last_played_at IS NULL, w.last_played_at DESC, w.changed_at DESC, w.item_id LIMIT ?4 OFFSET ?5`,
-		append([]any{accountID, parentID, nil, limit, offset}, a.Args()...)...)
+		AND (?3 = '' OR item.kind = ?3)`
+	if len(f.ItemIDs) > 0 {
+		// Only a term that stands alone lets the ids drive the primary key.
+		q += ` AND w.item_id IN (SELECT unhex(value, '-') FROM json_each(?11))`
+	}
+	return r.list(q+` ORDER BY w.last_played_at IS NULL, w.last_played_at DESC, w.changed_at DESC, w.item_id LIMIT ?4 OFFSET ?5`,
+		append(append([]any{accountID, f.ParentID, f.Kind, limit, offset}, a.Args()...), string(ids))...)
 }
 
 // InProgress lists up to limit of an account's movies and episodes with a
@@ -287,9 +303,10 @@ func (p *SeasonProgress) Step() int {
 // or unwatched stamps it played, so it moves next on. Seasons and episodes
 // are found from the page's shows by parent; +kind keeps the planner off
 // the kind index, which would walk every episode. A show id at ?2 keeps
-// that show alone.
+// that show alone, and a JSON array of ids at ?3 those shows.
 var showProgress = `WITH page AS (
-	SELECT item.id, item.sort_title FROM item WHERE item.kind = 'show' AND item.sort_title IS NOT NULL AND (?2 IS NULL OR item.id = ?2) AND ` + item.VisibleWhere + `
+	SELECT item.id, item.sort_title FROM item WHERE item.kind = 'show' AND item.sort_title IS NOT NULL AND (?2 IS NULL OR item.id = ?2)
+		AND (?3 IS NULL OR item.id IN (SELECT unhex(value, '-') FROM json_each(?3))) AND ` + item.VisibleWhere + `
 	ORDER BY item.sort_title COLLATE NOCASE, item.id LIMIT ?4 OFFSET ?5
 ), seasons AS (
 	SELECT item.parent_id AS show_id, COUNT(*) AS n FROM item
@@ -324,15 +341,15 @@ LEFT JOIN eps nx ON nx.show_id = sums.show_id AND nx.pos = sums.next_pos
 ORDER BY sums.sort_title COLLATE NOCASE, sums.show_id`
 
 // ShowProgress pages an account's progress through each show the audience
-// sees, by sort title, in a single query.
-func (r *Repo) ShowProgress(accountID uid.ID, a item.Audience, limit, offset int) ([]*ShowProgress, error) {
-	return r.showProgress(accountID, nil, a, limit, offset)
+// sees, of showIDs unless that is empty, by sort title, in a single query.
+func (r *Repo) ShowProgress(accountID uid.ID, showIDs []uid.ID, a item.Audience, limit, offset int) ([]*ShowProgress, error) {
+	return r.showProgress(accountID, nil, showIDs, a, limit, offset)
 }
 
 // OneShowProgress is ShowProgress of the one show, or db.ErrNotFound when
 // the audience does not see it or it is no show.
 func (r *Repo) OneShowProgress(accountID, showID uid.ID, a item.Audience) (*ShowProgress, error) {
-	rows, err := r.showProgress(accountID, &showID, a, 1, 0)
+	rows, err := r.showProgress(accountID, &showID, nil, a, 1, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -342,8 +359,16 @@ func (r *Repo) OneShowProgress(accountID, showID uid.ID, a item.Audience) (*Show
 	return rows[0], nil
 }
 
-func (r *Repo) showProgress(accountID uid.ID, showID *uid.ID, a item.Audience, limit, offset int) ([]*ShowProgress, error) {
-	rows, err := r.d.Query(showProgress, append([]any{accountID, showID, nil, limit, offset}, a.Args()...)...)
+func (r *Repo) showProgress(accountID uid.ID, showID *uid.ID, showIDs []uid.ID, a item.Audience, limit, offset int) ([]*ShowProgress, error) {
+	var ids any // NULL keeps every show
+	if len(showIDs) > 0 {
+		b, err := json.Marshal(showIDs)
+		if err != nil {
+			return nil, err
+		}
+		ids = string(b)
+	}
+	rows, err := r.d.Query(showProgress, append([]any{accountID, showID, ids, limit, offset}, a.Args()...)...)
 	return db.Collect(rows, err, func(s db.Scanner) (*ShowProgress, error) {
 		var v ShowProgress
 		var at sql.NullInt64

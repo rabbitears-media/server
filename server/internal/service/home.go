@@ -83,7 +83,7 @@ type HomeEntry struct {
 // a kind only does not name; a nil only names every kind.
 func (s *HomeService) Home(v station.Viewer, day time.Time, only []string) ([]HomeRow, error) {
 	wanted := func(kind string) bool { return only == nil || slices.Contains(only, kind) }
-	progress, err := s.watch.ShowProgress(v.ProfileID, v.Audience, -1, 0)
+	progress, err := s.watch.ShowProgress(v.ProfileID, nil, v.Audience, -1, 0)
 	if err != nil {
 		return nil, err
 	}

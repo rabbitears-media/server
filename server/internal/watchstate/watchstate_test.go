@@ -2,6 +2,7 @@ package watchstate_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -100,13 +101,50 @@ func TestListPagesMostRecentFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	first, err := r.List(a, nil, item.Audience{}, 2, 0)
+	first, err := r.List(a, watchstate.Filter{}, item.Audience{}, 2, 0)
 	if err != nil || len(first) != 2 || first[0].ItemID != eps[2] {
 		t.Fatalf("%v %v", first, err)
 	}
-	rest, _ := r.List(a, nil, item.Audience{}, 2, 2)
+	rest, _ := r.List(a, watchstate.Filter{}, item.Audience{}, 2, 2)
 	if len(rest) != 1 || rest[0].ItemID != eps[0] {
 		t.Fatalf("%v", rest)
+	}
+}
+
+func TestListByItemsAndKind(t *testing.T) {
+	r, a, b, eps := setup(t)
+	for _, id := range eps {
+		if err := r.Save(&watchstate.State{AccountID: a, ItemID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Save(&watchstate.State{AccountID: b, ItemID: eps[1]}); err != nil {
+		t.Fatal(err)
+	}
+	listed := func(f watchstate.Filter) []uid.ID {
+		t.Helper()
+		rows, err := r.List(a, f, item.Audience{}, 10, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []uid.ID
+		for _, w := range rows {
+			out = append(out, w.ItemID)
+		}
+		slices.SortFunc(out, uid.ID.Compare)
+		return out
+	}
+	if got := listed(watchstate.Filter{ItemIDs: []uid.ID{eps[2], eps[0], uid.N(999)}}); !slices.Equal(got, []uid.ID{eps[0], eps[2]}) {
+		t.Fatalf("only the items named, of this account: %v", got)
+	}
+	if got := listed(watchstate.Filter{Kind: item.Episode}); len(got) != 3 {
+		t.Fatalf("every episode: %v", got)
+	}
+	if got := listed(watchstate.Filter{Kind: item.Movie}); len(got) != 0 {
+		t.Fatalf("no movie: %v", got)
+	}
+	if got := listed(watchstate.Filter{ItemIDs: []uid.ID{eps[1]}, Kind: item.Movie}); len(got) != 0 {
+		t.Fatalf("both narrow: %v", got)
 	}
 }
 

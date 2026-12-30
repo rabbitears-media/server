@@ -1547,6 +1547,22 @@ paths:
             Only the states of items under this one: a show's seasons and
             episodes, or a season's episodes.
           schema: { $ref: "#/components/schemas/Id" }
+        - name: itemIds
+          in: query
+          description: >-
+            Only the states of these items, as `itemIds=<id>`; repeated for
+            more than one. An item with no state, or one the profile may not
+            see, is left out. Health.features lists watch-state-filters.
+          schema:
+            type: array
+            maxItems: 100
+            items: { $ref: "#/components/schemas/Id" }
+        - name: kind
+          in: query
+          description: >-
+            Only the states of items of this kind. Health.features lists
+            watch-state-filters.
+          schema: { $ref: "#/components/schemas/AnyItemKind" }
       responses:
         "200":
           description: Watch states.
@@ -1685,6 +1701,17 @@ paths:
         Counts and the next episode cover only the seasons and episodes the
         profile may see. Episodes play in season order, specials (season 0
         or none) last, then by episode number. An adult with hideKidsContent is not listed kids' content (Item.kidsContent, YouTubeChannel.audience kids).
+      parameters:
+        - name: showIds
+          in: query
+          description: >-
+            Only these shows, as `showIds=<id>`; repeated for more than one.
+            A show the profile may not see, or an id of no show, is left out.
+            Health.features lists watch-state-filters.
+          schema:
+            type: array
+            maxItems: 100
+            items: { $ref: "#/components/schemas/Id" }
       responses:
         "200":
           description: Show progress.
