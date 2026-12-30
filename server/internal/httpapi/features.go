@@ -9,9 +9,10 @@ import (
 // introduced it. A name is never removed or reused while a client floor
 // still admits a client that may look for it.
 var features = map[string]string{
-	"diagnostic-report":   "0.61.0", // GET /diagnostics/report
-	"events-exact-kinds":  "0.63.0", // GET /events?exact=true
-	"watch-state-filters": "0.63.0", // listWatchStates itemIds and kind, listShowProgress showIds
+	"diagnostic-report":            "0.61.0", // GET /diagnostics/report
+	"events-exact-kinds":           "0.63.0", // GET /events?exact=true
+	"request-events-to-requesters": "0.63.0", // a request event reaches the profiles that requested it
+	"watch-state-filters":          "0.63.0", // listWatchStates itemIds and kind, listShowProgress showIds
 }
 
 func featureNames() []string {

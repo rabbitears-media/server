@@ -28,8 +28,8 @@ const (
 	// Session is any playback session's change, for admins following every
 	// session; no profile hears it.
 	Session = "session"
-	// Request is a request's change of status, for admins following every
-	// event; no profile hears it.
+	// Request is a request's change of status, heard by admins and by its
+	// requesters, the AccountIDs.
 	Request = "request"
 )
 

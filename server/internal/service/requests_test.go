@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -328,9 +329,15 @@ func TestCreateReopensAvailableMovie(t *testing.T) {
 	if err := item.New(e.d).Delete(m.ID); err != nil {
 		t.Fatal(err)
 	}
+	at := e.hub.Cursor()
 	got, created, err := e.s.Create(t.Context(), e.bo, "movie", dune, nil)
 	if err != nil || created || got.Status != mediarequest.Pending || got.Reason != "" || got.ImportedAt != nil {
 		t.Fatalf("%+v %v %v", got, created, err)
+	}
+	// The requester who reopened it is told, with the one before.
+	if evs := e.events(at); len(evs) != 1 || evs[0].Change != mediarequest.Pending ||
+		!slices.Equal(evs[0].AccountIDs, []uid.ID{e.ann.Profile.ID, e.bo.Profile.ID}) {
+		t.Fatalf("%+v", evs)
 	}
 }
 
@@ -605,7 +612,8 @@ func TestStatusPublishesEvent(t *testing.T) {
 		t.Fatalf("%d events, want %d: %+v", len(evs), len(want), evs)
 	}
 	for i, ev := range evs {
-		if ev.Kind != "request" || ev.Change != want[i] || ev.RequestID == nil || *ev.RequestID != q.ID || len(ev.AccountIDs) != 0 || ev.HouseholdID != nil {
+		if ev.Kind != "request" || ev.Change != want[i] || ev.RequestID == nil || *ev.RequestID != q.ID || !slices.Equal(ev.AccountIDs, []uid.ID{e.ann.Profile.ID}) ||
+			ev.HouseholdID != nil {
 			t.Errorf("event %d: %+v", i, ev)
 		}
 	}

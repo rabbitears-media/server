@@ -5157,8 +5157,9 @@ export interface paths {
          *     decide what its profile may see, and refreshes what it shows
          *     without a spinner or a scroll jump. Events are scoped: a profile
          *     hears of its own watch state and playback sessions, of the
-         *     playlists it owns or is shared, of the stations it may see and of
-         *     the Watch togethers listWatchTogethers finds. An event naming an item the
+         *     playlists it owns or is shared, of the stations it may see, of
+         *     the Watch togethers listWatchTogethers finds and of the requests
+         *     it made. An event naming an item the
          *     profile's kid filter hides is never sent to it.
          *
          *     A client hears the kinds watch_state, playback, station,
@@ -9273,8 +9274,10 @@ export interface components {
          *     device household's profiles, a profile's preferences or profile
          *     offers changed, or the offers made to the profile. progress: the
          *     profile's progress through `playlistId` or `collectionId` moved or
-         *     was cleared. request: the status of `requestId` changed, heard
-         *     only by an admin who names the kind.
+         *     was cleared. request: the status of `requestId` changed, heard by
+         *     an admin and by the profiles that requested it, who name the kind;
+         *     a server that tells requesters lists
+         *     `request-events-to-requesters` in Health.features.
          * @enum {string}
          */
         EventKind: "watch_state" | "playback" | "station" | "watch_together" | "playlist" | "library" | "household" | "progress" | "request";

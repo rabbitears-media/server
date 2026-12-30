@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/rabbitears-media/server/server/api"
@@ -62,13 +63,19 @@ func (s *Server) ListEvents(ctx context.Context, r api.ListEventsRequestObject) 
 	for _, k := range or(r.Params.Kinds, nil) {
 		follows[string(k)] = true
 	}
-	// A request event names no household, so hears would pass it to every
-	// profile: only an admin who names the kind is sent it.
+	// A request event is an admin's to hear and its requesters'; one with no
+	// requester left is no profile's.
 	admin := caller(ctx).asAdmin()
+	me := caller(ctx).profile.ID
 	events, cursor, resync, err := s.follow(ctx, r.Params.After, func(e live.Event) (bool, error) {
-		return follows[e.Kind] && e.Kind != live.Session && (e.Kind != live.Request || admin), nil
+		return follows[e.Kind] && e.Kind != live.Session && (e.Kind != live.Request || admin || slices.Contains(e.AccountIDs, me)), nil
 	},
-		func(e live.Event) (bool, error) { return s.hears(ctx, e) })
+		func(e live.Event) (bool, error) {
+			if e.Kind == live.Request && admin {
+				return true, nil
+			}
+			return s.hears(ctx, e)
+		})
 	return api.ListEvents200JSONResponse{Cursor: cursor, Resync: resync, Events: mapAll(events, toEvent)}, err
 }
 

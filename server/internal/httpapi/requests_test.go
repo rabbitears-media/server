@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -295,27 +296,42 @@ func TestPosterUrlIsArtworkAddress(t *testing.T) {
 	}
 }
 
-func TestRequestEventsReachNoProfile(t *testing.T) {
+// A request event reaches an admin who names the kind and the profiles
+// that requested it, never another profile.
+func TestRequestEventsReachAdminsAndRequesters(t *testing.T) {
 	e := newEnv(t)
 	e.quiet()
 	e.withRequests()
-	plain, admin := e.cursor(e.plain.token), e.cursor(e.admin.token)
+	var h api.Health
+	e.expect(200, "GET", "/health", "", nil, &h)
+	if h.Features == nil || !slices.Contains(*h.Features, "request-events-to-requesters") {
+		t.Fatalf("features %v", h.Features)
+	}
+	neighbor := e.neighbor(e.plain)
+	plain, theirs, admin := e.cursor(e.plain.token), e.cursor(neighbor), e.cursor(e.admin.token)
+	const follows = "&kinds=request"
 	q := e.ask(e.plain.token, duneID)
+	e.expect(200, "PATCH", "/requests/"+itoa(q.Id), e.admin.token, map[string]any{"status": "approved"}, nil)
+	got := e.heard(e.plain.token, &plain, follows)
+	if len(got) != 2 || !is(got[0], api.EventKindRequest, "pending") || !is(got[1], api.EventKindRequest, "approved") || *got[1].RequestId != q.Id {
+		t.Fatalf("the requester: %+v", got)
+	}
 	// The one requester withdraws from an approved request, which then
 	// has none, and an admin moves it on.
-	e.expect(200, "PATCH", "/requests/"+itoa(q.Id), e.admin.token, map[string]any{"status": "approved"}, nil)
 	e.expect(204, "DELETE", "/requests/"+itoa(q.Id), e.plain.token, nil, nil)
 	e.expect(200, "PATCH", "/requests/"+itoa(q.Id), e.admin.token, map[string]any{"status": "processing"}, nil)
-
-	if got := e.heard(e.plain.token, &plain, "&kinds=request"); len(got) != 0 {
-		t.Fatalf("a profile hears no request event: %+v", got)
+	if got := e.heard(e.plain.token, &plain, follows); len(got) != 0 {
+		t.Fatalf("no longer a requester: %+v", got)
+	}
+	if got := e.heard(neighbor, &theirs, follows); len(got) != 0 {
+		t.Fatalf("a profile that requested nothing: %+v", got)
 	}
 	if got := e.heard(e.admin.token, &admin); len(got) != 0 {
 		t.Fatalf("an admin not naming the kind does not hear it: %+v", got)
 	}
 	admin = e.cursor(e.admin.token)
 	e.expect(200, "PATCH", "/requests/"+itoa(q.Id), e.admin.token, map[string]any{"status": "failed"}, nil)
-	got := e.heard(e.admin.token, &admin, "&kinds=request")
+	got = e.heard(e.admin.token, &admin, follows)
 	if len(got) != 1 || !is(got[0], api.EventKindRequest, "failed") || got[0].RequestId == nil || *got[0].RequestId != q.Id {
 		t.Fatalf("%+v", got)
 	}

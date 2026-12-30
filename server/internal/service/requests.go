@@ -118,8 +118,13 @@ func (s *RequestService) startStatus(who Caller) string {
 	return mediarequest.Pending
 }
 
+// announce tells admins and q's requesters of its status.
 func (s *RequestService) announce(q *mediarequest.Request) {
-	s.Events.Publish(live.Event{Kind: live.Request, Change: q.Status, RequestID: new(q.ID)})
+	ids := make([]uid.ID, len(q.Requesters))
+	for i, r := range q.Requesters {
+		ids[i] = r.AccountID
+	}
+	s.Events.Publish(live.Event{Kind: live.Request, Change: q.Status, AccountIDs: ids, RequestID: new(q.ID)})
 }
 
 // Create makes who a requester of the title, creating its request when
@@ -206,8 +211,8 @@ func (s *RequestService) Create(ctx context.Context, who Caller, kind string, tm
 	reopen := (kind == "movie" && existing.Status == mediarequest.Available) || (kind == "show" && added > 0)
 	// A request made before requests kept collections gains its movie's.
 	collect := existing.Collection == nil && requestCollection(det) != nil
+	changed := reopen && existing.Status != status
 	if reopen || collect {
-		changed := reopen && existing.Status != status
 		if reopen {
 			existing.Status = status
 			existing.Reason, existing.ImportedAt = "", nil
@@ -218,11 +223,11 @@ func (s *RequestService) Create(ctx context.Context, who Caller, kind string, tm
 		if err := s.repo.Update(existing, &who.Profile.ID); err != nil {
 			return nil, false, err
 		}
-		if changed {
-			s.announce(existing)
-		}
 	}
-	q, err = s.repo.Get(existing.ID)
+	// Read again, so the requester just added is told too.
+	if q, err = s.repo.Get(existing.ID); err == nil && changed {
+		s.announce(q)
+	}
 	return q, false, err
 }
 
