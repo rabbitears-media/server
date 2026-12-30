@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Together } from "@rabbit-ears/core/together";
 import { uid } from "@rabbit-ears/core/uid";
 import { startRun } from "@rabbit-ears/core/shuffle-run";
+import { qualityMenu } from "@rabbit-ears/core/quality";
 import {
   acct,
   calls,
@@ -20,6 +21,10 @@ import {
   until,
 } from "../test-support";
 
+vi.mock("@rabbit-ears/core/quality", async (real) => {
+  const m = await real<typeof import("@rabbit-ears/core/quality")>();
+  return { ...m, qualityMenu: vi.fn(m.qualityMenu) };
+});
 vi.mock("hls.js", () => ({
   default: class {
     static isSupported = () => true;
@@ -487,6 +492,46 @@ describe("controls", () => {
     expect(at()).toBe(100);
     key("ArrowLeft");
     expect(at()).toBe(90);
+  });
+
+  it("redraws only the clock as the video plays, once a second, and not while faded", async () => {
+    play(`/play/${uid(5)}`, {
+      "GET /media-files": page([episodeFile()]),
+      "POST /playback/sessions": () => json(stream({ mediaFileId: uid(9) }), 201),
+    });
+    await started();
+    // Its listeners are on once the stream is attached, and it has settled a moment later.
+    await until(() => video().getAttribute("src"));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    Object.defineProperty(video(), "paused", { configurable: true, get: () => false });
+    const head = playhead();
+    const shown = () => document.querySelector(".r1 .tm")!.textContent;
+    head.to(5.2);
+    expect(shown()).toBe("0:05");
+    // The player itself, which builds the quality menu on every draw, is not drawn again.
+    const drawn = vi.mocked(qualityMenu).mock.calls.length;
+    head.to(5.6);
+    head.to(7.3);
+    expect(shown()).toBe("0:07");
+    expect(vi.mocked(qualityMenu).mock.calls.length).toBe(drawn);
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const player = document.querySelector(".player")!;
+    const move = () => act(() => void player.dispatchEvent(new Event("pointermove")));
+    move();
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(player.classList.contains("idle")).toBe(true);
+    head.to(42);
+    expect(shown()).toBe("0:07");
+    move();
+    expect(shown()).toBe("0:42");
+
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    head.to(50);
+    expect(shown()).toBe("0:42");
+    Reflect.deleteProperty(document, "visibilityState");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(shown()).toBe("0:50");
   });
 
   it("starts fading the controls after 2 s idle, but not while paused or a menu is open", async () => {

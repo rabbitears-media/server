@@ -3,7 +3,7 @@
 // too, on its live stream. The controls drive an Output, the local video unless a remote output
 // (remote-output.ts) has connected.
 import type Hls from "hls.js";
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { NEXT_UP, WATCH_TOGETHER } from "@rabbit-ears/core/copy";
 import { ok, serverUrl, type Schemas } from "@rabbit-ears/core";
@@ -48,7 +48,7 @@ import {
 import { deviceSnapshot, hlsLibrarySupported, keepVolume } from "./device";
 import { movedTo } from "./handoff";
 import { useLifetime } from "./lifetime";
-import { barAt } from "./bar";
+import { barAt, playhead } from "./bar";
 import { LONG_PAUSE_MS, Playback, srtToVtt } from "./playback";
 import { START_WINDOW_MS, watchStart } from "./start-watch";
 import {
@@ -269,6 +269,150 @@ function playAudioIn(video: HTMLVideoElement, lang: string | undefined) {
   if (want) for (const t of tracks) t.enabled = t === want;
 }
 
+/** Subscribes to nothing, so a faded-out clock is not drawn. */
+const still = () => () => {};
+
+/**
+ * The chapter line, clock and seek bar: the only controls drawn again as the video plays, and not
+ * while the controls are faded out.
+ */
+function Timeline({
+  head,
+  idle,
+  live,
+  chs,
+  open,
+  trigger,
+  menu,
+  seekRef,
+  seg,
+  card,
+  ctl,
+}: {
+  head: ReturnType<typeof playhead>;
+  idle: boolean;
+  live: boolean;
+  chs: Chapter[];
+  open: boolean;
+  trigger: RefObject<HTMLButtonElement | null>;
+  menu: (el: HTMLDivElement | null) => void;
+  seekRef: RefObject<HTMLDivElement | null>;
+  seg?: { left: string; width: string };
+  card: ReactNode;
+  ctl: RefObject<Ctl | undefined>;
+}) {
+  const pos = useSyncExternalStore(idle ? still : head.subscribe, head.get);
+  const chaptered = chs.length >= 2;
+  const ci = chapterIndex(chs, pos.ms);
+  const chapterOpts: Opt[] = chs.map((ch, i) => ({
+    key: String(i),
+    lead: String(i + 1),
+    name: chapterName(chs, i),
+    verdict: clock(ch.startMs / 1000),
+    checked: i === ci,
+    on: () => ctl.current?.toChapter(ch.startMs),
+  }));
+  const { c: at, d } = pos;
+  const pct = d ? `${(at / d) * 100}%` : "0";
+  const seekBar = live ? (
+    <div
+      ref={seekRef}
+      className="seek live"
+      role="progressbar"
+      aria-label="Program progress"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(d)}
+      aria-valuenow={Math.round(at)}
+      aria-valuetext={`${clock(at)} of ${clock(d)}`}
+    >
+      <div className="fill" style={{ width: pct }} />
+      {card}
+    </div>
+  ) : (
+    <div
+      ref={seekRef}
+      className="seek"
+      role="slider"
+      tabIndex={0}
+      aria-label="Seek"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(d)}
+      aria-valuenow={Math.round(at)}
+      aria-valuetext={`${clock(at)} of ${clock(d)}`}
+    >
+      <div className="seg" hidden={!seg} style={seg} />
+      <div className="fill" style={{ width: pct }} />
+      {chaptered
+        ? chs
+            .filter((ch) => ch.startMs > 0)
+            .map((ch) => (
+              <div
+                key={ch.startMs}
+                className="gap"
+                style={{ left: d ? `${ch.startMs / 10 / d}%` : "0" }}
+              />
+            ))
+        : null}
+      <div className="thumb" style={{ left: pct }} />
+      {card}
+    </div>
+  );
+  return (
+    <>
+      {chaptered ? (
+        <div className="chs">
+          <Ib
+            label="Previous chapter"
+            icon="chevron-left"
+            size={16}
+            disabled={previousChapter(chs, pos.ms) === undefined}
+            onClick={() => ctl.current?.chapterBack()}
+          />
+          <button
+            type="button"
+            className="chn"
+            ref={trigger}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-label={ci < 0 ? "Chapters" : `Chapters: ${ci + 1} ${chapterName(chs, ci)}`}
+            onClick={() => ctl.current?.toggle("chapters")}
+          >
+            {ci < 0 ? (
+              "Chapters"
+            ) : (
+              <>
+                <span className="n">{ci + 1}</span>
+                {chapterName(chs, ci)}
+              </>
+            )}
+            <Icon name="chevron-up" size={14} />
+          </button>
+          <Ib
+            label="Next chapter"
+            icon="chevron-right"
+            size={16}
+            disabled={nextChapter(chs, pos.ms) === undefined}
+            onClick={() => ctl.current?.chapterAhead()}
+          />
+          <OptMenu
+            label="Chapters"
+            cls="chapters"
+            opts={chapterOpts}
+            open={open}
+            menu={menu}
+            pick={(o) => (ctl.current?.toggle(), o.on())}
+          />
+        </div>
+      ) : null}
+      <div className="r1">
+        <span className="tm">{clock(at)}</span>
+        {seekBar}
+        <span className="tm">{`-${clock(d - at)}`}</span>
+      </div>
+    </>
+  );
+}
+
 interface Ask {
   names: string[];
   title: string;
@@ -345,14 +489,16 @@ export function Player({
   const [playing, setPlaying] = useState(false);
   const [vol, setVol] = useState({ volume: 1, muted: false });
   // A Watch together's member waits for Sync, so only a solo video starts the bar where it resumes.
-  const [pos, setPos] = useState(() =>
-    live || p.tg
-      ? { c: 0, d: 0, ms: pb.stream.positionMs }
-      : barAt({
-          elementMs: 0,
-          pendingMs: pb.stream.positionMs,
-          durationS: (files.find((f) => f.id === pb.stream.mediaFileId)?.durationMs ?? 0) / 1000,
-        }),
+  const [head] = useState(() =>
+    playhead(
+      live || p.tg
+        ? { c: 0, d: 0, ms: pb.stream.positionMs }
+        : barAt({
+            elementMs: 0,
+            pendingMs: pb.stream.positionMs,
+            durationS: (files.find((f) => f.id === pb.stream.mediaFileId)?.durationMs ?? 0) / 1000,
+          }),
+    ),
   );
   const [msg, setMsg] = useState<string>();
   const [adjusting, setAdjusting] = useState(false);
@@ -377,7 +523,6 @@ export function Player({
   const file = files.find((f) => f.id === stream.mediaFileId);
   // A title with fewer than two chapters shows nothing of them.
   const chs: Chapter[] = file?.chapters ?? [];
-  const chaptered = chs.length >= 2;
 
   useLiveEvents((events) => onLive.current?.(events));
 
@@ -783,9 +928,9 @@ export function Player({
       const d = live ? (onAir?.now?.durationMs ?? 0) / 1000 : dur();
       if (live) {
         const c = progress(onAir?.now) * d;
-        return setPos({ c, d, ms: c * 1000 });
+        return head.set({ c, d, ms: c * 1000 });
       }
-      setPos(
+      head.set(
         barAt({
           elementMs: out.state().positionMs,
           pendingMs: remote || p.tg ? undefined : startMs,
@@ -1253,6 +1398,12 @@ export function Player({
       void pb.end(at, true).catch(() => {});
     };
     window.addEventListener("pagehide", teardown, listen);
+    // A page shown again draws where play has got to while it was hidden.
+    document.addEventListener(
+      "visibilitychange",
+      () => document.visibilityState !== "hidden" && paint(),
+      listen,
+    );
     document.addEventListener(
       "visibilitychange",
       () =>
@@ -1315,21 +1466,10 @@ export function Player({
     key: String(i),
     on: () => ctl.current?.pickQuality(e.pick),
   }));
-  const ci = chapterIndex(chs, pos.ms);
-  const chapterOpts: Opt[] = chs.map((ch, i) => ({
-    key: String(i),
-    lead: String(i + 1),
-    name: chapterName(chs, i),
-    verdict: clock(ch.startMs / 1000),
-    checked: i === ci,
-    on: () => ctl.current?.toChapter(ch.startMs),
-  }));
   const pick = (o: Opt) => o.on();
   const menuRef = (name: string) => (el: HTMLDivElement | null) => {
     menuEls.current[name] = el;
   };
-  const { c: at, d } = pos;
-  const pct = d ? `${(at / d) * 100}%` : "0";
   const behind = profile.skipBackSeconds ?? 10;
   const ahead = profile.skipForwardSeconds ?? 10;
   const pvCard = (
@@ -1344,49 +1484,6 @@ export function Player({
         <span>{pv?.time}</span>
         <span className="sub">{pv?.chapter}</span>
       </div>
-    </div>
-  );
-  const seekBar = live ? (
-    <div
-      ref={seekRef}
-      className="seek live"
-      role="progressbar"
-      aria-label="Program progress"
-      aria-valuemin={0}
-      aria-valuemax={Math.round(d)}
-      aria-valuenow={Math.round(at)}
-      aria-valuetext={`${clock(at)} of ${clock(d)}`}
-    >
-      <div className="fill" style={{ width: pct }} />
-      {pvCard}
-    </div>
-  ) : (
-    <div
-      ref={seekRef}
-      className="seek"
-      role="slider"
-      tabIndex={0}
-      aria-label="Seek"
-      aria-valuemin={0}
-      aria-valuemax={Math.round(d)}
-      aria-valuenow={Math.round(at)}
-      aria-valuetext={`${clock(at)} of ${clock(d)}`}
-    >
-      <div className="seg" hidden={!seg} style={seg} />
-      <div className="fill" style={{ width: pct }} />
-      {chaptered
-        ? chs
-            .filter((ch) => ch.startMs > 0)
-            .map((ch) => (
-              <div
-                key={ch.startMs}
-                className="gap"
-                style={{ left: d ? `${ch.startMs / 10 / d}%` : "0" }}
-              />
-            ))
-        : null}
-      <div className="thumb" style={{ left: pct }} />
-      {pvCard}
     </div>
   );
   return (
@@ -1450,56 +1547,19 @@ export function Player({
           {pnote}
         </div>
         <div className="pf">
-          {chaptered ? (
-            <div className="chs">
-              <Ib
-                label="Previous chapter"
-                icon="chevron-left"
-                size={16}
-                disabled={previousChapter(chs, pos.ms) === undefined}
-                onClick={() => ctl.current?.chapterBack()}
-              />
-              <button
-                type="button"
-                className="chn"
-                ref={triggers.chapters}
-                aria-haspopup="menu"
-                aria-expanded={open === "chapters"}
-                aria-label={ci < 0 ? "Chapters" : `Chapters: ${ci + 1} ${chapterName(chs, ci)}`}
-                onClick={() => ctl.current?.toggle("chapters")}
-              >
-                {ci < 0 ? (
-                  "Chapters"
-                ) : (
-                  <>
-                    <span className="n">{ci + 1}</span>
-                    {chapterName(chs, ci)}
-                  </>
-                )}
-                <Icon name="chevron-up" size={14} />
-              </button>
-              <Ib
-                label="Next chapter"
-                icon="chevron-right"
-                size={16}
-                disabled={nextChapter(chs, pos.ms) === undefined}
-                onClick={() => ctl.current?.chapterAhead()}
-              />
-              <OptMenu
-                label="Chapters"
-                cls="chapters"
-                opts={chapterOpts}
-                open={open === "chapters"}
-                menu={menuRef("chapters")}
-                pick={(o) => (ctl.current?.toggle(), pick(o))}
-              />
-            </div>
-          ) : null}
-          <div className="r1">
-            <span className="tm">{clock(at)}</span>
-            {seekBar}
-            <span className="tm">{`-${clock(d - at)}`}</span>
-          </div>
+          <Timeline
+            head={head}
+            idle={idle}
+            live={!!live}
+            chs={chs}
+            open={open === "chapters"}
+            trigger={triggers.chapters}
+            menu={menuRef("chapters")}
+            seekRef={seekRef}
+            seg={seg}
+            card={pvCard}
+            ctl={ctl}
+          />
           <div className="r2">
             <Ib
               label={vol.muted ? "Unmute" : "Mute"}
