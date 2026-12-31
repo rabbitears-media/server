@@ -296,16 +296,16 @@ func (r *Repo) Stop(id uid.ID, message string, at time.Time) error {
 	return r.end(id, nil, StoppedByAdmin, message, at)
 }
 
+const pruneSamples = `DELETE FROM throughput_sample WHERE at < ?`
+
 func (r *Repo) end(id uid.ID, movedTo *uid.ID, reason, message string, at time.Time) error {
-	return db.InTx(r.d, func(d db.DBTX) error {
-		if err := db.ExecOne(d, `UPDATE playback_session SET ended_at = ?1, modified_at = ?1, moved_to_device_id = ?2, end_reason = ?3, end_message = ?4
-			WHERE id = ?5 AND ended_at IS NULL`, db.Ms(at), movedTo, db.NullStr(reason), db.NullStr(message), id); err != nil {
-			return err
-		}
-		// Samples outlive their session, for diagnosis, as long as the log keeps its entries.
-		_, err := d.Exec(`DELETE FROM throughput_sample WHERE at < ?`, db.Ms(at.Add(-logstore.Retention)))
-		return db.Wrap(err)
-	})
+	if err := db.ExecOne(r.d, `UPDATE playback_session SET ended_at = ?1, modified_at = ?1, moved_to_device_id = ?2, end_reason = ?3, end_message = ?4
+		WHERE id = ?5 AND ended_at IS NULL`, db.Ms(at), movedTo, db.NullStr(reason), db.NullStr(message), id); err != nil {
+		return err
+	}
+	// Samples outlive their session, for diagnosis, as long as the log keeps its entries.
+	_, err := r.d.Exec(pruneSamples, db.Ms(at.Add(-logstore.Retention)))
+	return db.Wrap(err)
 }
 
 // Delete removes a session and its plan.
