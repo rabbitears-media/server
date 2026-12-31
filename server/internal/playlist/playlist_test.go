@@ -920,6 +920,13 @@ func TestClientIDsAndActors(t *testing.T) {
 	if err := f.r.AddEntries(batch, by); err != nil || batch[0].ID != batchID || batch[1].ID.IsZero() || *batch[1].CreatedBy != f.adult {
 		t.Fatalf("batch %+v %+v %v", batch[0], batch[1], err)
 	}
+	for i, b := range batch {
+		got, err := f.r.Entry(b.ID)
+		if err != nil || b.Position != i+1 || got.Position != b.Position || got.Rank != b.Rank || !got.AddedAt.Equal(b.AddedAt) ||
+			!got.CreatedAt.Equal(b.CreatedAt) || !got.ModifiedAt.Equal(b.ModifiedAt) || *got.ModifiedBy != *b.ModifiedBy {
+			t.Fatalf("batch entry %+v, stored %+v %v", b, got, err)
+		}
+	}
 	// A batch with a taken id writes none of its entries.
 	clash := []*playlist.Entry{{PlaylistID: p.ID, ItemID: &song}, {ID: batchID, PlaylistID: p.ID, ItemID: &song}}
 	if err := f.r.AddEntries(clash, by); !errors.Is(err, db.ErrConflict) {

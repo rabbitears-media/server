@@ -4,7 +4,6 @@ package playlist
 
 import (
 	"database/sql"
-	"errors"
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/account"
@@ -595,9 +594,6 @@ func (r *Repo) EntriesTotals(playlistID uid.ID, a item.Audience) (map[uid.ID]Tot
 // db.ErrConflict), at its Rank, or with none at position at, nil or past the
 // end last, and fills it as read back.
 func (r *Repo) AddEntry(e *Entry, at *int, by *uid.ID) error {
-	if e.ID.IsZero() {
-		e.ID = uid.New()
-	}
 	return db.InTx(r.d, func(d db.DBTX) error {
 		if e.Rank == "" {
 			var err error
@@ -605,12 +601,8 @@ func (r *Repo) AddEntry(e *Entry, at *int, by *uid.ID) error {
 				return err
 			}
 		}
-		now := db.Ms(time.Now())
-		_, err := d.Exec(`INSERT INTO playlist_entry (id, playlist_id, item_id, collection_id, edition_id, rank, added_at, created_at, modified_at,
-			created_by, modified_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-			e.ID, e.PlaylistID, e.ItemID, e.CollectionID, e.EditionID, e.Rank, now, now, now, by, by)
-		if err != nil {
-			return db.Wrap(err)
+		if err := insertEntry(d, e, by); err != nil {
+			return err
 		}
 		v, err := scanEntry(d.QueryRow(`SELECT `+entryCols+` FROM playlist_entry WHERE id = ?`, e.ID))
 		if err == nil {
@@ -620,16 +612,34 @@ func (r *Repo) AddEntry(e *Entry, at *int, by *uid.ID) error {
 	})
 }
 
+// insertEntry writes e at its Rank, by its ID when set, and fills what it
+// wrote; not its Position, which only a count of the entries before it
+// tells.
+func insertEntry(d db.DBTX, e *Entry, by *uid.ID) error {
+	if e.ID.IsZero() {
+		e.ID = uid.New()
+	}
+	now := db.Now()
+	_, err := d.Exec(`INSERT INTO playlist_entry (id, playlist_id, item_id, collection_id, edition_id, rank, added_at, created_at, modified_at,
+		created_by, modified_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+		e.ID, e.PlaylistID, e.ItemID, e.CollectionID, e.EditionID, e.Rank, db.Ms(now), db.Ms(now), db.Ms(now), by, by)
+	if err != nil {
+		return db.Wrap(err)
+	}
+	e.AddedAt, e.CreatedAt, e.ModifiedAt, e.CreatedBy, e.ModifiedBy = now, now, now, by, by
+	return nil
+}
+
 // AddEntries appends entries of one playlist in order, ranked as a batch,
-// each by its ID when set.
+// each by its ID when set, and fills them as AddEntry does.
 func (r *Repo) AddEntries(es []*Entry, by *uid.ID) error {
 	if len(es) == 0 {
 		return nil
 	}
 	return db.InTx(r.d, func(d db.DBTX) error {
+		var n int
 		var last string
-		err := d.QueryRow(`SELECT rank FROM playlist_entry WHERE playlist_id = ? ORDER BY rank DESC, id DESC LIMIT 1`, es[0].PlaylistID).Scan(&last)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if err := d.QueryRow(`SELECT COUNT(*), COALESCE(MAX(rank), '') FROM playlist_entry WHERE playlist_id = ?`, es[0].PlaylistID).Scan(&n, &last); err != nil {
 			return db.Wrap(err)
 		}
 		ranks, err := NKeysBetween(last, "", len(es))
@@ -637,8 +647,8 @@ func (r *Repo) AddEntries(es []*Entry, by *uid.ID) error {
 			return err
 		}
 		for i, e := range es {
-			e.Rank = ranks[i]
-			if err := New(d).AddEntry(e, nil, by); err != nil {
+			e.Rank, e.Position = ranks[i], n+i
+			if err := insertEntry(d, e, by); err != nil {
 				return err
 			}
 		}
