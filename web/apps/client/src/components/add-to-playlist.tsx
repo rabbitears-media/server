@@ -11,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ok, paged, type Api, type Schemas } from "@rabbit-ears/core";
 import { editionLabel, needsEdition, type Edition } from "@rabbit-ears/core/editions";
 import type { PlaylistKind } from "@rabbit-ears/core/playlists";
-import { Dialog, ErrorLine, Field, Input, MenuItem, messageOf } from "@rabbit-ears/web-ui";
+import { Dialog, ErrorLine, Field, Input, MenuItem, messageOf, useBusy } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
 import { FormEnd } from "./dialogs";
 import { useReschedule } from "./station-dialogs";
@@ -140,6 +140,9 @@ function AddButton<T extends Target>({
   const [added, setAdded] = useState<string>();
   const [name, setName] = useState("");
   const [error, setError] = useState<string>();
+  // A list made whose add then failed: the next try adds to it instead of making another.
+  const [made, setMade] = useState<T>();
+  const { busy, run } = useBusy();
   const choices = useRef<HTMLDivElement>(null);
   const targets = useQuery({
     queryKey: ["add-targets", label, scope],
@@ -156,6 +159,7 @@ function AddButton<T extends Target>({
     setOpen(false);
     setError(undefined);
     setName("");
+    setMade(undefined);
   };
   const add = async (target: T) => {
     await put(target);
@@ -185,7 +189,8 @@ function AddButton<T extends Target>({
                 className="btn s wide"
                 type="button"
                 key={c.id}
-                onClick={() => add(c).then(close, fail)}
+                disabled={busy}
+                onClick={() => void run(() => add(c).then(close, fail))}
               >
                 {c.name}
                 <NameBadges e={c} />
@@ -195,7 +200,16 @@ function AddButton<T extends Target>({
           <form
             onSubmit={(ev) => {
               ev.preventDefault();
-              make(name.trim()).then(add).then(close, fail);
+              void run(async () => {
+                try {
+                  const target = made ?? (await make(name.trim()));
+                  setMade(target);
+                  await add(target);
+                  close();
+                } catch (x) {
+                  fail(x);
+                }
+              });
             }}
           >
             <Field label={noun}>
@@ -209,7 +223,7 @@ function AddButton<T extends Target>({
               />
             </Field>
             <ErrorLine message={error || (targets.error ? messageOf(targets.error) : undefined)} />
-            <FormEnd onClose={close} label="Create and add" />
+            <FormEnd onClose={close} label="Create and add" disabled={busy} />
           </form>
         </Dialog>
       ) : null}

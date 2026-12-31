@@ -169,6 +169,46 @@ describe("Add to playlist", () => {
     expect(screen.queryByRole("button", { name: /Added to/ })).toBeNull();
   });
 
+  it("adds to the list it made when the add failed, instead of making another", async () => {
+    let refuse = true;
+    renderWithSession(
+      <AddToPlaylist kind="movies" what={uid(30)} />,
+      routes({
+        [`POST ${P}/playlists`]: list(9, "Road trip"),
+        [`POST ${P}/playlists/${uid(9)}/entries`]: () =>
+          refuse ? json({ code: "forbidden", message: "Not yours." }, 403) : { id: uid(1) },
+      }),
+    );
+    const u = userEvent.setup();
+    await u.click(screen.getByRole("button", { name: "Add to playlist" }));
+    const dlg = await screen.findByRole("dialog", { name: "Add to playlist" });
+    await u.type(within(dlg).getByLabelText("New playlist"), "Road trip");
+    await u.click(within(dlg).getByRole("button", { name: "Create and add" }));
+    expect((await within(dlg).findByRole("alert")).textContent).toBe("Not yours.");
+    refuse = false;
+    await u.click(within(dlg).getByRole("button", { name: "Create and add" }));
+    expect(await screen.findByRole("button", { name: "Added to Road trip" })).toBeTruthy();
+    expect(sent(`POST ${P}/playlists`)).toHaveLength(1);
+    expect(sent(`POST ${P}/playlists/${uid(9)}/entries`)).toHaveLength(2);
+  });
+
+  it("adds once for a double click on a list", async () => {
+    renderWithSession(
+      <AddToPlaylist kind="movies" what={uid(30)} />,
+      routes({
+        [`POST ${P}/playlists/${uid(5)}/entries`]: async () => {
+          await new Promise((r) => setTimeout(r, 50));
+          return { id: uid(1) };
+        },
+      }),
+    );
+    const u = userEvent.setup();
+    await u.click(screen.getByRole("button", { name: "Add to playlist" }));
+    await u.dblClick(await screen.findByRole("button", { name: "Weekend" }));
+    expect(await screen.findByRole("button", { name: "Added to Weekend" })).toBeTruthy();
+    expect(sent(`POST ${P}/playlists/${uid(5)}/entries`)).toHaveLength(1);
+  });
+
   it("shows the server's refusal in the dialog and adds nothing", async () => {
     renderWithSession(
       <AddToPlaylist kind="movies" what={uid(30)} />,
