@@ -198,6 +198,8 @@ func bare(s string) (string, error) {
 const (
 	dialTimeout     = 10 * time.Second
 	exchangeTimeout = 30 * time.Second
+	// MaxSend is the longest a send takes.
+	MaxSend = dialTimeout + exchangeTimeout
 )
 
 // SMTP sends messages, over TLS from the first byte or after STARTTLS,

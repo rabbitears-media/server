@@ -35,6 +35,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/library"
 	"github.com/rabbitears-media/server/server/internal/live"
 	"github.com/rabbitears-media/server/server/internal/logstore"
+	"github.com/rabbitears-media/server/server/internal/mail"
 	"github.com/rabbitears-media/server/server/internal/mediafile"
 	"github.com/rabbitears-media/server/server/internal/musicbrainz"
 	"github.com/rabbitears-media/server/server/internal/person"
@@ -617,5 +618,8 @@ func run() error {
 		}
 	}
 	bg.Wait()
+	if !svc.Mail.Drain(mail.MaxSend) {
+		log.Warn("Mail still sending at shutdown was cut off")
+	}
 	return err
 }

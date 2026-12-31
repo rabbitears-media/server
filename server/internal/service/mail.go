@@ -3,6 +3,7 @@ package service
 import (
 	"database/sql"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/account"
@@ -52,11 +53,34 @@ type MailService struct {
 	Sender Sender
 	// Go runs a send off the request path; tests run it in place.
 	Go func(func())
+	// sending counts the sends the default Go has started and not ended.
+	sending sync.WaitGroup
 }
 
 // NewMailService returns a MailService over d sending through SMTP.
 func NewMailService(d *sql.DB, public *string) *MailService {
-	return &MailService{d: d, public: public, Sender: &mail.SMTP{}, Go: func(f func()) { go f() }}
+	m := &MailService{d: d, public: public, Sender: &mail.SMTP{}}
+	m.Go = func(f func()) {
+		m.sending.Add(1)
+		go func() {
+			defer m.sending.Done()
+			f()
+		}()
+	}
+	return m
+}
+
+// Drain waits up to timeout for the sends in flight to end, and reports
+// whether they did. Call it before the database closes.
+func (m *MailService) Drain(timeout time.Duration) bool {
+	done := make(chan struct{})
+	go func() { m.sending.Wait(); close(done) }()
+	select {
+	case <-done:
+		return true
+	case <-time.After(timeout):
+		return false
+	}
 }
 
 // on returns the server row and whether mail goes; none goes before first
