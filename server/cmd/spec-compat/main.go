@@ -335,6 +335,36 @@ func (c *checker) operation(method, path string, item *openapi3.PathItem, was *o
 	if w, i := jsonSchema(wasBody), jsonSchema(isBody); w != nil && i != nil {
 		c.ref(what+" request body", w, i)
 	}
+	c.responses(what, was, is)
+}
+
+// responses compares each response, by code and content type, that was had:
+// a client that reads it must still find it, shaped as before. A removed
+// error response is not a break.
+func (c *checker) responses(what string, was, is *openapi3.Operation) {
+	for code, w := range was.Responses.Map() {
+		where := what + " " + code + " response"
+		i := is.Responses.Value(code)
+		if i == nil || i.Value == nil {
+			// A failure the server no longer answers with is not read as one.
+			if strings.HasPrefix(code, "2") {
+				c.removed(where, "response", false)
+			}
+			continue
+		}
+		if w.Value == nil {
+			continue
+		}
+		for typ, wm := range w.Value.Content {
+			im := i.Value.Content[typ]
+			switch {
+			case im == nil:
+				c.removed(where+" "+typ, "response content", false)
+			case wm.Schema != nil && im.Schema != nil:
+				c.ref(where, wm.Schema, im.Schema)
+			}
+		}
+	}
 }
 
 // params are an operation's parameters, its path's included, by "in name".

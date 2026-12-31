@@ -21,14 +21,29 @@ paths:
         - { name: q, in: query, schema: { type: string } }
         - { name: old, in: query, deprecated: true, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer } }
-      responses: { "200": { description: ok } }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "404": { description: missing }
     post:
       operationId: makeThing
       requestBody:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/Me" }
-      responses: { "200": { description: ok } }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  note: { type: string }
+                  made: { type: boolean }
   /gone:
     get:
       operationId: oldThing
@@ -226,6 +241,31 @@ func TestBreakingChangesFail(t *testing.T) {
 			"listThings query old: parameter removed while a client floor stays"},
 		{"request body became required", []string{"      requestBody:\n", "      requestBody:\n        required: true\n"},
 			"makeThing request body: became required; make it optional"},
+		{"changed response $ref", []string{`application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "404"`, `application/json:
+              schema: { $ref: "#/components/schemas/A" }
+        "404"`},
+			"listThings 200 response: changed from #/components/schemas/Me to #/components/schemas/A"},
+		{"removed inline response property", []string{"                  note: { type: string }\n", ""},
+			"makeThing 200 response.note: property removed"},
+		{"changed inline response property type", []string{"made: { type: boolean }", "made: { type: string }"},
+			"makeThing 200 response.made: type changed from boolean to string"},
+		{"removed response content", []string{`application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "404"`, `text/plain:
+              schema: { type: string }
+        "404"`},
+			"listThings 200 response application/json: response content removed"},
+		{"removed success response", []string{`"200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "404"`, `"204":
+          description: ok
+        "404"`},
+			"listThings 200 response: response removed"},
 		{"type change despite deprecation and a raised floor", append([]string{"legacy: { type: string,", "legacy: { type: integer,"}, raise...),
 			"Me.legacy: type changed"},
 	} {
@@ -252,6 +292,9 @@ func TestCompatibleChangesPass(t *testing.T) {
 		{"removed deprecated property, floor raised", append([]string{"        legacy: { type: string, deprecated: true }\n", ""}, raise...)},
 		{"removed deprecated parameter, floor raised", append([]string{"name: old, in: query", "name: older, in: query"}, raise...)},
 		{"removed enum value of a deprecated property, floor raised", append([]string{"enum: [s, m], deprecated: true", "enum: [s], deprecated: true"}, raise...)},
+		{"added response property, code and content type", []string{"                  made: { type: boolean }", "                  made: { type: boolean }\n                  extra: { type: string }",
+			`"404": { description: missing }`, `"409": { description: clash }`}},
+		{"removed error response", []string{"        \"404\": { description: missing }\n", ""}},
 		{"inline schema moved into a component", []string{"kind: { type: string, enum: [a, b] }", `kind: { $ref: "#/components/schemas/Kind" }`}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
