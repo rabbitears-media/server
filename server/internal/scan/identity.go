@@ -340,17 +340,10 @@ func matchedTo(m *item.Metadata) review.Evidence {
 
 // reviewed is the library's items that have a review of their identity.
 func (s *Scanner) reviewed(libraryID uid.ID) (map[uid.ID]bool, error) {
-	out := map[uid.ID]bool{}
 	if s.Reviews == nil {
-		return out, nil
+		return map[uid.ID]bool{}, nil
 	}
-	rs, err := s.Reviews.List(review.Filter{LibraryID: &libraryID})
-	for _, rv := range rs {
-		if rv.ItemID != nil && slices.Contains(review.OfIdentity, rv.Reason) {
-			out[*rv.ItemID] = true
-		}
-	}
-	return out, err
+	return s.Reviews.ItemsOfIdentity(libraryID)
 }
 
 // agreed ends the identity reviews of a matched title whose names say

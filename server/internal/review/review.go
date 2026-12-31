@@ -80,6 +80,8 @@ type Filter struct {
 	Reason    string
 	// Dismissed keeps only dismissed reviews, or only open ones; nil keeps both.
 	Dismissed *bool
+	// Limit and Offset page List; a Limit of 0 returns every review.
+	Limit, Offset int
 }
 
 // Repo persists reviews and their evidence.
@@ -106,15 +108,32 @@ func scan(s db.Scanner) (*Review, error) {
 	return &r, nil
 }
 
-func (r *Repo) evidence(rv *Review) error {
-	rows, err := r.d.Query(`SELECT role, provider, external_id, title, year, path,
+// evidence fills in the evidence of rvs with one query.
+func (r *Repo) evidence(rvs ...*Review) error {
+	if len(rvs) == 0 {
+		return nil
+	}
+	byID := make(map[uid.ID]*Review, len(rvs))
+	ids := make([]uid.ID, len(rvs))
+	for i, rv := range rvs {
+		byID[rv.ID], ids[i], rv.Evidence = rv, rv.ID, nil
+	}
+	in, args := db.In(ids)
+	rows, err := r.d.Query(`SELECT review_id, role, provider, external_id, title, year, path,
 		(SELECT group_concat(country, ',' ORDER BY position) FROM identity_evidence_country WHERE identity_evidence_id = e.id)
-		FROM identity_evidence e WHERE review_id = ? ORDER BY position`, rv.ID)
-	rv.Evidence, err = db.Collect(rows, err, func(s db.Scanner) (Evidence, error) {
+		FROM identity_evidence e WHERE review_id IN `+in+` ORDER BY review_id, position`, args...)
+	if err != nil {
+		return db.Wrap(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var reviewID uid.ID
 		var e Evidence
 		var provider, external, title, path, countries sql.NullString
 		var year sql.NullInt64
-		err := s.Scan(&e.Role, &provider, &external, &title, &year, &path, &countries)
+		if err := rows.Scan(&reviewID, &e.Role, &provider, &external, &title, &year, &path, &countries); err != nil {
+			return db.Wrap(err)
+		}
 		e.Provider, e.ExternalID, e.Title, e.Path = provider.String, external.String, title.String, path.String
 		if countries.String != "" {
 			e.Countries = strings.Split(countries.String, ",")
@@ -123,9 +142,9 @@ func (r *Repo) evidence(rv *Review) error {
 			y := int(year.Int64)
 			e.Year = &y
 		}
-		return e, db.Wrap(err)
-	})
-	return err
+		byID[reviewID].Evidence = append(byID[reviewID].Evidence, e)
+	}
+	return db.Wrap(rows.Err())
 }
 
 // Get returns one review with its evidence, or db.ErrNotFound.
@@ -142,12 +161,33 @@ const kept = `WHERE (?1 IS NULL OR r.library_id = ?1) AND (?2 = '' OR r.reason =
 
 // List returns the reviews f keeps with their evidence, newest first.
 func (r *Repo) List(f Filter) ([]*Review, error) {
-	rows, err := r.d.Query(`SELECT `+cols+from+kept+` ORDER BY r.raised_at DESC, r.id DESC`, f.LibraryID, f.Reason, f.Dismissed)
+	limit := f.Limit
+	if limit == 0 {
+		limit = db.NoLimit
+	}
+	rows, err := r.d.Query(`SELECT `+cols+from+kept+` ORDER BY r.raised_at DESC, r.id DESC LIMIT ?4 OFFSET ?5`,
+		f.LibraryID, f.Reason, f.Dismissed, limit, f.Offset)
 	out, err := db.Collect(rows, err, scan)
-	for _, rv := range out {
-		if err == nil {
-			err = r.evidence(rv)
-		}
+	if err != nil {
+		return nil, err
+	}
+	return out, r.evidence(out...)
+}
+
+// ItemsOfIdentity returns the ids of the library's items that have a review
+// of their identity, dismissed or not.
+func (r *Repo) ItemsOfIdentity(libraryID uid.ID) (map[uid.ID]bool, error) {
+	marks := strings.TrimSuffix(strings.Repeat("?, ", len(OfIdentity)), ", ")
+	args := []any{libraryID}
+	for _, reason := range OfIdentity {
+		args = append(args, reason)
+	}
+	rows, err := r.d.Query(`SELECT DISTINCT item_id FROM identity_review WHERE library_id = ? AND item_id IS NOT NULL
+		AND reason IN (`+marks+`)`, args...)
+	ids, err := db.Collect(rows, err, db.Column[uid.ID])
+	out := make(map[uid.ID]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
 	}
 	return out, err
 }

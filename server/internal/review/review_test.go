@@ -84,3 +84,54 @@ func TestRaiseSettleAndSweep(t *testing.T) {
 		t.Fatalf("left %+v %v", left, err)
 	}
 }
+
+// A page holds the newest reviews at its offset, each with its own evidence
+// in order; ItemsOfIdentity names the items with a review of identity.
+func TestListPagesWithEvidenceAndItemsOfIdentity(t *testing.T) {
+	d := dbtest.OpenPreferLocal(t)
+	l := &library.Library{Name: "L", Kind: library.TV, ScanHour: 3}
+	must(t, library.New(d).Create(l, nil))
+	items := item.New(d)
+	r := review.New(d)
+	t0 := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	var shows []*item.Item
+	for i, reason := range []string{review.NoMatch, review.TiedCandidates, review.Unrecognized} {
+		it := &item.Item{LibraryID: l.ID, Kind: item.Show, Path: "/tv/" + reason, ParsedTitle: reason}
+		must(t, items.Create(it))
+		shows = append(shows, it)
+		ev := make([]review.Evidence, i+1)
+		for j := range ev {
+			ev[j] = review.Evidence{Role: review.Candidate, Provider: "tmdb", ExternalID: reason + string(rune('a'+j)), Countries: []string{"US", "GB"}[:j%2+1]}
+		}
+		must(t, r.Raise(&review.Review{LibraryID: l.ID, ItemID: &it.ID, Reason: reason, RaisedAt: t0.Add(time.Duration(i) * time.Hour), Evidence: ev}))
+	}
+	must(t, r.SetDismissed(mustList(t, r, review.Filter{Reason: review.NoMatch})[0].ID, &t0, nil))
+
+	page := mustList(t, r, review.Filter{Limit: 2, Offset: 1})
+	if len(page) != 2 || page[0].Reason != review.TiedCandidates || page[1].Reason != review.NoMatch {
+		t.Fatalf("page %+v", page)
+	}
+	if ev := page[0].Evidence; len(ev) != 2 || ev[0].ExternalID != review.TiedCandidates+"a" || ev[1].ExternalID != review.TiedCandidates+"b" ||
+		!slices.Equal(ev[1].Countries, []string{"US", "GB"}) {
+		t.Fatalf("evidence of the second review %+v", ev)
+	}
+	if ev := page[1].Evidence; len(ev) != 1 || ev[0].ExternalID != review.NoMatch+"a" {
+		t.Fatalf("evidence of the third review %+v", ev)
+	}
+	if all := mustList(t, r, review.Filter{}); len(all) != 3 || len(all[0].Evidence) != 3 {
+		t.Fatalf("all %+v", all)
+	}
+
+	got, err := r.ItemsOfIdentity(l.ID)
+	must(t, err)
+	if len(got) != 2 || !got[shows[0].ID] || !got[shows[1].ID] || got[shows[2].ID] {
+		t.Fatalf("items of identity (a dismissed review counts, one of another reason does not) %v", got)
+	}
+}
+
+func mustList(t *testing.T, r *review.Repo, f review.Filter) []*review.Review {
+	t.Helper()
+	rs, err := r.List(f)
+	must(t, err)
+	return rs
+}

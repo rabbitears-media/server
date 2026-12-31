@@ -35,13 +35,13 @@ func text(s string) *string {
 
 // ListIdentityReviews lists reviews newest first.
 func (s *Server) ListIdentityReviews(_ context.Context, r api.ListIdentityReviewsRequestObject) (api.ListIdentityReviewsResponseObject, error) {
-	all, err := s.svc.Reviews.Repo().List(review.Filter{LibraryID: r.Params.LibraryId, Reason: string(or(r.Params.Reason, "")),
-		Dismissed: r.Params.Dismissed})
+	limit, offset := paging(r.Params.Limit, r.Params.Offset)
+	rows, err := s.svc.Reviews.Repo().List(review.Filter{LibraryID: r.Params.LibraryId, Reason: string(or(r.Params.Reason, "")),
+		Dismissed: r.Params.Dismissed, Limit: limit + 1, Offset: offset})
 	if err != nil {
 		return nil, err
 	}
-	limit, offset := paging(r.Params.Limit, r.Params.Offset)
-	rows, next := slicePage(all, limit, offset)
+	rows, next := window(rows, limit, offset)
 	return api.ListIdentityReviews200JSONResponse{Items: mapAll(rows, toIdentityReview), NextOffset: next}, nil
 }
 
