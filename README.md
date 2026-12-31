@@ -6,7 +6,8 @@ A self-hosted open-source media server for movies, TV, music and YouTube videos.
 A simplified & opinionated all-in-one alternative for Plex, Navidrome, ErsatzTV,
 and TubeArchivist with native apps for many screen types.
 - Libraries: Movies, Shows, Music, YouTube
-- Clients for: web, iOS, tvOS, macOS, Android, Roku
+- Clients for: web, iOS, iPadOS, tvOS, macOS, Android (phone, tablet, TV),
+  Roku, Windows, Xbox, PlayStation, Vega
 - Playback: Direct play, remuxing, audio/video transcoding
 - Smart playlists: rules-based dynamic playlists
 - Households: Manage access & visibility for friends & family
@@ -54,9 +55,12 @@ convenience, which don't often go together.
 
 The other clients have repositories of their own, each built against one
 server release:
-- `rabbit-ears-apple` macOS, iOS and Apple TV clients.
-- `rabbit-ears-android` Android client.
-- `rabbit-ears-roku` Roku client.
+- `apple` macOS, iOS, iPadOS and Apple TV clients.
+- `android` Android phone, tablet and TV clients.
+- `roku` Roku client.
+- `windows` Windows and Xbox clients.
+- `playstation` PlayStation client.
+- `vega` Fire TV client on Vega OS.
 
 
 ------------------------------------------------------------------------
