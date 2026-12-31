@@ -233,6 +233,26 @@ describe("a kid's Edit", () => {
     );
   });
 
+  it("labels the allowed titles from the list's own titles, reading none one by one", async () => {
+    open(`/settings/household/kid/${uid(2)}`, {
+      [`GET /profiles/${uid(2)}`]: { ...jason, filterMode: "allow_list" },
+      [`GET /profiles/${uid(2)}/allowed-items`]: {
+        itemIds: [uid(71), uid(72), uid(73)],
+        titles: [
+          { id: uid(71), title: "Up" },
+          { id: uid(72), title: "Some Channel" },
+        ],
+      },
+    });
+    await screen.findByRole("heading", { level: 2, name: "Edit Jason" });
+    const allowed = document.querySelector<HTMLElement>(".allow")!;
+    expect(await within(allowed).findByText("Up")).toBeTruthy();
+    expect(within(allowed).getByText("Some Channel")).toBeTruthy();
+    expect(within(allowed).getByText("Untitled")).toBeTruthy();
+    expect(calls.filter((c) => c.key.startsWith("GET /items/"))).toEqual([]);
+    expect(calls.filter((c) => c.key.startsWith("GET /youtube/"))).toEqual([]);
+  });
+
   it("reads no allowed titles for a kid on ratings, and says there are none once Only titles I choose is picked", async () => {
     open(`/settings/household/kid/${uid(2)}`);
     await screen.findByRole("heading", { level: 2, name: "Edit Jason" });

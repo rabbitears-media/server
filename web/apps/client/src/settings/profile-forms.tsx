@@ -131,22 +131,28 @@ function AllowList({ profileId }: { profileId: string }) {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const { itemIds } = await ok(
+      const { itemIds, titles } = await ok(
         api.GET("/profiles/{profileId}/allowed-items", { params: { path: { profileId } } }),
       );
-      // A YouTube channel is allowed too, and /items answers only movies and shows.
-      const labels = await Promise.all(
-        itemIds.map((itemId) =>
-          ok(api.GET("/items/{itemId}", { params: { path: { itemId } } })).then(title, () =>
-            ok(
-              api.GET("/youtube/channels/{channelId}", { params: { path: { channelId: itemId } } }),
-            ).then(
-              (c) => c.title,
-              () => "Untitled",
+      // A server that sends titles has answered for every id; an older one is asked per id. A
+      // YouTube channel is allowed too, and /items answers only movies and shows.
+      const known = titles && new Map(titles.map((t) => [t.id, t.title]));
+      const labels = known
+        ? itemIds.map((id) => known.get(id) ?? "Untitled")
+        : await Promise.all(
+            itemIds.map((itemId) =>
+              ok(api.GET("/items/{itemId}", { params: { path: { itemId } } })).then(title, () =>
+                ok(
+                  api.GET("/youtube/channels/{channelId}", {
+                    params: { path: { channelId: itemId } },
+                  }),
+                ).then(
+                  (c) => c.title,
+                  () => "Untitled",
+                ),
+              ),
             ),
-          ),
-        ),
-      );
+          );
       if (live) setList(itemIds.map((id, n) => ({ id, label: labels[n] })));
     })().catch((e: unknown) => live && setErr(messageOf(e)));
     return () => void (live = false);
