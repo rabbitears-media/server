@@ -409,6 +409,26 @@ describe("live refresh", () => {
     expect(screen.getByRole("link", { name: /Added Movie/ })).toBeTruthy();
   });
 
+  it("reads only On now when a station airs, and keeps the rest in place", async () => {
+    const onNow = (name: string) => ({
+      kind: "on_now",
+      entries: [
+        { station: { id: uid(80), name, kind: "movies", onAir: { status: "off_schedule" } } },
+      ],
+    });
+    let now = [...first, onNow("Late Night")];
+    const { routes, release } = stream([{ kind: "station", change: "aired" }], () => now);
+    renderApp("/", shell(routes));
+    await screen.findByRole("heading", { level: 1, name: "Old Movie" });
+    calls.length = 0;
+    now = [...first, onNow("Late Night 2")];
+    release();
+    await screen.findByText("Late Night 2");
+    const reads = calls.filter((c) => c.key === `GET /profiles/${uid(1)}/home`);
+    expect(reads.map((c) => new URLSearchParams(c.query).getAll("rows"))).toEqual([["on_now"]]);
+    expect(screen.getByRole("link", { name: /Added Movie/ })).toBeTruthy();
+  });
+
   it("reads nothing at once when the change is to a title no watching row shows", async () => {
     const { routes, release } = stream([{ kind: "watch_state", itemId: uid(99) }], () => first);
     renderApp("/", shell(routes));

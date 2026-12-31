@@ -109,8 +109,9 @@ const WATCHING: RowKind[] = ["continue_watching", "next_up", "on_now"];
 /** The rows Home draws under the hero, besides Occasions, which it draws when one is active. */
 const SHOWN: RowKind[] = ["next_up", "on_now", "recently_added", "new_videos"];
 
-const progressed = (events: { kind: string }[]) =>
-  events.length > 0 && events.every((e) => (PROGRESSED as string[]).includes(e.kind));
+type Ev = { kind: string; change?: string };
+const airs = (e: Ev) => e.kind === "station" && e.change === "aired";
+const progresses = (e: Ev) => (PROGRESSED as string[]).includes(e.kind);
 
 /** The ids the watching rows show: their titles and videos, and the containers they play in. */
 const watchingIds = (rows: Row[]) =>
@@ -123,8 +124,9 @@ const watchingIds = (rows: Row[]) =>
 
 /**
  * Home's rows. A batch of events that only watching can cause, and names something the watching
- * rows show, reads just the rows watching changes into Home as last read; a row that was not
- * there has no known place, so then all of Home is read. A full read in flight may have begun
+ * rows show, reads just the rows watching changes into Home as last read; one that only says a
+ * station aired reads just On now; a row that was not there has no known place, so then all of
+ * Home is read. A full read in flight may have begun
  * before the change, so it is asked again; one that lands while the rows are read began after
  * it, and its rows stand.
  */
@@ -143,20 +145,23 @@ function useHome() {
   useLiveEvents((events) => {
     const s = qc.getQueryState<Row[]>(key);
     const was = s?.data;
-    if (!was || !progressed(events)) return;
+    if (!was || !events.length || !events.every((e) => airs(e) || progresses(e))) return;
     const ids = watchingIds(was);
-    if (!events.some((e) => touches(e, ids))) return;
+    const only: RowKind[] | undefined = events.some((e) => progresses(e) && touches(e, ids))
+      ? WATCHING
+      : events.some(airs)
+        ? ["on_now"]
+        : undefined;
+    if (!only) return;
     const whole = () => qc.invalidateQueries({ queryKey: key });
     if (s?.fetchStatus === "fetching") return void whole();
     const mine = ++reads.current;
-    void read(WATCHING).then((fresh) => {
+    void read(only).then((fresh) => {
       if (mine !== reads.current || qc.getQueryData(key) !== was) return;
       if (!fresh.every((f) => was.some((r) => r.kind === f.kind))) return void whole();
       qc.setQueryData(
         key,
-        was.flatMap((r) =>
-          WATCHING.includes(r.kind) ? fresh.filter((f) => f.kind === r.kind) : [r],
-        ),
+        was.flatMap((r) => (only.includes(r.kind) ? fresh.filter((f) => f.kind === r.kind) : [r])),
       );
     }, whole);
   });
@@ -166,7 +171,7 @@ function useHome() {
     queryFn: () => read(),
     // A title the watching rows do not show may enter them: Home is read for it as an aggregate list.
     meta: {
-      live: ["station", "aired", "library"],
+      live: ["station", "library"],
       watch: (rows: Row[]) => ({ beyond: [...watchingIds(rows)] }),
     },
   }).data;
