@@ -57,7 +57,7 @@ export default function ShowPage() {
   });
   const { s, t, ws, progress, cr, allowed } = data;
   const eps = [...t.episodes.values()].flat();
-  const target = playTarget(eps, ws);
+  const target = playTarget(eps, ws, t.seasons);
   const next = target?.episode;
   const w = next && ws.get(next.id);
 

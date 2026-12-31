@@ -55,7 +55,7 @@ export default function SeasonPage() {
     meta: { watch: (d: { se: Item; eps: Item[] }) => shownScope([d.se, ...d.eps]) },
   });
   const { se, eps, ws, sh, progress } = data;
-  const target = playTarget(eps, ws);
+  const target = playTarget(eps, ws, [se]);
   const next = target?.episode;
   const year = (se.metadata?.releaseDate ?? eps[0]?.metadata?.releaseDate)?.slice(0, 4);
 

@@ -171,9 +171,11 @@ export async function itemOf(ctx: ViewerCtx, id: string, kind: Item["kind"]): Pr
   return i;
 }
 
-/** A season's episodes, by number. */
-export const episodesOf = (ctx: ViewerCtx, seasonId: string) =>
-  items(ctx.api, { kind: "episode", parentId: seasonId });
+/** A season's episodes in play order: by number, none first, then by id, as the server plays them. */
+export const episodesOf = async (ctx: ViewerCtx, seasonId: string) =>
+  (await items(ctx.api, { kind: "episode", parentId: seasonId })).sort(
+    (a, b) => ascending(a.episodeNumber, b.episodeNumber) || byId(a, b),
+  );
 
 /** A show's seasons, specials last, and each one's episodes. */
 export async function seasonsOf(ctx: ViewerCtx, showId: string) {
@@ -182,8 +184,16 @@ export async function seasonsOf(ctx: ViewerCtx, showId: string) {
   return { seasons, episodes: new Map(seasons.map((s, i) => [s.id, eps[i]])) };
 }
 
-// Seasons by number, specials (season 0) last.
-const specialsLast = (a: Item, b: Item) => (a.seasonNumber || 99) - (b.seasonNumber || 99);
+// Numbers as SQLite orders them, none first.
+const ascending = (a?: number | null, b?: number | null) =>
+  a == null ? (b == null ? 0 : -1) : b == null ? 1 : a - b;
+// Ids as the server orders them: their bytes, which lowercase text keeps.
+const byId = (a: Item, b: Item) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+// Seasons in the server's play order: by number, specials (season 0 or none) last, then by id.
+const specialsLast = (a: Item, b: Item) =>
+  Number(!a.seasonNumber) - Number(!b.seasonNumber) ||
+  ascending(a.seasonNumber, b.seasonNumber) ||
+  byId(a, b);
 
 const getItem = (ctx: ViewerCtx, itemId: string) =>
   ok(ctx.api.GET("/items/{itemId}", { params: { path: { itemId } } }));
@@ -257,21 +267,21 @@ export const playFraction = (i: Item, ws: Map<string, WatchState>) =>
   resumeFraction(ws.get(i.id), (i.metadata?.runtimeMinutes ?? 0) * 60000);
 
 /**
- * What a show's or season's Play starts, given its episodes in play order. Specials (season 0 or
- * none) count only when there is nothing else. Of those: the one in progress played last; else the
- * one right after the latest played watched one, watched or not; else the first unwatched; else
- * the first. `resume` says it continues a position.
+ * What a show's or season's Play starts, given its episodes in play order, as the server's
+ * ShowProgress.nextEpisodeId picks it but for the first when every one is watched. Specials
+ * (season 0 or none, by the episode's season among seasons, else its own seasonNumber) count only
+ * when there is nothing else. Of those: the one in progress played last; else the one right after
+ * the latest played watched one, watched or not; else the first unwatched; else the first.
+ * `resume` says it continues a position.
  */
-export function playTarget(all: Item[], ws: Map<string, WatchState>) {
-  const regular = all.filter((e) => e.seasonNumber);
+export function playTarget(all: Item[], ws: Map<string, WatchState>, seasons: Item[] = []) {
+  const seasonNumber = (e: Item) => (seasons.find((s) => s.id === e.parentId) ?? e).seasonNumber;
+  const regular = all.filter((e) => seasonNumber(e));
   const eps = regular.length ? regular : all;
-  // A stable sort keeps the earliest in play order on a tie.
+  // Never played counts as the epoch, last; a stable sort keeps the earliest in play order on a tie.
+  const at = (e: Item) => Date.parse(ws.get(e.id)!.lastPlayedAt ?? "") || 0;
   const latest = (f: (w?: WatchState) => boolean) =>
-    eps
-      .filter((e) => f(ws.get(e.id)))
-      .sort((a, b) =>
-        (ws.get(b.id)!.lastPlayedAt ?? "").localeCompare(ws.get(a.id)!.lastPlayedAt ?? ""),
-      )[0];
+    eps.filter((e) => f(ws.get(e.id))).sort((a, b) => at(b) - at(a))[0];
   const resuming = latest(inProgress);
   if (resuming) return { episode: resuming, resume: true };
   const watched = latest((w) => !!w?.watched);

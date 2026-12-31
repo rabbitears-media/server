@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { API_BASE, createApi } from "./api";
-import { playTarget, showProgress, watchStates, type Item, type WatchState } from "./data";
+import {
+  episodesOf,
+  playTarget,
+  seasonsOf,
+  showProgress,
+  watchStates,
+  type Item,
+  type WatchState,
+} from "./data";
 import { calls, mockFetch } from "./test-support";
 
 const ep = (id: string, seasonNumber: number, episodeNumber: number) =>
@@ -15,8 +23,8 @@ const state = (itemId: string, day: number, positionMs = 0): WatchState =>
     lastPlayedAt: `2026-05-0${day}T00:00:00Z`,
   }) as WatchState;
 const states = (...ws: WatchState[]) => new Map(ws.map((w) => [w.itemId, w]));
-const target = (eps: Item[], ws: Map<string, WatchState>) => {
-  const t = playTarget(eps, ws);
+const target = (eps: Item[], ws: Map<string, WatchState>, seasons?: Item[]) => {
+  const t = playTarget(eps, ws, seasons);
   return t && [t.episode.id, t.resume];
 };
 
@@ -49,6 +57,27 @@ describe("playTarget", () => {
     const ws = states(state("e2", 1), state("s1", 2, 5000));
     expect(target([e1, e2, special], ws)).toEqual(["e1", false]);
     expect(target([special], ws)).toEqual(["s1", true]);
+  });
+
+  it("orders play times as instants, though their text trims trailing zeros", () => {
+    const at = (itemId: string, lastPlayedAt: string) =>
+      ({ itemId, watched: true, positionMs: 0, lastPlayedAt }) as WatchState;
+    let ws = states(at("e1", "2026-05-01T00:00:22.13Z"), at("e3", "2026-05-01T00:00:22.131Z"));
+    expect(target([e1, e2, e3, e4], ws)).toEqual(["e4", false]);
+    ws = states(at("e1", "2026-05-01T00:00:22Z"), at("e3", "2026-05-01T00:00:22.5Z"));
+    expect(target([e1, e2, e3, e4], ws)).toEqual(["e4", false]);
+  });
+
+  it("takes specials by their season's number when given the seasons", () => {
+    const season = (id: string, seasonNumber?: number) =>
+      ({ id, kind: "season", seasonNumber }) as Item;
+    const inSeason = (id: string, parentId: string, seasonNumber?: number) =>
+      ({ id, kind: "episode", parentId, seasonNumber, episodeNumber: 1 }) as Item;
+    const plain = inSeason("p1", "se1");
+    const odd = inSeason("x1", "se0", 2);
+    const seasons = [season("se1", 1), season("se0", 0)];
+    expect(target([plain, odd], states(state("x1", 1, 5000)), seasons)).toEqual(["p1", false]);
+    expect(target([odd], states(state("x1", 1, 5000)), seasons)).toEqual(["x1", true]);
   });
 
   it("has nothing to start with no episodes", () => {
@@ -133,5 +162,45 @@ describe("watchStates and showProgress", () => {
     expect(calls).toEqual([]);
     await watchStates(ctx(), "s1");
     expect(queries("/watch-state")[0].get("parentId")).toBe("s1");
+  });
+});
+
+describe("seasonsOf and episodesOf", () => {
+  const listing = (rows: object[]) => ({ items: rows });
+  const ctx = (seasons: object[], eps: object[]) => ({
+    api: createApi({
+      baseUrl: `http://x${API_BASE}`,
+      fetch: mockFetch({
+        "GET /items": (_: unknown, url: URL) =>
+          listing(url.searchParams.get("kind") === "season" ? seasons : eps),
+      }),
+    }),
+    profile: { id: "p1" },
+  });
+
+  it("orders seasons as the server plays them: by number, specials last, then by id", async () => {
+    const seasons = [
+      { id: "b2", seasonNumber: 2 },
+      { id: "z0", seasonNumber: 0 },
+      { id: "c100", seasonNumber: 100 },
+      { id: "a2", seasonNumber: 2 },
+      { id: "n" },
+      { id: "d99", seasonNumber: 99 },
+      { id: "e1", seasonNumber: 1 },
+    ];
+    const { seasons: got } = await seasonsOf(ctx(seasons, []), "show");
+    expect(got.map((s) => s.id)).toEqual(["e1", "a2", "b2", "d99", "c100", "n", "z0"]);
+  });
+
+  it("orders episodes by number, none first, then by id", async () => {
+    const eps = [
+      { id: "c", episodeNumber: 2 },
+      { id: "b", episodeNumber: 1 },
+      { id: "x" },
+      { id: "a", episodeNumber: 1 },
+      { id: "d", episodeNumber: 10 },
+    ];
+    const got = await episodesOf(ctx([], eps), "season");
+    expect(got.map((e) => e.id)).toEqual(["x", "a", "b", "c", "d"]);
   });
 });
