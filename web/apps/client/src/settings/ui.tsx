@@ -2,7 +2,7 @@
 // heading, and a confirm-style dialog around a form.
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { PALETTE } from "@rabbit-ears/core/data";
-import { Dialog, ErrorLine, messageOf } from "@rabbit-ears/web-ui";
+import { Dialog, ErrorLine, messageOf, useBusy } from "@rabbit-ears/web-ui";
 import { FormEnd } from "../components/dialogs";
 import { usePrefs } from "./context";
 
@@ -135,14 +135,17 @@ export function AskDialog({
   children?: ReactNode;
 }) {
   const [err, setErr] = useState<string>();
-  const submit = async (e: FormEvent) => {
+  const { busy, run } = useBusy();
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    try {
-      await act();
-      onClose();
-    } catch (x) {
-      setErr(messageOf(x));
-    }
+    return run(async () => {
+      try {
+        await act();
+        onClose();
+      } catch (x) {
+        setErr(messageOf(x));
+      }
+    });
   };
   return (
     <Dialog title={title} onClose={onClose}>
@@ -150,7 +153,7 @@ export function AskDialog({
         {text ? <p className="sub">{text}</p> : null}
         {children}
         <ErrorLine message={err} />
-        <FormEnd onClose={onClose} label={go} disabled={disabled} />
+        <FormEnd onClose={onClose} label={go} disabled={disabled || busy} />
       </form>
     </Dialog>
   );

@@ -30,7 +30,7 @@ import {
   type Rules,
   type RulesKind,
 } from "@rabbit-ears/core/rules";
-import { Dialog, ErrorLine, Field, Input, messageOf } from "@rabbit-ears/web-ui";
+import { Dialog, ErrorLine, Field, Input, messageOf, useBusy } from "@rabbit-ears/web-ui";
 import { FormEnd } from "./dialogs";
 
 export type { Draft };
@@ -169,6 +169,7 @@ export function RuleEditor({
   const [nameError, setNameError] = useState<string>();
   const [orderError, setOrderError] = useState<string>();
   const [general, setGeneral] = useState<string>();
+  const { busy, run } = useBusy();
   const ratings = useId();
   const total = conditionCount(s);
   const one = s.groups.length === 1;
@@ -189,14 +190,16 @@ export function RuleEditor({
     setOrderError(v.orderError);
     setS(v.state);
     if (!v.ok) return;
-    save({ name: name?.trim() ?? "", kind, rules: toRules(v.state) }).then(
-      onClose,
-      (x: unknown) => {
-        const p = placeErrors(v.state, x instanceof Error ? x : new Error(messageOf(x)));
-        setS(p.state);
-        setOrderError(p.orderError);
-        setGeneral(p.general);
-      },
+    void run(() =>
+      save({ name: name?.trim() ?? "", kind, rules: toRules(v.state) }).then(
+        onClose,
+        (x: unknown) => {
+          const p = placeErrors(v.state, x instanceof Error ? x : new Error(messageOf(x)));
+          setS(p.state);
+          setOrderError(p.orderError);
+          setGeneral(p.general);
+        },
+      ),
     );
   };
 
@@ -381,7 +384,7 @@ export function RuleEditor({
         </datalist>
         <ErrorLine message={general} />
         {/* The rules are written online only. */}
-        <FormEnd onClose={onClose} label="Save" disabled={!navigator.onLine} />
+        <FormEnd onClose={onClose} label="Save" disabled={!navigator.onLine || busy} />
       </form>
     </Dialog>
   );

@@ -12,7 +12,7 @@ import {
   type Station,
   type Weekday,
 } from "@rabbit-ears/core/stations";
-import { Brand, ErrorLine, Icon, Input, messageOf } from "@rabbit-ears/web-ui";
+import { Brand, ErrorLine, Icon, Input, messageOf, useBusy } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
 import { ConfirmDelete } from "./dialogs";
 import { useReschedule } from "./station-dialogs";
@@ -97,44 +97,47 @@ export function StationEditor({ station: s, kind }: { station?: Station; kind: K
   const [error, setError] = useState<string>();
   const [deleting, setDeleting] = useState(false);
   const { ask, dialog } = useReschedule();
+  const { busy, run } = useBusy();
   const set = (changes: Partial<typeof f>) => setF((was) => ({ ...was, ...changes }));
   const server = f.visibility === "server";
   const back = s ? `/station/${s.id}` : `/${kind}?view=stations`;
 
-  const save = async (e: FormEvent) => {
+  const save = (e: FormEvent) => {
     e.preventDefault();
     setErrs({});
     setError(undefined);
     const body = inputOf(f);
-    try {
-      const st = await ok(
-        s
-          ? api.PUT("/stations/{stationId}", { params: { path: { stationId: s.id } }, body })
-          : api.POST("/stations", { body }),
-      );
-      void qc.invalidateQueries({ queryKey: ["stations"] });
-      void qc.invalidateQueries({ queryKey: ["station", st.id] });
-      const go = () => void navigate(`/station/${st.id}`);
-      if (s) ask(st.id, go);
-      else go();
-    } catch (x) {
-      const here: Record<string, string> = {};
-      const rest: string[] = [];
-      if (x instanceof ApiError && x.fields.length)
-        for (const fe of x.fields) {
-          const name = fieldOf(fe.field);
-          // A station keeps its kind, so the editor has no field to show an error of it on.
-          if (
-            ["name", "order", "visibility", "timing", "days", "times"].includes(name) ||
-            (!s && name === "kind")
-          )
-            here[name] = fe.message;
-          else rest.push(`${fe.field}: ${fe.message}`);
-        }
-      else rest.push(messageOf(x));
-      setErrs(here);
-      if (rest.length) setError(rest.join("; "));
-    }
+    return run(async () => {
+      try {
+        const st = await ok(
+          s
+            ? api.PUT("/stations/{stationId}", { params: { path: { stationId: s.id } }, body })
+            : api.POST("/stations", { body }),
+        );
+        void qc.invalidateQueries({ queryKey: ["stations"] });
+        void qc.invalidateQueries({ queryKey: ["station", st.id] });
+        const go = () => void navigate(`/station/${st.id}`);
+        if (s) ask(st.id, go);
+        else go();
+      } catch (x) {
+        const here: Record<string, string> = {};
+        const rest: string[] = [];
+        if (x instanceof ApiError && x.fields.length)
+          for (const fe of x.fields) {
+            const name = fieldOf(fe.field);
+            // A station keeps its kind, so the editor has no field to show an error of it on.
+            if (
+              ["name", "order", "visibility", "timing", "days", "times"].includes(name) ||
+              (!s && name === "kind")
+            )
+              here[name] = fe.message;
+            else rest.push(`${fe.field}: ${fe.message}`);
+          }
+        else rest.push(messageOf(x));
+        setErrs(here);
+        if (rest.length) setError(rest.join("; "));
+      }
+    });
   };
 
   const toggleDay = (d: Weekday) => {
@@ -352,7 +355,7 @@ export function StationEditor({ station: s, kind }: { station?: Station; kind: K
               <Link className="btn s" to={back}>
                 Cancel
               </Link>
-              <button className="btn p" type="submit">
+              <button className="btn p" type="submit" disabled={busy}>
                 Save
               </button>
             </div>

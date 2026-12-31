@@ -2,7 +2,7 @@
 // a token. Each ends with this browser's token stored and done called.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, MIN_PASSWORD, ok, tooMany, type Api, type Schemas } from "@rabbit-ears/core";
-import { ErrorLine, Field, Input, messageOf } from "./form";
+import { ErrorLine, Field, Input, messageOf, useBusy } from "./form";
 import { Icon } from "./icon";
 import { deviceName, tokens } from "./platform";
 import { rememberSsoStart, ssoProviders, ssoReturn, ssoStart, type ReturnTo } from "./sso";
@@ -22,8 +22,8 @@ const Frame = ({ brand, children }: { brand: ReactNode; children: ReactNode }) =
   </div>
 );
 
-const Submit = ({ children }: { children: ReactNode }) => (
-  <button className="btn p wide" type="submit">
+const Submit = ({ children, busy }: { children: ReactNode; busy?: boolean }) => (
+  <button className="btn p wide" type="submit" disabled={busy}>
     {children}
   </button>
 );
@@ -100,6 +100,7 @@ function PasswordForm(
   const [password, setPassword] = useState("");
   const [err, setErr] = useState<string>();
   const [providers, setProviders] = useState<Schemas["SsoOption"][]>([]);
+  const { busy, run } = useBusy();
   const { api, signedIn } = d;
   useEffect(() => {
     let live = true;
@@ -108,25 +109,27 @@ function PasswordForm(
     return () => void (live = false);
     // Once per visit to the form: the fragment is read and dropped on the first.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    try {
-      const r = await ok(
-        api.POST("/auth/sign-in", {
-          body: { email, password, deviceName: deviceName(), platform: "web" },
-        }),
-      );
-      tokens.set(r.token);
-      signedIn(r);
-    } catch (x) {
-      setErr(
-        x instanceof ApiError && x.status === 401
-          ? "Email or password is wrong."
-          : x instanceof ApiError && x.status === 429
-            ? tooMany(x)
-            : messageOf(x),
-      );
-    }
+    return run(async () => {
+      try {
+        const r = await ok(
+          api.POST("/auth/sign-in", {
+            body: { email, password, deviceName: deviceName(), platform: "web" },
+          }),
+        );
+        tokens.set(r.token);
+        signedIn(r);
+      } catch (x) {
+        setErr(
+          x instanceof ApiError && x.status === 401
+            ? "Email or password is wrong."
+            : x instanceof ApiError && x.status === 429
+              ? tooMany(x)
+              : messageOf(x),
+        );
+      }
+    });
   };
   return (
     <Frame brand={d.brand}>
@@ -151,7 +154,7 @@ function PasswordForm(
           />
         </Field>
         <ErrorLine message={err} />
-        <Submit>Sign in</Submit>
+        <Submit busy={busy}>Sign in</Submit>
         {providers.map((p) => (
           <a
             key={p.id}
@@ -333,6 +336,7 @@ export function Accept(d: Common & { code: string }) {
   const [name, setName] = useState("");
   const [err, setErr] = useState<string>();
   const [result, setResult] = useState<Schemas["SignInResult"]>();
+  const { busy, run } = useBusy();
   const pw = useNewPassword();
   useEffect(() => {
     ok(d.api.GET("/join/{code}", { params: { path: { code: d.code } } })).then(
@@ -354,22 +358,24 @@ export function Accept(d: Common & { code: string }) {
       </Frame>
     );
   }
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!pw.check()) return;
-    try {
-      const r = await ok(
-        d.api.POST("/join/{code}", {
-          params: { path: { code: d.code } },
-          body: { name, password: pw.value, deviceName: deviceName(), platform: "web" },
-        }),
-      );
-      tokens.set(r.token);
-      if ((r.households?.length ?? 0) > 1) setResult(r);
-      else d.done();
-    } catch (x) {
-      setErr(messageOf(x));
-    }
+    return run(async () => {
+      try {
+        const r = await ok(
+          d.api.POST("/join/{code}", {
+            params: { path: { code: d.code } },
+            body: { name, password: pw.value, deviceName: deviceName(), platform: "web" },
+          }),
+        );
+        tokens.set(r.token);
+        if ((r.households?.length ?? 0) > 1) setResult(r);
+        else d.done();
+      } catch (x) {
+        setErr(messageOf(x));
+      }
+    });
   };
   return (
     <Frame brand={d.brand}>
@@ -389,7 +395,7 @@ export function Accept(d: Common & { code: string }) {
         </Field>
         {pw.fields}
         <ErrorLine message={err} />
-        <Submit>Create account</Submit>
+        <Submit busy={busy}>Create account</Submit>
         <p className="sub">
           This device will show your household. You can add kids after you sign in.
         </p>
@@ -403,6 +409,7 @@ export function Reset(d: Common & { token: string }) {
   const [gone, setGone] = useState(!/^[A-Za-z0-9_-]{43}$/.test(d.token));
   const [err, setErr] = useState<string>();
   const [result, setResult] = useState<Schemas["SignInResult"]>();
+  const { busy, run } = useBusy();
   const pw = useNewPassword();
   if (result) return <WhichHousehold {...d} result={result} />;
   // A link cut short in copying can never work.
@@ -416,23 +423,25 @@ export function Reset(d: Common & { token: string }) {
         </div>
       </Frame>
     );
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!pw.check()) return;
-    try {
-      const r = await ok(
-        d.api.POST("/auth/password-resets/{token}", {
-          params: { path: { token: d.token } },
-          body: { password: pw.value, deviceName: deviceName(), platform: "web" },
-        }),
-      );
-      tokens.set(r.token);
-      if ((r.households?.length ?? 0) > 1) setResult(r);
-      else d.done();
-    } catch (x) {
-      if (x instanceof ApiError && x.status === 404) return setGone(true);
-      setErr(x instanceof ApiError && x.status === 429 ? tooMany(x) : messageOf(x));
-    }
+    return run(async () => {
+      try {
+        const r = await ok(
+          d.api.POST("/auth/password-resets/{token}", {
+            params: { path: { token: d.token } },
+            body: { password: pw.value, deviceName: deviceName(), platform: "web" },
+          }),
+        );
+        tokens.set(r.token);
+        if ((r.households?.length ?? 0) > 1) setResult(r);
+        else d.done();
+      } catch (x) {
+        if (x instanceof ApiError && x.status === 404) return setGone(true);
+        setErr(x instanceof ApiError && x.status === 429 ? tooMany(x) : messageOf(x));
+      }
+    });
   };
   return (
     <Frame brand={d.brand}>
@@ -443,7 +452,7 @@ export function Reset(d: Common & { token: string }) {
         </p>
         {pw.fields}
         <ErrorLine message={err} />
-        <Submit>Set Password</Submit>
+        <Submit busy={busy}>Set Password</Submit>
       </form>
     </Frame>
   );

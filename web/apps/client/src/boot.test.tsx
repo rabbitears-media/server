@@ -63,6 +63,25 @@ describe("sign in", () => {
     );
   });
 
+  it("sends one sign-in for a double click on Sign in", async () => {
+    renderApp(
+      "/",
+      shell({
+        "POST /auth/sign-in": async () => {
+          await new Promise((r) => setTimeout(r, 50));
+          return { token: "tok", me: me() };
+        },
+      }),
+      { token: null },
+    );
+    const u = userEvent.setup();
+    await u.type(await screen.findByLabelText("Email"), "h@example.com");
+    await u.type(screen.getByLabelText("Password"), "pw");
+    await u.dblClick(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { name: "Who’s watching?" })).toBeTruthy();
+    expect(calls.filter((c) => c.key === "POST /auth/sign-in")).toHaveLength(1);
+  });
+
   it("has the server set the media cookie before drawing a signed-in page", async () => {
     let set!: (r: Response) => void;
     renderApp(

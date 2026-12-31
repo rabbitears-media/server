@@ -321,6 +321,25 @@ describe("the Playlists view", () => {
     expect(sent(`POST ${P}/playlists`)).toEqual([{ name: "Plain one", kind: "tv" }]);
   });
 
+  it("sends one request for a double click on Create", async () => {
+    renderWithSession(
+      <PlaylistsView kind="tv" />,
+      tiles({
+        [`POST ${P}/playlists`]: async () => {
+          await new Promise((r) => setTimeout(r, 50));
+          return list(9, "Plain one", { kind: "tv" });
+        },
+      }),
+    );
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole("button", { name: "New playlist" }));
+    const named = screen.getByRole("dialog", { name: "New playlist" });
+    await u.type(within(named).getByLabelText("Name"), "Plain one");
+    await u.dblClick(within(named).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(here()).toBe(`/playlist/${uid(9)}`));
+    expect(sent(`POST ${P}/playlists`)).toHaveLength(1);
+  });
+
   it("keeps the naming dialog open on a refusal", async () => {
     renderWithSession(
       <PlaylistsView kind="movies" />,

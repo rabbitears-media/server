@@ -11,7 +11,7 @@ import {
   type Schemas,
 } from "@rabbit-ears/core";
 import { title } from "@rabbit-ears/core/data";
-import { ErrorLine, Field, Input, messageOf } from "@rabbit-ears/web-ui";
+import { ErrorLine, Field, Input, messageOf, useBusy } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
 import { Row, Swatches } from "./ui";
 
@@ -54,6 +54,7 @@ export function AddAdult() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [err, setErr] = useState<string>();
+  const { busy, run } = useBusy();
   const [invite, setInvite] = useState<Schemas["JoinCode"]>();
   if (invite)
     return (
@@ -61,20 +62,22 @@ export function AddAdult() {
         <Invite name={name} joinCode={invite} />
       </div>
     );
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    try {
-      const { joinCode } = await ok(
-        api.POST("/household/adults", { body: { name, email, expiresInDays: 7 } }),
-      );
-      setInvite(joinCode);
-    } catch (x) {
-      setErr(
-        x instanceof ApiError && x.status === 409
-          ? "That email already has an account."
-          : messageOf(x),
-      );
-    }
+    return run(async () => {
+      try {
+        const { joinCode } = await ok(
+          api.POST("/household/adults", { body: { name, email, expiresInDays: 7 } }),
+        );
+        setInvite(joinCode);
+      } catch (x) {
+        setErr(
+          x instanceof ApiError && x.status === 409
+            ? "That email already has an account."
+            : messageOf(x),
+        );
+      }
+    });
   };
   return (
     <div className="household">
@@ -105,7 +108,7 @@ export function AddAdult() {
           <Link className="btn s" to={HOUSEHOLD}>
             Cancel
           </Link>
-          <button className="btn p" type="submit">
+          <button className="btn p" type="submit" disabled={busy}>
             Add
           </button>
         </div>
@@ -228,6 +231,7 @@ export function KidForm({ kid }: { kid?: Schemas["Account"] }) {
   const [needPin, setNeedPin] = useState(!!kid?.hasPin);
   const [pin, setPin] = useState("");
   const [err, setErr] = useState<string>();
+  const { busy, run } = useBusy();
   // A kid added before a later step failed; the next try saves that kid again.
   const saved = useRef(kid);
 
@@ -248,36 +252,38 @@ export function KidForm({ kid }: { kid?: Schemas["Account"] }) {
     }
   };
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    try {
-      const body = {
-        name,
-        birthday,
-        filterMode: mode,
-        ...(color ? { color } : {}),
-        ...(mode === "ratings" ? { movieCeiling: movie, tvCeiling: tv } : {}),
-      };
-      const now = await ok(
-        saved.current
-          ? api.PUT("/profiles/{profileId}", {
-              params: { path: { profileId: saved.current.id } },
-              body,
-            })
-          : api.POST("/profiles", { body }),
-      );
-      saved.current = now;
-      const path = { profileId: now.id };
-      if (needPin && (pin || !kid?.hasPin))
-        await ok(api.PUT("/profiles/{profileId}/pin", { params: { path }, body: { pin } }));
-      else if (!needPin && kid?.hasPin)
-        await ok(api.DELETE("/profiles/{profileId}/pin", { params: { path } }));
-      // Who's watching and Household read the household from /me.
-      void navigate(HOUSEHOLD);
-      await reload();
-    } catch (x) {
-      setErr(messageOf(x));
-    }
+    return run(async () => {
+      try {
+        const body = {
+          name,
+          birthday,
+          filterMode: mode,
+          ...(color ? { color } : {}),
+          ...(mode === "ratings" ? { movieCeiling: movie, tvCeiling: tv } : {}),
+        };
+        const now = await ok(
+          saved.current
+            ? api.PUT("/profiles/{profileId}", {
+                params: { path: { profileId: saved.current.id } },
+                body,
+              })
+            : api.POST("/profiles", { body }),
+        );
+        saved.current = now;
+        const path = { profileId: now.id };
+        if (needPin && (pin || !kid?.hasPin))
+          await ok(api.PUT("/profiles/{profileId}/pin", { params: { path }, body: { pin } }));
+        else if (!needPin && kid?.hasPin)
+          await ok(api.DELETE("/profiles/{profileId}/pin", { params: { path } }));
+        // Who's watching and Household read the household from /me.
+        void navigate(HOUSEHOLD);
+        await reload();
+      } catch (x) {
+        setErr(messageOf(x));
+      }
+    });
   };
 
   const radio = (v: Schemas["FilterMode"], label: string, text: string, extra?: ReactNode) => (
@@ -393,7 +399,7 @@ export function KidForm({ kid }: { kid?: Schemas["Account"] }) {
         <Link className="btn s" to={HOUSEHOLD}>
           Cancel
         </Link>
-        <button className="btn p" type="submit">
+        <button className="btn p" type="submit" disabled={busy}>
           {kid ? "Save" : name ? `Add ${name}` : "Add kid"}
         </button>
       </div>

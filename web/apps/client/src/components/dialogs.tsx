@@ -1,7 +1,7 @@
 // The small dialogs a list is made and removed with: one name field, and a confirmation that
 // names what goes. An action's failure stays in the dialog, on its error line.
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Dialog, ErrorLine, Field, Input, messageOf } from "@rabbit-ears/web-ui";
+import { Dialog, ErrorLine, Field, Input, messageOf, useBusy } from "@rabbit-ears/web-ui";
 
 /** A dialog form's Cancel and its submit button, labeled. */
 export function FormEnd({
@@ -48,19 +48,22 @@ export function NameDialog({
   const [name, setName] = useState(value);
   const [isSmart, setSmart] = useState(false);
   const [error, setError] = useState<string>();
-  const submit = async (ev: FormEvent) => {
+  const { busy, run } = useBusy();
+  const submit = (ev: FormEvent) => {
     ev.preventDefault();
     if (isSmart) {
       onClose();
       smart!(name.trim());
       return;
     }
-    try {
-      await act(name.trim());
-      onClose();
-    } catch (x) {
-      setError(messageOf(x));
-    }
+    return run(async () => {
+      try {
+        await act(name.trim());
+        onClose();
+      } catch (x) {
+        setError(messageOf(x));
+      }
+    });
   };
   return (
     <Dialog title={heading} onClose={onClose}>
@@ -91,7 +94,7 @@ export function NameDialog({
           </div>
         ) : null}
         <ErrorLine message={error} />
-        <FormEnd onClose={onClose} label={go} />
+        <FormEnd onClose={onClose} label={go} disabled={busy} />
       </form>
     </Dialog>
   );
@@ -110,6 +113,7 @@ export function ConfirmDelete({
   onClose: () => void;
 }) {
   const [error, setError] = useState<string>();
+  const { busy, run } = useBusy();
   return (
     <Dialog title={heading} onClose={onClose}>
       <p className="sub">{note}</p>
@@ -121,9 +125,10 @@ export function ConfirmDelete({
         <button
           className="btn p"
           type="button"
+          disabled={busy}
           onClick={() => {
             setError(undefined);
-            act().then(onClose, (x: unknown) => setError(messageOf(x)));
+            void run(() => act().then(onClose, (x: unknown) => setError(messageOf(x))));
           }}
         >
           Delete

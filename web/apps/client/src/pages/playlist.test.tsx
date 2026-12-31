@@ -246,6 +246,22 @@ describe("the owner’s actions", () => {
     expect(calls.some((c) => c.key === `DELETE ${P}/playlists/${L}`)).toBe(true);
   });
 
+  it("sends one DELETE for a double click on Delete", async () => {
+    open({
+      [`DELETE ${P}/playlists/${L}`]: async () => {
+        await new Promise((r) => setTimeout(r, 50));
+        return none();
+      },
+      [`GET ${P}/playlists`]: page([]),
+    });
+    const u = userEvent.setup();
+    await more(u);
+    await u.click(screen.getByRole("menuitem", { name: "Delete" }));
+    await u.dblClick(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(here()).toBe("/movies?view=playlists"));
+    expect(calls.filter((c) => c.key === `DELETE ${P}/playlists/${L}`)).toHaveLength(1);
+  });
+
   it("says a station plays the playlist when it cannot be deleted, and stays open", async () => {
     open({
       [`DELETE ${P}/playlists/${L}`]: () => json({ code: "conflict", message: "in use" }, 409),
