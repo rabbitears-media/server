@@ -151,6 +151,18 @@ func TestKeptLiteralsAreWhole(t *testing.T) {
 	}
 }
 
+// The reporting admin's name is kept only as a word of its own, and a
+// recorded name that holds it is still replaced.
+func TestKeptLiteralsHideNoOtherName(t *testing.T) {
+	s := NewScrubber("Chris", "chris@example.test")
+	s.Name("profile-1", "Christina")
+	s.Name("device-1", "Chris Jr")
+	got := s.Text("Chris played to Christina and Chris Jr; chris@example.test, Christopher")
+	if got != "Chris played to profile-1 and device-1; chris@example.test, Christopher" {
+		t.Fatal(got)
+	}
+}
+
 // A path the server does not know runs to the next of ffmpeg's flags, past
 // the " - " and " -x" a file's own name holds.
 func TestUnknownPathsRunToTheNextFlag(t *testing.T) {

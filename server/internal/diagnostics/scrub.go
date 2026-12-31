@@ -153,7 +153,7 @@ func (s *Scrubber) Name(token, literal string) string {
 		return t
 	}
 	s.words[lower] = token
-	s.wordsRE = nil
+	s.wordsRE, s.keepRE = nil, nil
 	return token
 }
 
@@ -495,10 +495,12 @@ func (s *Scrubber) text(in string, names bool) string {
 
 // shield swaps every kept literal in in for a mark no rule matches, so no
 // rule rewrites part of one, as a server named "test" would the admin's
-// own address at example.test.
+// own address at example.test. A kept literal is swapped only as a word of
+// its own and not inside a longer recorded name, so "Christina" and
+// "Chris Jr" are still replaced when the admin is Chris.
 func (s *Scrubber) shield(in string) (string, []string) {
 	if s.keepRE == nil {
-		lits := make([]string, 0, len(s.keep))
+		lits := make([]string, 0, len(s.keep)+len(s.words))
 		for k := range s.keep {
 			if len(k) >= 2 {
 				lits = append(lits, regexp.QuoteMeta(k))
@@ -507,15 +509,27 @@ func (s *Scrubber) shield(in string) (string, []string) {
 		if len(lits) == 0 {
 			return in, nil
 		}
+		for w := range s.words {
+			lits = append(lits, regexp.QuoteMeta(w))
+		}
 		sort.Slice(lits, func(i, j int) bool { return len(lits[i]) > len(lits[j]) })
 		s.keepRE = regexp.MustCompile(`(?i)(` + strings.Join(lits, "|") + `)`)
 	}
 	var kept []string
-	out := s.keepRE.ReplaceAllStringFunc(in, func(m string) string {
-		kept = append(kept, m)
-		return fmt.Sprintf("\x00%d\x00", len(kept)-1)
-	})
-	return out, kept
+	var b strings.Builder
+	last := 0
+	for _, m := range s.keepRE.FindAllStringIndex(in, -1) {
+		lit := in[m[0]:m[1]]
+		if !s.keep[strings.ToLower(lit)] || !boundary(in, m[0], m[1]) {
+			continue
+		}
+		b.WriteString(in[last:m[0]])
+		kept = append(kept, lit)
+		fmt.Fprintf(&b, "\x00%d\x00", len(kept)-1)
+		last = m[1]
+	}
+	b.WriteString(in[last:])
+	return b.String(), kept
 }
 
 var shieldRE = regexp.MustCompile("\x00(\\d+)\x00")
