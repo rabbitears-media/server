@@ -497,11 +497,10 @@ func (s *Service) Run(ctx context.Context) (string, error) {
 			err = Validate(l.kind, r)
 		}
 		if err == nil {
-			err = db.InTx(s.d, func(d db.DBTX) error {
-				var err error
-				moved, err = apply(d, l, *r, s.Now())
-				return err
-			})
+			// The rules read the catalog outside the write lock, which only the
+			// playlist's change takes. A title deleted in between fails the list
+			// this run, and the delete makes the task due again.
+			moved, err = apply(s.d, l, *r, s.Now())
 		}
 		if err != nil {
 			failed = append(failed, fmt.Errorf("list %s: %w", l.id, err))

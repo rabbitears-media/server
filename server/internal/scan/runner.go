@@ -40,6 +40,11 @@ const (
 	// reads; the hour keeps rules that count days current.
 	SmartKind = "smart"
 	smartName = "Smart lists"
+	// smartRest is how many times as long as its last run took the Smart
+	// lists task rests after it before a change runs it again, so plays and
+	// stars on a large catalog do not re-apply every list as fast as songs
+	// end, while a small one's lists follow at once.
+	smartRest = 10
 
 	DiscoverKind  = "discover" // kind of the Refresh discovery task
 	discoverName  = "Refresh discovery"
@@ -279,21 +284,23 @@ func (r *Runner) Tick(ctx context.Context) error {
 }
 
 // waiting is every requested task and, unless paused, every due one but a
-// Skip segments run while Busy, by phase, then requested before due, then
-// in the order they were requested or fell due.
+// Skip segments run while Busy and a Smart lists run while it rests, by
+// phase, then requested before due, then in the order they were requested
+// or fell due.
 func (r *Runner) waiting() ([]*task.Task, error) {
 	ts, err := r.Tasks.Requested()
 	if err != nil {
 		return nil, err
 	}
 	if r.Paused == nil || !r.Paused() {
-		due, err := r.Tasks.Due(r.S.Now().UTC())
+		now := r.S.Now().UTC()
+		due, err := r.Tasks.Due(now)
 		if err != nil {
 			return nil, err
 		}
 		busy := r.Busy != nil && r.Busy()
 		for _, t := range due {
-			if t.Kind == SegmentsKind && busy {
+			if t.Kind == SegmentsKind && busy || t.Kind == SmartKind && r.resting(t, now) {
 				continue
 			}
 			if !slices.ContainsFunc(ts, func(d *task.Task) bool { return d.ID == t.ID }) {
@@ -303,6 +310,16 @@ func (r *Runner) waiting() ([]*task.Task, error) {
 	}
 	slices.SortStableFunc(ts, func(a, b *task.Task) int { return cmp.Compare(phase(a.Kind), phase(b.Kind)) })
 	return ts, nil
+}
+
+// resting reports whether now is less than smartRest times its last run's
+// length after that run of t finished.
+func (r *Runner) resting(t *task.Task, now time.Time) bool {
+	last, err := r.Tasks.LastRun(t.ID)
+	if err != nil || last.FinishedAt == nil || now.Before(*last.FinishedAt) {
+		return false
+	}
+	return now.Before(last.FinishedAt.Add(smartRest * last.FinishedAt.Sub(last.StartedAt)))
 }
 
 func (r *Runner) execute(ctx context.Context, t *task.Task) error {

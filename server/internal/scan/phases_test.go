@@ -325,3 +325,41 @@ func TestSmartListsRunAfterMetadataAndWhenTheLibraryChanges(t *testing.T) {
 		t.Fatalf("%d runs an hour on", runs)
 	}
 }
+
+// After a run the Smart lists task rests ten times as long as the run took
+// before a change makes it run again, so plays and stars on a large catalog
+// do not re-apply every list as fast as songs end; a requested run still
+// starts.
+func TestSmartListsRestAfterARun(t *testing.T) {
+	e := newEnv(t, library.Movies, "")
+	r, tasks := newRunner(t, e)
+	runs := 0
+	r.Smart = func(context.Context) (string, error) {
+		runs++
+		*e.clock = e.clock.Add(time.Minute)
+		return "", nil
+	}
+	must(t, r.Sync())
+	must(t, r.Tick(context.Background()))
+	if runs != 1 {
+		t.Fatalf("%d runs", runs)
+	}
+	must(t, e.items.Create(&item.Item{LibraryID: e.lib.ID, Kind: item.Movie, ParsedTitle: "New"}))
+	*e.clock = e.clock.Add(9*time.Minute + 59*time.Second)
+	must(t, r.Tick(context.Background()))
+	if runs != 1 {
+		t.Fatalf("ran again %v after a one-minute run", 9*time.Minute+59*time.Second)
+	}
+	*e.clock = e.clock.Add(time.Second)
+	must(t, r.Tick(context.Background()))
+	if runs != 2 {
+		t.Fatalf("%d runs once rested", runs)
+	}
+	sm, err := tasks.ByName("Smart lists")
+	must(t, err)
+	must(t, tasks.RequestRun(sm.ID, *e.clock))
+	must(t, r.Tick(context.Background()))
+	if runs != 3 {
+		t.Fatalf("%d runs on request", runs)
+	}
+}
