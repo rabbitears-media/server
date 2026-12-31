@@ -1,5 +1,22 @@
 [
   {
+    "date": "2026-12-30",
+    "changes": [
+      "Long library and music grids scroll smoothly.",
+      "Back returns to where the page was scrolled.",
+      "Tiles load artwork at the size they show it.",
+      "Requests update as soon as their status changes.",
+      "A double click no longer creates or sends anything twice.",
+      "A setting that fails to save goes back to what it was.",
+      "Create and add retries into the list it made, not a new one.",
+      "The station editor opens with the station's latest settings.",
+      "Seeking back within the last 90 seconds starts at once.",
+      "Cast tries again after the Cast SDK fails to load.",
+      "An invite code that is too short says so.",
+      "Admin: Requests show new requests as they arrive."
+    ]
+  },
+  {
     "date": "2026-12-26",
     "changes": [
       "Admin: Settings' About this server downloads an anonymized diagnostic report."

@@ -1,5 +1,22 @@
 [
   {
+    "date": "2026-12-30",
+    "changes": [
+      "listWatchStates takes itemIds and kind; listShowProgress takes showIds.",
+      "GET /events?exact=true sends only the event kinds named.",
+      "A station event's change is aired when only its program on air started.",
+      "Request events reach the profiles that made the request.",
+      "Album, song and video lists take favorite=true; they and channels take order.",
+      "getArtwork takes width and serves a smaller copy of the image.",
+      "updateRequest takes ifModifiedAt and answers 409 to a stale change.",
+      "Seasons carry firstEpisodeYear, the year their first episode aired.",
+      "listAllowedItems carries the title of each allowed id.",
+      "Creating, changing or deleting a library sends a library event.",
+      "Diagnostic reports anonymize names that contain the admin's name.",
+      "A merged duplicate title keeps its occasion picks and progress."
+    ]
+  },
+  {
     "date": "2026-12-28",
     "changes": [
       "New Year's Day and New Year's Eve are now one occasion, New Year."
