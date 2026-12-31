@@ -315,3 +315,29 @@ func TestCollectionRoundTrips(t *testing.T) {
 		t.Fatalf("Update writes the collection: %+v %v", g, err)
 	}
 }
+
+// An update moves ModifiedAt forward even when the clock has not, so
+// UpdateIf against an earlier read is refused and against the latest
+// applies.
+func TestUpdateIfTellsEveryUpdateApart(t *testing.T) {
+	d := dbtest.Open(t)
+	f := fixture{mediarequest.New(d), account.New(d)}
+	q := f.movie(t, 1, f.adult(t, "ann"))
+	// The last update stamped later than the clock now reads.
+	ahead := time.Now().UTC().Add(time.Hour).Truncate(time.Millisecond)
+	if _, err := d.Exec(`UPDATE media_request SET modified_at = ? WHERE id = ?`, db.Ms(ahead), q.ID); err != nil {
+		t.Fatal(err)
+	}
+	must(t, f.r.UpdateIf(q, nil, &ahead))
+	if !q.ModifiedAt.After(ahead) {
+		t.Fatalf("modified %v, want after %v", q.ModifiedAt, ahead)
+	}
+	q.Status = mediarequest.Approved
+	if err := f.r.UpdateIf(q, nil, &ahead); !errors.Is(err, db.ErrNotFound) {
+		t.Fatalf("against an earlier read: %v", err)
+	}
+	must(t, f.r.UpdateIf(q, nil, &q.ModifiedAt))
+	if g, _ := f.r.Get(q.ID); g.Status != mediarequest.Approved || !g.ModifiedAt.Equal(q.ModifiedAt) {
+		t.Fatalf("against the latest: %+v, returned modified %v", g, q.ModifiedAt)
+	}
+}

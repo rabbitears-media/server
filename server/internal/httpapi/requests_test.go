@@ -232,6 +232,29 @@ func TestUpdateRequestNeedsAdmin(t *testing.T) {
 	e.expect(404, "PATCH", "/requests/"+itoa(uid.New()), e.admin.token, map[string]any{"status": "approved"}, nil)
 }
 
+// ifModifiedAt is the request's modifiedAt as read; a PATCH carrying an
+// earlier one is 409 and changes nothing.
+func TestUpdateRequestIfModifiedAt(t *testing.T) {
+	e := newEnv(t)
+	e.withRequests()
+	var h api.Health
+	e.expect(200, "GET", "/health", "", nil, &h)
+	if h.Features == nil || !slices.Contains(*h.Features, "request-update-if-modified-at") {
+		t.Fatalf("features %v", h.Features)
+	}
+	q := e.ask(e.plain.token, duneID)
+	path := "/requests/" + itoa(q.Id)
+	var read api.MediaRequest
+	e.expect(200, "PATCH", path, e.admin.token, map[string]any{"status": "approved", "ifModifiedAt": q.ModifiedAt}, &read)
+	e.expect(409, "PATCH", path, e.admin.token, map[string]any{"status": "processing", "ifModifiedAt": q.ModifiedAt}, nil)
+	var got api.MediaRequest
+	e.expect(200, "GET", path, e.admin.token, nil, &got)
+	if got.Status != api.MediaRequestStatusApproved {
+		t.Fatalf("status %s after a refused PATCH", got.Status)
+	}
+	e.expect(200, "PATCH", path, e.admin.token, map[string]any{"status": "processing", "ifModifiedAt": read.ModifiedAt}, nil)
+}
+
 func TestDeleteRequest(t *testing.T) {
 	e := newEnv(t)
 	e.withRequests()

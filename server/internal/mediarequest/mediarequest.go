@@ -228,16 +228,22 @@ func (r *Repo) List(f Filter) ([]*Request, error) {
 
 // Update writes q's scalar columns, changed by by; db.ErrNotFound when it
 // is gone. Kind, TMDBID, Seasons and Requesters stay as they are.
-func (r *Repo) Update(q *Request, by *uid.ID) error {
-	now := db.Now()
+func (r *Repo) Update(q *Request, by *uid.ID) error { return r.UpdateIf(q, by, nil) }
+
+// UpdateIf is Update while the request's ModifiedAt is still was (nil for
+// any); db.ErrNotFound when it is gone or modified since. Every update moves
+// ModifiedAt forward, at least a millisecond, so it tells any two apart.
+func (r *Repo) UpdateIf(q *Request, by *uid.ID, was *time.Time) error {
 	collection, collectionName := q.collection()
-	if err := db.ExecOne(r.d, `UPDATE media_request SET tvdb_id = ?, title = ?, release_date = ?, poster_path = ?, status = ?, reason = ?,
-		external_ref = ?, imported_at = ?, collection_tmdb_id = ?, collection_name = ?, modified_at = ?, modified_by = ? WHERE id = ?`,
+	var modified int64
+	if err := r.d.QueryRow(`UPDATE media_request SET tvdb_id = ?, title = ?, release_date = ?, poster_path = ?, status = ?, reason = ?,
+		external_ref = ?, imported_at = ?, collection_tmdb_id = ?, collection_name = ?, modified_at = MAX(?, modified_at + 1), modified_by = ?
+		WHERE id = ? AND modified_at = COALESCE(?, modified_at) RETURNING modified_at`,
 		q.TVDBID, q.Title, db.NullStr(q.ReleaseDate), db.NullStr(q.PosterPath), q.Status, db.NullStr(q.Reason), db.NullStr(q.ExternalRef),
-		db.NullMs(q.ImportedAt), collection, collectionName, db.Ms(now), by, q.ID); err != nil {
-		return err
+		db.NullMs(q.ImportedAt), collection, collectionName, db.Ms(db.Now()), by, q.ID, db.NullMs(was)).Scan(&modified); err != nil {
+		return db.Wrap(err)
 	}
-	q.ModifiedAt = now
+	q.ModifiedAt = db.FromMs(modified)
 	return nil
 }
 

@@ -23,6 +23,9 @@ var (
 	// ErrNotAllowed is a request operation by a kid, or an admin-only one by
 	// anyone else.
 	ErrNotAllowed = errors.New("not allowed")
+	// ErrRequestChanged refuses an update made against a request that has
+	// changed since it was read.
+	ErrRequestChanged = errors.New("the request changed since it was read")
 )
 
 // InvalidError is a request the service refuses as malformed.
@@ -70,9 +73,11 @@ type Caller struct {
 }
 
 // RequestUpdate is an admin's change to a request; nil fields stay.
+// IfModifiedAt, when set, applies it only to the request as last modified
+// then.
 type RequestUpdate struct {
 	Status, Reason, ExternalRef *string
-	ImportedAt                  *time.Time
+	ImportedAt, IfModifiedAt    *time.Time
 }
 
 // RequestService owns every rule of requests for titles outside the library.
@@ -338,7 +343,10 @@ func (s *RequestService) Update(ctx context.Context, who Caller, id uid.ID, u Re
 	if u.ImportedAt != nil {
 		q.ImportedAt = u.ImportedAt
 	}
-	if err := s.repo.Update(q, &who.Profile.ID); err != nil {
+	if err := s.repo.UpdateIf(q, &who.Profile.ID, u.IfModifiedAt); err != nil {
+		if u.IfModifiedAt != nil && errors.Is(err, db.ErrNotFound) {
+			return nil, ErrRequestChanged
+		}
 		return nil, err
 	}
 	if q.Status != was {

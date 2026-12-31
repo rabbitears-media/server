@@ -698,3 +698,28 @@ func TestCreateKeepsMovieCollection(t *testing.T) {
 		t.Errorf("gaining a collection announces nothing: %+v", evs)
 	}
 }
+
+// An update made against the request as last read is refused once the
+// request changed since, in the same millisecond too; one without the
+// precondition still applies.
+func TestUpdateIfModifiedAtRefusesAChangedRequest(t *testing.T) {
+	e := newReqEnv(t)
+	read := e.create(e.admin, "show", lost, 1)
+	e.create(e.admin, "show", lost, 2)
+	_, err := e.s.Update(t.Context(), e.admin, read.ID, service.RequestUpdate{Status: new(mediarequest.Processing), IfModifiedAt: &read.ModifiedAt})
+	if !errors.Is(err, service.ErrRequestChanged) {
+		t.Fatalf("after a season was added: %v", err)
+	}
+	now, err := e.s.Get(e.admin, read.ID)
+	must(t, err)
+	if now.Status != mediarequest.Approved {
+		t.Fatalf("status %s, want it left approved", now.Status)
+	}
+	got, err := e.s.Update(t.Context(), e.admin, read.ID, service.RequestUpdate{Status: new(mediarequest.Processing), IfModifiedAt: &now.ModifiedAt})
+	if err != nil || got.Status != mediarequest.Processing {
+		t.Fatalf("against the request as it is: %+v %v", got, err)
+	}
+	if _, err := e.s.Update(t.Context(), e.admin, read.ID, service.RequestUpdate{Status: new(mediarequest.Failed)}); err != nil {
+		t.Fatalf("without a precondition: %v", err)
+	}
+}

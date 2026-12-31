@@ -5131,7 +5131,7 @@ export interface paths {
         head?: never;
         /**
          * An admin's change to a request's status, reason, external reference or import time.
-         * @description `status` may be only `approved`, `declined`, `processing` or `failed`; `pending` and `available` are the server's, and 400. `approved` clears `reason` and `importedAt`. `reason`, at most 500 characters, is kept only with `declined` and `failed`; `externalRef`, at most 200, is whatever the updater stores.
+         * @description `status` may be only `approved`, `declined`, `processing` or `failed`; `pending` and `available` are the server's, and 400. `approved` clears `reason` and `importedAt`. `reason`, at most 500 characters, is kept only with `declined` and `failed`; `externalRef`, at most 200, is whatever the updater stores. With `ifModifiedAt`, the change applies only while the request's `modifiedAt` is still that value, else 409 and nothing changes; a server that takes it lists `request-update-if-modified-at` in Health.features.
          */
         patch: operations["updateRequest"];
         trace?: never;
@@ -9258,6 +9258,11 @@ export interface components {
             externalRef?: string;
             /** Format: date-time */
             importedAt?: string;
+            /**
+             * Format: date-time
+             * @description The request's `modifiedAt` as the caller read it; the update applies only if it has not changed since.
+             */
+            ifModifiedAt?: string;
         };
         /**
          * @description watch_state: the profile's position or watched mark on `itemId`
@@ -18533,6 +18538,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listEvents: {

@@ -7665,6 +7665,10 @@ paths:
         `approved` clears `reason` and `importedAt`. `reason`, at most 500
         characters, is kept only with `declined` and `failed`;
         `externalRef`, at most 200, is whatever the updater stores.
+        With `ifModifiedAt`, the change applies only while the request's
+        `modifiedAt` is still that value, else 409 and nothing changes; a
+        server that takes it lists `request-update-if-modified-at` in
+        Health.features.
       security:
         - device: [admin]
       requestBody:
@@ -7682,6 +7686,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
     delete:
       operationId: deleteRequest
       tags: [requests]
@@ -13619,6 +13624,10 @@ components:
         reason: { type: string, maxLength: 500 }
         externalRef: { type: string, maxLength: 200 }
         importedAt: { type: string, format: date-time }
+        ifModifiedAt:
+          type: string
+          format: date-time
+          description: The request's `modifiedAt` as the caller read it; the update applies only if it has not changed since.
 
     EventKind:
       type: string

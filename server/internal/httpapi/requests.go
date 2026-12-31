@@ -138,7 +138,8 @@ func (s *Server) GetRequest(ctx context.Context, r api.GetRequestRequestObject) 
 
 func (s *Server) UpdateRequest(ctx context.Context, r api.UpdateRequestRequestObject) (api.UpdateRequestResponseObject, error) {
 	who := requestCaller(caller(ctx))
-	u := service.RequestUpdate{Reason: r.Body.Reason, ExternalRef: r.Body.ExternalRef, ImportedAt: r.Body.ImportedAt}
+	u := service.RequestUpdate{Reason: r.Body.Reason, ExternalRef: r.Body.ExternalRef, ImportedAt: r.Body.ImportedAt,
+		IfModifiedAt: r.Body.IfModifiedAt}
 	if r.Body.Status != nil {
 		u.Status = new(string(*r.Body.Status))
 	}
