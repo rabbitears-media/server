@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, browserModel, createApi, ok, paged, tooMany, type Schemas } from "./api";
+import {
+  ApiError,
+  browserModel,
+  createApi,
+  ok,
+  paged,
+  pagedTo,
+  tooMany,
+  type Schemas,
+} from "./api";
 import { uid } from "./uid";
 
 function recorder(status: number, body: unknown, headers: Record<string, string> = {}) {
@@ -130,6 +139,48 @@ it("paged reads on from a given offset, following the offsets the pages give", a
     4: { items: [5] },
   };
   expect(await paged(async (o) => pages[o], 2)).toEqual([3, 4, 5]);
+});
+
+describe("pagedTo", () => {
+  const rows = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
+  /** A list of `size` rows served `limit` at a time, remembering the order and overlap of reads. */
+  function list(size: number, limit: number) {
+    const asked: number[] = [];
+    let open = 0;
+    let most = 0;
+    const get = async (o: number) => {
+      asked.push(o);
+      most = Math.max(most, ++open);
+      await Promise.resolve();
+      open--;
+      const items = rows(o, Math.min(limit, size - o));
+      return { items, nextOffset: o + limit < size ? o + limit : undefined };
+    };
+    return { asked, get, most: () => most };
+  }
+
+  it("reads the pages after the first together once the total says where they are", async () => {
+    const l = list(1000, 200);
+    expect(await pagedTo(l.get, 1000)).toEqual(rows(0, 1000));
+    expect(l.asked).toEqual([0, 200, 400, 600, 800]);
+    expect(l.most()).toBe(4);
+  });
+
+  it("reads on from the last page when the total fell short", async () => {
+    const l = list(1000, 200);
+    expect(await pagedTo(l.get, 450)).toEqual(rows(0, 1000));
+    expect(l.asked).toEqual([0, 200, 400, 600, 800]);
+    expect(l.most()).toBe(2);
+  });
+
+  it("reads a single page for a short list, or an unknown total, as paged does", async () => {
+    const l = list(150, 200);
+    expect(await pagedTo(l.get, 150)).toEqual(rows(0, 150));
+    expect(l.asked).toEqual([0]);
+    const u = list(500, 200);
+    expect(await pagedTo(u.get, 0)).toEqual(rows(0, 500));
+    expect(u.asked).toEqual([0, 200, 400]);
+  });
 });
 
 describe("browserModel", () => {

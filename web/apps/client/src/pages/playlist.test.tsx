@@ -98,6 +98,27 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+describe("a long playlist", () => {
+  it("reads the later pages of its play order together", async () => {
+    const all = Array.from({ length: 450 }, (_, i) => rows()[i % 3]);
+    let inflight = 0;
+    let most = 0;
+    const order = async (_: unknown, url: URL) => {
+      most = Math.max(most, ++inflight);
+      await new Promise((r) => setTimeout(r, 20));
+      inflight--;
+      const at = Number(url.searchParams.get("offset"));
+      return { items: all.slice(at, at + 200), nextOffset: at + 200 < 450 ? at + 200 : undefined };
+    };
+    open({
+      [`GET ${P}/playlists/${L}`]: pl({ itemCount: 450 }),
+      [`GET ${P}/playlists/${L}/play-order`]: order,
+    });
+    expect(await screen.findByText("1 of 450", { exact: false })).toBeTruthy();
+    expect(most).toBe(2);
+  });
+});
+
 describe("a movies playlist", () => {
   it("shows its name, count and length, its entries in order, and Play at the first", async () => {
     open();

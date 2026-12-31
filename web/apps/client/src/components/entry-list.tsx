@@ -5,7 +5,7 @@
 //   <EntryList playlistId={id} canEdit edits={edits} on={(e, href, order) => ...} />
 import { useEffect, useRef, useState, type LiHTMLAttributes, type ReactNode } from "react";
 import { useQueryClient, useSuspenseQuery, type QueryClient } from "@tanstack/react-query";
-import { ok, paged } from "@rabbit-ears/core";
+import { ok, paged, pagedTo } from "@rabbit-ears/core";
 import { clock } from "@rabbit-ears/core/format";
 import { describe, type PlayRow, type PlaylistEntry } from "@rabbit-ears/core/playlists";
 import type { Song } from "@rabbit-ears/core/queue";
@@ -48,12 +48,16 @@ export function usePlaylistEntries(playlistId: string) {
             }),
           ),
         ),
-        paged((offset) =>
-          ok(
-            api.GET("/profiles/{profileId}/playlists/{playlistId}/play-order", {
-              params: { path, query: { limit: 200, offset } },
-            }),
-          ),
+        // The playlist's answer, which the page holds, says how many rows to expect.
+        pagedTo(
+          (offset) =>
+            ok(
+              api.GET("/profiles/{profileId}/playlists/{playlistId}/play-order", {
+                params: { path, query: { limit: 200, offset } },
+              }),
+            ),
+          qc.getQueryData<{ pl: { itemCount: number } }>(["playlist", playlistId])?.pl.itemCount ??
+            0,
         ),
       ]);
       return { entries, order };

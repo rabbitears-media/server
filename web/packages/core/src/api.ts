@@ -121,6 +121,28 @@ export async function paged<T>(
   return out;
 }
 
+/**
+ * paged for a list whose row total is known: the pages after the first are read together, at the
+ * first page's stride. Reading goes on from the last of them, so a total that fell short loses no
+ * row, and one that ran over reads only empty pages.
+ */
+export async function pagedTo<T>(
+  get: (offset: number) => Promise<{ items: T[]; nextOffset?: number }>,
+  total: number,
+): Promise<T[]> {
+  const first = await get(0);
+  const stride = first.nextOffset ?? 0;
+  const offsets: number[] = [];
+  for (let o = stride; stride && o < total; o += stride) offsets.push(o);
+  const rest = await Promise.all(offsets.map(get));
+  const last = rest.at(-1) ?? first;
+  return [
+    ...first.items,
+    ...rest.flatMap((p) => p.items),
+    ...(last.nextOffset === undefined ? [] : await paged(get, last.nextOffset)),
+  ];
+}
+
 // Edge and Chrome on iOS name Safari too, and Edge names Chrome, so order matters.
 const BROWSERS: [RegExp, string][] = [
   [/\bEdg(?:e|A|iOS)?\/([\d.]+)/, "Edge"],
