@@ -52,6 +52,9 @@ export const WATCHED: LiveKind[] = ["watch_state", "playback"];
 /** What moves a container's rows and Home's watching rows: watching, and a container's progress. */
 export const PROGRESSED: LiveKind[] = [...WATCHED, "progress"];
 
+/** The queries that show watching: what a profile's own mark or dismissal reads again at once. */
+export const WATCHING_QUERIES = { predicate: (q: Query) => !!q.meta?.watch };
+
 /** The longest an aggregate list in view goes between two reads for watching. */
 export const AGGREGATE_MS = 60_000;
 

@@ -7,6 +7,7 @@ import { ok, type Schemas } from "@rabbit-ears/core";
 import { Icon, Menu, MenuItem, MenuRule } from "@rabbit-ears/web-ui";
 import { useWatchTogether, type WatchTogether } from "./together-row";
 import { AudienceRows, MenuRow } from "./menu-rows";
+import { WATCHING_QUERIES } from "../live";
 import { useSession, type Session } from "../session";
 
 export type MoreKind =
@@ -255,7 +256,7 @@ export function DismissRow({ itemId }: { itemId: string }) {
             params: { path: { profileId: profile.id, itemId } },
           }),
         );
-        await qc.invalidateQueries();
+        await qc.invalidateQueries(WATCHING_QUERIES);
       }}
     >
       Dismiss

@@ -3,12 +3,13 @@
 // Done leaves. The bar applies one bulk request per action.
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useLocation } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type InvalidateQueryFilters } from "@tanstack/react-query";
 import { MARK_UNWATCHED, MARK_WATCHED } from "@rabbit-ears/core/copy";
 import { ok } from "@rabbit-ears/core";
 import { markWatched } from "@rabbit-ears/core/watched";
 import { Icon, Menu, messageOf, toast } from "@rabbit-ears/web-ui";
 import { InBar } from "../shell/in-bar";
+import { WATCHING_QUERIES } from "../live";
 import { useSession } from "../session";
 import { AddToPlaylist, AddToStation } from "./add-to-playlist";
 import { AudienceRows } from "./menu-rows";
@@ -214,16 +215,17 @@ export function SelectBar({
   const adult = session.profile.kind === "adult";
   const list = LIST[kind];
   const none = sel.picked.size === 0;
-  const done = async (run: () => Promise<unknown>) => {
+  const done = async (run: () => Promise<unknown>, only?: InvalidateQueryFilters) => {
     try {
       await run();
       sel.leave();
-      await qc.invalidateQueries();
+      await qc.invalidateQueries(only);
     } catch (x) {
       toast(messageOf(x));
     }
   };
-  const watched = (value: boolean) => done(() => markWatched(session, ids(), value));
+  const watched = (value: boolean) =>
+    done(() => markWatched(session, ids(), value), WATCHING_QUERIES);
   return (
     <div className="selbar" role="toolbar" aria-label="Selection" hidden={!sel.on}>
       <span className="grow" role="status">

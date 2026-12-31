@@ -191,6 +191,19 @@ describe("movie page", () => {
     );
   });
 
+  it("marks watched by reading only the queries that show watching", async () => {
+    const u = userEvent.setup();
+    movie(dune(), { [`PUT ${P}/watch-state/${uid(10)}`]: {} });
+    await u.click(await screen.findByRole("button", { name: "Mark as watched" }));
+    await waitFor(() => expect(sent(`PUT ${P}/watch-state/${uid(10)}`)).toHaveLength(1));
+    const others = () => reads("/me").length;
+    const before = others();
+    await u.click(await screen.findByRole("button", { name: "Mark as watched" }));
+    await waitFor(() => expect(sent(`PUT ${P}/watch-state/${uid(10)}`)).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(others()).toBe(before);
+  });
+
   it("holds the adult's rows in the order a menu groups them", async () => {
     const u = userEvent.setup();
     movie();

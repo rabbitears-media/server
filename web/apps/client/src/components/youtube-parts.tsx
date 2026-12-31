@@ -15,7 +15,7 @@ import { resumeFraction } from "@rabbit-ears/core/data";
 import { plural, videoSub } from "@rabbit-ears/core/format";
 import type { WatchStep } from "@rabbit-ears/core/watched";
 import { Art, messageOf, toast } from "@rabbit-ears/web-ui";
-import type { WatchScope } from "../live";
+import { WATCHING_QUERIES, type WatchScope } from "../live";
 import { useSession } from "../session";
 import { SelectList, SelectTile } from "./youtube-select";
 import { keepInAddress } from "./controls";
@@ -60,7 +60,7 @@ export function WatchToggle({
       onClick={async () => {
         try {
           await onToggle(!watched);
-          await qc.invalidateQueries();
+          await qc.invalidateQueries(WATCHING_QUERIES);
         } catch (x) {
           toast(messageOf(x));
         }
