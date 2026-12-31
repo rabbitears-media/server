@@ -2,6 +2,7 @@ package task_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -189,5 +190,73 @@ func TestRunRequests(t *testing.T) {
 	}
 	if req, _ := r.Requested(); len(req) != 1 || req[0].ID != b.ID {
 		t.Fatalf("%+v", req)
+	}
+}
+
+// A task keeps its newest RunsKept finished runs, and the run still going
+// is never forgotten.
+func TestStartRunForgetsRunsBeyondTheNewest(t *testing.T) {
+	r := task.New(dbtest.Open(t))
+	tk, other := &task.Task{Name: "scan", Kind: "scan", Enabled: true}, &task.Task{Name: "purge", Kind: "purge", Enabled: true}
+	for _, x := range []*task.Task{tk, other} {
+		if err := r.Create(x, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t0 := time.Now().UTC().Truncate(time.Millisecond)
+	done, err := r.StartRun(other.ID, t0.Add(-time.Hour))
+	if err != nil || r.FinishRun(done.ID, "", t0) != nil {
+		t.Fatal(err)
+	}
+	var first *task.Run
+	for i := range task.RunsKept + 5 {
+		run, err := r.StartRun(tk.ID, t0.Add(time.Duration(i)*time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = run
+		}
+		if i < task.RunsKept+4 {
+			if err := r.FinishRun(run.ID, "", t0.Add(time.Duration(i)*time.Minute+time.Second)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	h, err := r.History(&tk.ID, 1000)
+	if err != nil || len(h) != task.RunsKept-1 || !h[0].StartedAt.Equal(t0.Add(time.Duration(task.RunsKept+3)*time.Minute)) {
+		t.Fatalf("%d finished runs kept, newest %v: %v", len(h), h[0].StartedAt, err)
+	}
+	if _, err := r.Run(first.ID); !errors.Is(err, db.ErrNotFound) {
+		t.Fatalf("the oldest run stays: %v", err)
+	}
+	if last, err := r.LastRun(tk.ID); err != nil || last.Status != task.Running {
+		t.Fatalf("the running run goes: %+v %v", last, err)
+	}
+	if h, _ := r.History(&other.ID, 10); len(h) != 1 {
+		t.Fatalf("another task's runs are left alone: %d", len(h))
+	}
+}
+
+// A task's history is read through task_run_task, without sorting the table.
+func TestHistoryReadsThroughTheTaskIndex(t *testing.T) {
+	d := dbtest.Open(t)
+	rows, err := d.Query(`EXPLAIN QUERY PLAN SELECT id FROM task_run WHERE task_id = ? AND status != 'running'
+		ORDER BY started_at DESC, id DESC LIMIT ?`, uid.N(1), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if p := strings.Join(plan, "; "); !strings.Contains(p, "task_run_task") || strings.Contains(p, "TEMP B-TREE") {
+		t.Fatalf("plan: %s", p)
 	}
 }

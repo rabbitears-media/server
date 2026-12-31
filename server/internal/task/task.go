@@ -154,11 +154,19 @@ func scanRun(s db.Scanner) (*Run, error) {
 	return &v, nil
 }
 
-// StartRun records a new running run for a task.
+// RunsKept is how many of a task's newest runs its history keeps.
+const RunsKept = 100
+
+// StartRun records a new running run for a task and forgets the finished
+// runs beyond the newest RunsKept.
 func (r *Repo) StartRun(taskID uid.ID, at time.Time) (*Run, error) {
 	id, now := uid.New(), db.Ms(time.Now())
 	if _, err := r.d.Exec(`INSERT INTO task_run (id, task_id, status, started_at, created_at, modified_at) VALUES (?, ?, 'running', ?, ?, ?)`,
 		id, taskID, db.Ms(at), now, now); err != nil {
+		return nil, db.Wrap(err)
+	}
+	if _, err := r.d.Exec(`DELETE FROM task_run WHERE task_id = ?1 AND status != 'running' AND id IN
+		(SELECT id FROM task_run WHERE task_id = ?1 ORDER BY started_at DESC, id DESC LIMIT -1 OFFSET ?2)`, taskID, RunsKept); err != nil {
 		return nil, db.Wrap(err)
 	}
 	return r.Run(id)
@@ -198,8 +206,12 @@ func (r *Repo) runs(q string, args ...any) ([]*Run, error) {
 
 // History lists finished runs, newest first, optionally of one task (nil for all).
 func (r *Repo) History(taskID *uid.ID, limit int) ([]*Run, error) {
-	return r.runs(`SELECT `+rcols+` FROM task_run WHERE status != 'running' AND (?1 IS NULL OR task_id = ?1)
-		ORDER BY started_at DESC, id DESC LIMIT ?2`, taskID, limit)
+	if taskID == nil {
+		return r.runs(`SELECT `+rcols+` FROM task_run WHERE status != 'running' ORDER BY started_at DESC, id DESC LIMIT ?`, limit)
+	}
+	// A query of its own, so the task_run_task index serves the order.
+	return r.runs(`SELECT `+rcols+` FROM task_run WHERE task_id = ? AND status != 'running'
+		ORDER BY started_at DESC, id DESC LIMIT ?`, *taskID, limit)
 }
 
 // LastRun returns a task's most recent run, or db.ErrNotFound.
