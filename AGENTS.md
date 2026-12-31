@@ -52,8 +52,10 @@
     only version comparison.
   - `make -C server compat` fails, against the previous release's spec, on a
     newly required property, parameter or request body; a changed type,
-    format or `$ref`; and a removed operation, parameter, property or enum
-    value, unless it was deprecated and a floor rises in the same change.
+    format or `$ref` in a request or response; and a removed operation,
+    parameter, property or enum value, unless it was deprecated and a floor
+    rises in the same change. A removed 2xx response or response content type
+    fails even when a floor rises.
   - The same check fails when a replica table, view or column in the previous
     release's `server/internal/replica/shape.txt` is gone or changes kind,
     type or key position, unless a floor rises in the same change. Regenerate
