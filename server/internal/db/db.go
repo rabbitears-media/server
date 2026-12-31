@@ -253,8 +253,10 @@ func InTx(d DBTX, fn func(DBTX) error) error {
 	if err != nil {
 		return err
 	}
+	// Also on a panic in fn, which would otherwise keep the write lock; after
+	// Commit it does nothing.
+	defer func() { _ = tx.Rollback() }()
 	if err := fn(tx); err != nil {
-		_ = tx.Rollback()
 		return err
 	}
 	return tx.Commit()

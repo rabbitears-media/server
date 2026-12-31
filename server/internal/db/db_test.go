@@ -144,6 +144,37 @@ func TestAReadThenWriteTransactionRacingAWriterSucceeds(t *testing.T) {
 	}
 }
 
+// A transaction whose function panics is rolled back before the panic goes
+// on, so its connection and the write lock are free for the next write.
+func TestAPanicInATransactionReleasesTheWriteLock(t *testing.T) {
+	d := counter(t)
+	func() {
+		defer func() {
+			if r := recover(); r != "boom" {
+				t.Fatalf("recovered %v, want the panic", r)
+			}
+		}()
+		_ = db.InTx(d, func(tx db.DBTX) error {
+			if _, err := tx.Exec(`INSERT INTO t (n) VALUES (1)`); err != nil {
+				t.Fatal(err)
+			}
+			panic("boom")
+		})
+	}()
+	if n := d.Stats().InUse; n != 0 {
+		t.Fatalf("%d connections still in use", n)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := d.ExecContext(ctx, `INSERT INTO t (n) VALUES (2)`); err != nil {
+		t.Fatalf("the next write: %v", err)
+	}
+	var n int
+	if err := d.QueryRow(`SELECT COUNT(*) FROM t`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("%d rows, want the panicked insert rolled back: %v", n, err)
+	}
+}
+
 // Every connection to ":memory:" is a database of its own, so it keeps
 // one.
 func TestAMemoryDatabaseKeepsOneConnection(t *testing.T) {
