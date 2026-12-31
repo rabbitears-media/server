@@ -120,14 +120,30 @@ describe("requests", () => {
     expect(document.querySelector(".head")?.textContent).toContain("1 pending");
   });
 
-  it("reads again every 30 s while in view", async () => {
+  it("reads again when a request event arrives, and on no timer", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     list = [request(1, "Lantern", "pending")];
-    open();
+    let tell = () => {};
+    let polls = 0;
+    open({
+      "GET /events": () =>
+        polls++ === 0
+          ? { cursor: "c", resync: false, events: [] }
+          : new Promise((r) => {
+              tell = () =>
+                r({ cursor: "d", resync: false, events: [{ kind: "request", requestId: uid(2) }] });
+            }),
+    });
     await row("Lantern");
+    await until(() => polls === 2);
+    expect(calls.find((c) => c.key === "GET /events")?.query).toContain("kinds=request");
     const before = count("GET /requests");
-    await act(() => vi.advanceTimersByTimeAsync(30_000));
-    await until(() => count("GET /requests") > before);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(count("GET /requests")).toBe(before);
+    list = [...list, request(2, "Quiet", "pending")];
+    tell();
+    await screen.findByText("Quiet", { selector: "b" });
+    expect(count("GET /requests")).toBeGreaterThan(before);
   });
 
   it("Approve approves a pending request; a failed one offers Retry, which does the same", async () => {

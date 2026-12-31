@@ -1,14 +1,16 @@
 // The request queue: every request for a title outside the library, with the actions that move
-// one along, read again every 30 s while in view. Requests for movies of one collection gather
+// one along, read again on each request event while in view. Requests for movies of one collection gather
 // under its header, whose actions move every request shown in it.
-import { useDeferredValue, useState, type FormEvent } from "react";
+import { useDeferredValue, useEffect, useState, type FormEvent } from "react";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ok, type Schemas } from "@rabbit-ears/core";
+import { follow } from "@rabbit-ears/core/live";
 import { plural } from "@rabbit-ears/core/format";
 import {
   Art,
   Dialog,
+  documentVisibility,
   ErrorLine,
   Field,
   Icon,
@@ -34,7 +36,6 @@ import "@rabbit-ears/web-ui/admin-requests.css";
 type Request = Schemas["MediaRequest"];
 type Status = Schemas["MediaRequestStatus"];
 
-const REQUESTS_POLL_MS = 30_000;
 const REASON_MAX = 500;
 const PAGE = ["requests-page"];
 
@@ -140,6 +141,16 @@ export default function RequestsPage() {
   // The old rows stay while a new filter's answer comes.
   const shown = useDeferredValue(status);
   const [declining, setDeclining] = useState<Declining>();
+  // The server tells an admin of every request created or changed.
+  useEffect(
+    () =>
+      follow(api, {
+        kinds: ["request"],
+        visibility: documentVisibility,
+        onEvents: () => void qc.invalidateQueries({ queryKey: PAGE }),
+      }),
+    [api, qc],
+  );
   const { data } = useSuspenseQuery({
     queryKey: [...PAGE, shown],
     staleTime: 0,
@@ -154,7 +165,6 @@ export default function RequestsPage() {
       const all = await list();
       return { settings, all, items: shown ? await list(shown) : all };
     },
-    refetchInterval: REQUESTS_POLL_MS,
   });
   const { settings, all, items } = data;
   const again = () => qc.invalidateQueries({ queryKey: PAGE });
