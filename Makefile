@@ -10,7 +10,7 @@ help: ## Print this target list
 		| sort -t: -k1,1 \
 		| awk 'BEGIN {FS = ":.*## "}; {printf "  %-18s %s\n", $$1, $$2}'
 
-deps: ## Install every stack's tooling, fetch fixtures
+deps: ## Install every stack's tooling, synthesize fixtures
 	@for s in $(STACKS); do $(MAKE) --no-print-directory -C $$s deps || exit $$?; done
 	$(MAKE) --no-print-directory fixtures
 
@@ -75,7 +75,7 @@ format: ## Formatters in place (the fix for `make style`)
 lint: ## Linters in every stack
 	@for s in $(STACKS); do $(MAKE) --no-print-directory -C $$s lint || exit $$?; done
 
-clean: ## Remove build products and fetched fixtures
+clean: ## Remove build products and synthesized fixtures
 	@for s in $(STACKS); do $(MAKE) --no-print-directory -C $$s clean || exit $$?; done
 	git clean -fdXq fixtures
 
