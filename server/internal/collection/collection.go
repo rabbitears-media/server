@@ -145,17 +145,46 @@ func (r *Repo) views(id, movieID *uid.ID, a item.Audience, limit, offset int) ([
 // for none: of the collection's movies the audience may see, those the
 // account has not marked watched, and whether one has a resume position.
 func (r *Repo) Watch(account *uid.ID, a item.Audience, views ...*View) error {
-	for _, v := range views {
+	if len(views) == 0 {
+		return nil
+	}
+	ids := make([]uid.ID, len(views))
+	for i, v := range views {
+		ids[i] = v.ID
+	}
+	in, inArgs := db.In(ids)
+	// The IN list's unnumbered ? take the numbers after ?11, which the
+	// join names before it.
+	rows, err := r.d.Query(`SELECT cm.collection_id, SUM(COALESCE(w.watched, 0) = 0), MAX(COALESCE(w.position_ms, 0) > 0)
+		FROM collection_movie cm JOIN item ON item.id = cm.item_id
+		LEFT JOIN watch_state w ON w.account_id = ?11 AND w.item_id = item.id
+		WHERE cm.collection_id IN `+in+` AND `+item.VisibleWhere+` GROUP BY cm.collection_id`,
+		append(append(append([]any{nil, nil, nil, nil, nil}, a.Args()...), account), inArgs...)...)
+	if err != nil {
+		return db.Wrap(err)
+	}
+	defer func() { _ = rows.Close() }()
+	type watch struct {
+		unwatched int
+		going     bool
+	}
+	seen := make(map[uid.ID]watch, len(views))
+	for rows.Next() {
+		var id uid.ID
+		var w watch
 		var going int
-		err := r.d.QueryRow(`SELECT COALESCE(SUM(COALESCE(w.watched, 0) = 0), 0), COALESCE(MAX(COALESCE(w.position_ms, 0) > 0), 0)
-			FROM collection_movie cm JOIN item ON item.id = cm.item_id
-			LEFT JOIN watch_state w ON w.account_id = ?11 AND w.item_id = item.id
-			WHERE cm.collection_id = ?1 AND `+item.VisibleWhere, append(append([]any{v.ID, nil, nil, nil, nil}, a.Args()...), account)...).
-			Scan(&v.Unwatched, &going)
-		if err != nil {
+		if err := rows.Scan(&id, &w.unwatched, &going); err != nil {
 			return db.Wrap(err)
 		}
-		v.InProgress = going == 1
+		w.going = going == 1
+		seen[id] = w
+	}
+	if err := rows.Err(); err != nil {
+		return db.Wrap(err)
+	}
+	for _, v := range views {
+		w := seen[v.ID]
+		v.Unwatched, v.InProgress = w.unwatched, w.going
 	}
 	return nil
 }

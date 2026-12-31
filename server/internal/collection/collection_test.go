@@ -228,3 +228,43 @@ func TestCollectionArtIsItsOwnElseItsFirstSeenMovies(t *testing.T) {
 		t.Errorf("its own: %+v", got)
 	}
 }
+
+// Watch counts each collection's own unwatched movies and resume position,
+// however many it is given, and a view with no visible movie counts none.
+func TestWatchFillsEachViewFromItsOwnMovies(t *testing.T) {
+	f := setup(t)
+	acct := seed.Adult(t, f.d, "watcher@example.test")
+	a1, a2, a3 := f.movie(t, "Kite A1", "2001-01-01", "PG"), f.movie(t, "Kite A2", "2002-01-01", "PG"), f.movie(t, "Kite A3", "2003-01-01", "PG")
+	b1, b2 := f.movie(t, "Kite B1", "2004-01-01", "PG"), f.movie(t, "Kite B2", "2005-01-01", "PG")
+	c1, c2 := f.movie(t, "Kite C1", "2006-01-01", "R"), f.movie(t, "Kite C2", "2007-01-01", "R")
+	a, b, c := f.saga(t, 1, a1, a2, a3), f.saga(t, 2, b1, b2), f.saga(t, 3, c1, c2)
+	for _, w := range []struct {
+		id      uid.ID
+		watched int
+		pos     int
+	}{{a1, 1, 0}, {a2, 0, 5000}, {b1, 1, 0}, {b2, 1, 0}} {
+		_, err := f.d.Exec(`INSERT INTO watch_state (account_id, item_id, position_ms, watched, changed_at) VALUES (?,?,?,?,0)`,
+			acct.ID, w.id, w.pos, w.watched)
+		must(t, err)
+	}
+	views, err := f.r.List(item.Audience{}, 10, 0)
+	must(t, err)
+	must(t, f.r.Watch(&acct.ID, item.Audience{}, views...))
+	got := map[uid.ID][2]any{}
+	for _, v := range views {
+		got[v.ID] = [2]any{v.Unwatched, v.InProgress}
+	}
+	if len(got) != 3 || got[a.ID] != [2]any{2, true} || got[b.ID] != [2]any{0, false} || got[c.ID] != [2]any{2, false} {
+		t.Fatalf("%v", got)
+	}
+
+	kid, err := f.r.List(f.kidPG, 10, 0)
+	must(t, err)
+	must(t, f.r.Watch(&acct.ID, f.kidPG, kid...))
+	if len(kid) != 2 || kid[0].Unwatched != 2 || !kid[0].InProgress || kid[1].Unwatched != 0 {
+		t.Fatalf("a kid's views %+v %+v", kid[0], kid[1])
+	}
+	if err := f.r.Watch(nil, item.Audience{}); err != nil {
+		t.Fatalf("no views: %v", err)
+	}
+}
