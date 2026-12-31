@@ -1,5 +1,5 @@
 // The views of the Music page: Albums, Artists, Songs, Playlists and Stations.
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import {
   keepPreviousData,
@@ -18,12 +18,13 @@ import {
   type State,
 } from "../components/controls";
 import { useStarred } from "../components/favorite-star";
+import { useWindowedRows } from "../components/windowed-rows";
 import { usePlay } from "./play";
 import { musicFor, useCurrentSongId } from "./engine";
 import { albumsOf, artistsOf } from "./queries";
 import { SongRow } from "./rows";
 import { SelectBar } from "../components/select-bar";
-import { Pickable, SelectButton, useSelection } from "./selection";
+import { Pickable, SelectButton, useSelection, type Selection } from "./selection";
 import { PlaylistTile } from "../components/playlist-tiles";
 import { StationTiles } from "../components/station-tile";
 import { AlbumTile, ArtistTile } from "./tiles";
@@ -72,7 +73,8 @@ function Empty() {
 function useFavoritesFilter(kind: Kind, s: State) {
   const on = s.on.has("favorites");
   const { ids, failed } = useStarred(kind, on);
-  return { loading: on && !ids && !failed, keeps: (id: string) => !on || !!ids?.has(id) };
+  const keeps = useCallback((id: string) => !on || !!ids?.has(id), [on, ids]);
+  return { loading: on && !ids && !failed, keeps };
 }
 
 /** Everything a view shares: its control line, its list under a label, and selection. */
@@ -86,7 +88,7 @@ function Frame({
   label: string;
   line: ReactNode;
   before?: ReactNode;
-  sel?: ReturnType<typeof useSelection>;
+  sel?: Selection;
   children: ReactNode;
 }) {
   return (
@@ -103,6 +105,29 @@ function Frame({
     </div>
   );
 }
+
+type Cell = Pick<Selection, "on" | "pick" | "enter"> & { selected: boolean };
+
+/** One album's tile, drawn again only when its own album or selection change. */
+const AlbumCell = memo(function AlbumCell({ album, ...sel }: Cell & { album: Album }) {
+  return (
+    <Pickable id={album.id} label={album.title} {...sel}>
+      <AlbumTile album={album} caption={album.artistName} />
+    </Pickable>
+  );
+});
+
+/** One artist's tile, drawn again only when its own artist or selection change. */
+const ArtistCell = memo(function ArtistCell({
+  artist,
+  ...sel
+}: Cell & { artist: Schemas["MusicArtist"] }) {
+  return (
+    <Pickable id={artist.id} label={artist.name} {...sel}>
+      <ArtistTile artist={artist} />
+    </Pickable>
+  );
+});
 
 export function AlbumsView() {
   const { api, profile } = useSession();
@@ -135,11 +160,17 @@ export function AlbumsView() {
     sorts: Object.keys(SORTS).map((k) => [k, k]),
   };
   const { state, applied: s, change } = useControls(spec, profile.id);
-  const fav = useFavoritesFilter("album", s);
-  const shown = albums
-    .filter((a) => fav.keeps(a.id) && (!s.pick || a.genres.some((g) => g.name === s.pick)))
-    .sort(SORTS[s.sort]);
-  const sel = useSelection(shown.map((a) => a.id));
+  const { loading, keeps } = useFavoritesFilter("album", s);
+  const shown = useMemo(
+    () =>
+      albums
+        .filter((a) => keeps(a.id) && (!s.pick || a.genres.some((g) => g.name === s.pick)))
+        .sort(SORTS[s.sort]),
+    [albums, keeps, s.pick, s.sort],
+  );
+  const sel = useSelection(useMemo(() => shown.map((a) => a.id), [shown]));
+  const grid = useRef<HTMLDivElement>(null);
+  const win = useWindowedRows(shown.length, grid);
   return (
     <Frame
       label="Albums"
@@ -164,16 +195,21 @@ export function AlbumsView() {
       }
       sel={profile.kind === "kid" ? undefined : sel}
     >
-      {fav.loading ? (
+      {loading ? (
         <p className="sub">Loading</p>
       ) : !albums.length ? (
         <Empty />
       ) : shown.length ? (
-        <div className="grid sq" {...sel.listProps}>
-          {shown.map((a) => (
-            <Pickable key={a.id} sel={sel} id={a.id} label={a.title}>
-              <AlbumTile album={a} caption={a.artistName} />
-            </Pickable>
+        <div ref={grid} className="grid sq" style={win.style} {...sel.listProps}>
+          {shown.slice(win.from, win.to).map((a) => (
+            <AlbumCell
+              key={a.id}
+              album={a}
+              on={sel.on}
+              selected={sel.picked.has(a.id)}
+              pick={sel.pick}
+              enter={sel.enter}
+            />
           ))}
         </div>
       ) : (
@@ -201,25 +237,35 @@ export function ArtistsView() {
   }).data;
   // Held as an array, which a refetch shares where nothing changed.
   const inGenre = useMemo(() => genreIds && new Set(genreIds), [genreIds]);
-  const fav = useFavoritesFilter("artist", s);
-  const shown = list.filter((a) => fav.keeps(a.id) && (!s.pick || !!inGenre?.has(a.id)));
-  const sel = useSelection(shown.map((a) => a.id));
+  const { loading, keeps } = useFavoritesFilter("artist", s);
+  const shown = useMemo(
+    () => list.filter((a) => keeps(a.id) && (!s.pick || !!inGenre?.has(a.id))),
+    [list, keeps, s.pick, inGenre],
+  );
+  const sel = useSelection(useMemo(() => shown.map((a) => a.id), [shown]));
+  const grid = useRef<HTMLDivElement>(null);
+  const win = useWindowedRows(shown.length, grid);
   return (
     <Frame
       label="Artists"
       line={<Controls spec={spec} state={state} change={change} />}
       sel={profile.kind === "kid" ? undefined : sel}
     >
-      {fav.loading || (s.pick && !inGenre) ? (
+      {loading || (s.pick && !inGenre) ? (
         <p className="sub">Loading</p>
       ) : !list.length ? (
         <Empty />
       ) : shown.length ? (
-        <div className="grid sq" {...sel.listProps}>
-          {shown.map((a) => (
-            <Pickable key={a.id} sel={sel} id={a.id} label={a.name}>
-              <ArtistTile artist={a} />
-            </Pickable>
+        <div ref={grid} className="grid sq" style={win.style} {...sel.listProps}>
+          {shown.slice(win.from, win.to).map((a) => (
+            <ArtistCell
+              key={a.id}
+              artist={a}
+              on={sel.on}
+              selected={sel.picked.has(a.id)}
+              pick={sel.pick}
+              enter={sel.enter}
+            />
           ))}
         </div>
       ) : (

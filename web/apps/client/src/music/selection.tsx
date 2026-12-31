@@ -1,10 +1,23 @@
 // Selection mode over a library grid or list: Select or a tile's checkbox enters it, a click
 // toggles an item, Shift-click a range, Cmd/Ctrl-A every loaded item, and Escape or the bar's
 // Done leaves. The bar applies each action to what is picked.
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "@rabbit-ears/web-ui";
 import { InBar } from "../shell/in-bar";
 import { clickPick } from "../components/select-bar";
+
+/** What an item holds while selecting: it toggles instead of acting, and says whether it is picked. */
+const pickProps = (id: string, selected: boolean, pick: (id: string, shift: boolean) => void) => ({
+  role: "option",
+  "aria-selected": selected,
+  // Cmd/Ctrl- and Shift-click would open a tab or window, Shift-press extend the text.
+  onClickCapture: (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    pick(id, e.shiftKey);
+  },
+  onMouseDownCapture: (e: MouseEvent) => e.shiftKey && e.preventDefault(),
+});
 
 /** Selection over the items of order, the ids as the page lists them. */
 export function useSelection(order: string[]) {
@@ -38,35 +51,28 @@ export function useSelection(order: string[]) {
     return () => document.removeEventListener("keydown", key);
   }, [on]);
 
-  const click = (id: string, shift: boolean) =>
-    setState((s) => clickPick(latest.current, s.picked, s.anchor, id, shift));
+  // Held steady so a tile that memoizes on them is drawn again only when its own state changes.
+  const pick = useCallback(
+    (id: string, shift: boolean) =>
+      setState((s) => clickPick(latest.current, s.picked, s.anchor, id, shift)),
+    [],
+  );
+  const enter = useCallback((id?: string) => {
+    setOn(true);
+    if (id !== undefined) setState({ picked: new Set([id]), anchor: id });
+  }, []);
   return {
     on,
     picked: state.picked,
     /** The picked ids in the order listed. */
     ids: order.filter((id) => state.picked.has(id)),
-    enter: (id?: string) => {
-      setOn(true);
-      if (id !== undefined) setState({ picked: new Set([id]), anchor: id });
-    },
+    pick,
+    enter,
     leave,
     /** What a list holds while selecting. */
     listProps: on ? { role: "listbox", "aria-multiselectable": true } : {},
-    /** What an item holds: it toggles instead of acting, and says whether it is picked. */
-    itemProps: (id: string) =>
-      on
-        ? {
-            role: "option",
-            "aria-selected": state.picked.has(id),
-            // Cmd/Ctrl- and Shift-click would open a tab or window, Shift-press extend the text.
-            onClickCapture: (e: MouseEvent) => {
-              e.preventDefault();
-              e.stopPropagation();
-              click(id, e.shiftKey);
-            },
-            onMouseDownCapture: (e: MouseEvent) => e.shiftKey && e.preventDefault(),
-          }
-        : {},
+    /** What an item holds while selecting. */
+    itemProps: (id: string) => (on ? pickProps(id, state.picked.has(id), pick) : {}),
   };
 }
 
@@ -92,24 +98,27 @@ export function SelectButton({ sel }: { sel: Selection }) {
 
 /** A tile with its checkbox beside its link, which a link may not hold. */
 export function Pickable({
-  sel,
+  on,
+  selected,
+  pick,
+  enter,
   id,
   label,
   children,
-}: {
-  sel: Selection;
+}: Pick<Selection, "on" | "pick" | "enter"> & {
+  selected: boolean;
   id: string;
   label: string;
   children: ReactNode;
 }) {
   return (
-    <div className="seltile" {...sel.itemProps(id)}>
+    <div className="seltile" {...(on ? pickProps(id, selected, pick) : {})}>
       {children}
       <button
         type="button"
         className="selbox"
         aria-label={`Select ${label}`}
-        onClick={() => sel.enter(id)}
+        onClick={() => enter(id)}
       >
         <span aria-hidden="true" />
       </button>
