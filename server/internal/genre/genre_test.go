@@ -165,3 +165,46 @@ func TestAdminRenameSurvivesRefresh(t *testing.T) {
 		t.Fatalf("the admin's name is kept: %v", names(got))
 	}
 }
+
+// A refresh that brings the same genres writes no link, so replicas fetch
+// nothing; a changed list adds and drops only what changed.
+func TestSameGenresSyncNothing(t *testing.T) {
+	d := dbtest.OpenPreferLocal(t)
+	mv := &library.Library{Name: "mv", Kind: library.Movies}
+	if err := library.New(d).Create(mv, nil); err != nil {
+		t.Fatal(err)
+	}
+	it := &item.Item{LibraryID: mv.ID, Kind: item.Movie, ParsedTitle: "m"}
+	if err := item.New(d).Create(it); err != nil {
+		t.Fatal(err)
+	}
+	r := genre.New(d)
+	tombs := func() (n int) {
+		t.Helper()
+		if err := d.QueryRow(`SELECT COUNT(*) FROM sync_tombstone WHERE tbl = 'item_genre'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	clock := func() (v int64) {
+		t.Helper()
+		if err := d.QueryRow(`SELECT version FROM sync_clock`).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	gs := []genre.Genre{{Name: "Drama", TMDBID: id64(18)}, {Name: "Crime", TMDBID: id64(80)}}
+	if err := r.SetForItem(it.ID, genre.Remote, gs); err != nil {
+		t.Fatal(err)
+	}
+	before := clock()
+	if err := r.SetForItem(it.ID, genre.Remote, gs); err != nil || clock() != before {
+		t.Fatalf("the same genres were written again: %v", err)
+	}
+	if err := r.SetForItem(it.ID, genre.Remote, []genre.Genre{gs[1], {Name: "Thriller", TMDBID: id64(53)}}); err != nil || tombs() != 1 {
+		t.Fatalf("only Drama's link is dropped: %d tombstones, %v", tombs(), err)
+	}
+	if got, _ := r.ForItem(it.ID); len(got) != 2 || got[0].Name != "Crime" || got[1].Name != "Thriller" {
+		t.Fatalf("%v", names(got))
+	}
+}

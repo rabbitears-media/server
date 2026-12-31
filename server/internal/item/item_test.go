@@ -454,3 +454,35 @@ func TestFirstEpisodeYears(t *testing.T) {
 		t.Fatalf("%v %v", got, err)
 	}
 }
+
+// A refresh that brings the same keywords writes nothing, so replicas fetch
+// nothing; a changed list adds and drops only what changed.
+func TestSameKeywordsSyncNothing(t *testing.T) {
+	d := dbtest.OpenPreferLocal(t)
+	mv := &library.Library{Name: "mv", Kind: library.Movies}
+	if err := library.New(d).Create(mv, nil); err != nil {
+		t.Fatal(err)
+	}
+	r := item.New(d)
+	m := mustCreate(t, r, &item.Item{LibraryID: mv.ID, Kind: item.Movie, ParsedTitle: "m"})
+	count := func(q string) (n int64) {
+		t.Helper()
+		if err := d.QueryRow(q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if err := r.SetKeywords(m.ID, []int64{7, 9}); err != nil {
+		t.Fatal(err)
+	}
+	before := count(`SELECT version FROM sync_clock`)
+	if err := r.SetKeywords(m.ID, []int64{9, 7}); err != nil || count(`SELECT version FROM sync_clock`) != before {
+		t.Fatalf("the same keywords were written again: %v", err)
+	}
+	if err := r.SetKeywords(m.ID, []int64{9, 11}); err != nil || count(`SELECT COUNT(*) FROM sync_tombstone WHERE tbl = 'item_keyword'`) != 1 {
+		t.Fatalf("only keyword 7 is dropped: %v", err)
+	}
+	if count(`SELECT COUNT(*) FROM item_keyword WHERE keyword_id IN (9, 11)`) != 2 || count(`SELECT COUNT(*) FROM item_keyword`) != 2 {
+		t.Fatal("the keywords are not 9 and 11")
+	}
+}

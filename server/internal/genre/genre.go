@@ -170,11 +170,18 @@ func (r *Repo) ForItems(ids []uid.ID) (map[uid.ID][]*Genre, error) {
 // with gs, creating genres by provider id, and adopting a hand-made genre
 // of the same name. A stored name is kept, so an admin's rename survives
 // refreshes. Only an adoption that gives a genre its provider id changes
-// its modified_at.
+// its modified_at. Links already as gs are left untouched, so replicas
+// fetch nothing.
 func (r *Repo) SetForItem(itemID uid.ID, source string, gs []Genre) error {
 	return db.InTx(r.d, func(tx db.DBTX) error {
-		if _, err := tx.Exec(`DELETE FROM item_genre WHERE item_id = ? AND source = ?`, itemID, source); err != nil {
-			return db.Wrap(err)
+		rows, err := tx.Query(`SELECT genre_id FROM item_genre WHERE item_id = ? AND source = ?`, itemID, source)
+		stored, err := db.Collect(rows, err, db.Column[uid.ID])
+		if err != nil {
+			return err
+		}
+		have, want, changed := map[uid.ID]bool{}, map[uid.ID]bool{}, false
+		for _, id := range stored {
+			have[id] = true
 		}
 		for _, g := range gs {
 			var id uid.ID
@@ -187,9 +194,26 @@ func (r *Repo) SetForItem(itemID uid.ID, source string, gs []Genre) error {
 				uid.New(), g.Name, g.TMDBID, now, now).Scan(&id); err != nil {
 				return db.Wrap(err)
 			}
-			if _, err := tx.Exec(`INSERT OR IGNORE INTO item_genre (item_id, genre_id, source) VALUES (?, ?, ?)`, itemID, id, source); err != nil {
+			want[id] = true
+			if have[id] {
+				continue
+			}
+			have[id], changed = true, true
+			if _, err := tx.Exec(`INSERT INTO item_genre (item_id, genre_id, source) VALUES (?, ?, ?)`, itemID, id, source); err != nil {
 				return db.Wrap(err)
 			}
+		}
+		for _, id := range stored {
+			if want[id] {
+				continue
+			}
+			changed = true
+			if _, err := tx.Exec(`DELETE FROM item_genre WHERE item_id = ? AND genre_id = ? AND source = ?`, itemID, id, source); err != nil {
+				return db.Wrap(err)
+			}
+		}
+		if !changed {
+			return nil
 		}
 		return item.RefreshShown(tx, itemID)
 	})

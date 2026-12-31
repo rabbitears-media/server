@@ -129,3 +129,50 @@ func TestCreditsSearchAndAudience(t *testing.T) {
 		t.Fatal("credits cascade with the person")
 	}
 }
+
+// A refresh that brings the same credits writes nothing, so replicas fetch
+// nothing; a changed list still replaces them.
+func TestSameCreditsSyncNothing(t *testing.T) {
+	d := dbtest.OpenPreferLocal(t)
+	mv := &library.Library{Name: "mv", Kind: library.Movies}
+	if err := library.New(d).Create(mv, nil); err != nil {
+		t.Fatal(err)
+	}
+	it := &item.Item{LibraryID: mv.ID, Kind: item.Movie, ParsedTitle: "m"}
+	if err := item.New(d).Create(it); err != nil {
+		t.Fatal(err)
+	}
+	r := person.New(d)
+	ann, bob := &person.Person{Name: "Ann"}, &person.Person{Name: "Bob"}
+	for _, p := range []*person.Person{ann, bob} {
+		if err := r.Create(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clock := func() (v int64) {
+		t.Helper()
+		if err := d.QueryRow(`SELECT version FROM sync_clock`).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	cs := []person.Credit{
+		{PersonID: bob.ID, Kind: person.Crew, Job: "Director", Department: "Directing"},
+		{PersonID: ann.ID, Kind: person.Cast, Character: "Hero"},
+		{PersonID: bob.ID, Kind: person.Cast},
+	}
+	if err := r.SetCredits(it.ID, cs); err != nil {
+		t.Fatal(err)
+	}
+	before := clock()
+	if err := r.SetCredits(it.ID, cs); err != nil || clock() != before {
+		t.Fatalf("the same credits were written again: %v", err)
+	}
+	cs[2].Character = "Villain"
+	if err := r.SetCredits(it.ID, cs); err != nil || clock() == before {
+		t.Fatalf("a changed character was not written: %v", err)
+	}
+	if got, _ := r.Credits(it.ID); len(got) != 3 || got[1].Character != "Villain" {
+		t.Fatalf("%+v", got)
+	}
+}

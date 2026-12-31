@@ -5,16 +5,40 @@ import (
 	"github.com/rabbitears-media/server/server/internal/uid"
 )
 
-// SetKeywords replaces a movie's or show's TMDB keyword ids.
+// SetKeywords replaces a movie's or show's TMDB keyword ids. Keywords
+// already stored are left untouched, so replicas fetch nothing.
 func (r *Repo) SetKeywords(itemID uid.ID, ids []int64) error {
 	return db.InTx(r.d, func(tx db.DBTX) error {
-		if _, err := tx.Exec(`DELETE FROM item_keyword WHERE item_id = ?`, itemID); err != nil {
-			return db.Wrap(err)
+		rows, err := tx.Query(`SELECT keyword_id FROM item_keyword WHERE item_id = ?`, itemID)
+		stored, err := db.Collect(rows, err, db.Column[int64])
+		if err != nil {
+			return err
+		}
+		have, want, changed := map[int64]bool{}, map[int64]bool{}, false
+		for _, id := range stored {
+			have[id] = true
 		}
 		for _, id := range ids {
-			if _, err := tx.Exec(`INSERT OR IGNORE INTO item_keyword (item_id, keyword_id) VALUES (?, ?)`, itemID, id); err != nil {
+			want[id] = true
+			if have[id] {
+				continue
+			}
+			have[id], changed = true, true
+			if _, err := tx.Exec(`INSERT INTO item_keyword (item_id, keyword_id) VALUES (?, ?)`, itemID, id); err != nil {
 				return db.Wrap(err)
 			}
+		}
+		for _, id := range stored {
+			if want[id] {
+				continue
+			}
+			changed = true
+			if _, err := tx.Exec(`DELETE FROM item_keyword WHERE item_id = ? AND keyword_id = ?`, itemID, id); err != nil {
+				return db.Wrap(err)
+			}
+		}
+		if !changed {
+			return nil
 		}
 		return RefreshShown(tx, itemID)
 	})

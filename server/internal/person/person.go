@@ -3,6 +3,8 @@ package person
 
 import (
 	"database/sql"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/db"
@@ -150,9 +152,13 @@ func (r *Repo) Credits(itemID uid.ID) ([]*Credit, error) {
 }
 
 // SetCredits replaces an item's credits atomically. Positions follow the
-// order of cs within each kind.
+// order of cs within each kind. Credits already as cs are left untouched, so
+// replicas fetch nothing.
 func (r *Repo) SetCredits(itemID uid.ID, cs []Credit) error {
 	return db.InTx(r.d, func(tx db.DBTX) error {
+		if same, err := sameCredits(tx, itemID, cs); err != nil || same {
+			return err
+		}
 		if _, err := tx.Exec(`DELETE FROM credit WHERE item_id = ?`, itemID); err != nil {
 			return db.Wrap(err)
 		}
@@ -168,4 +174,26 @@ func (r *Repo) SetCredits(itemID uid.ID, cs []Credit) error {
 		}
 		return item.RefreshShown(tx, itemID)
 	})
+}
+
+// sameCredits reports whether itemID's stored credits are cs, as SetCredits
+// would store them.
+func sameCredits(d db.DBTX, itemID uid.ID, cs []Credit) (bool, error) {
+	rows, err := d.Query(`SELECT person_id, kind, COALESCE(character, ''), COALESCE(job, ''), COALESCE(department, ''), position
+		FROM credit WHERE item_id = ? ORDER BY kind, position`, itemID)
+	stored, err := db.Collect(rows, err, func(s db.Scanner) (Credit, error) {
+		var c Credit
+		return c, s.Scan(&c.PersonID, &c.Kind, &c.Character, &c.Job, &c.Department, &c.Position)
+	})
+	if err != nil {
+		return false, err
+	}
+	want := make([]Credit, len(cs))
+	next := map[string]int{}
+	for i, c := range cs {
+		want[i] = Credit{PersonID: c.PersonID, Kind: c.Kind, Character: c.Character, Job: c.Job, Department: c.Department, Position: next[c.Kind]}
+		next[c.Kind]++
+	}
+	slices.SortStableFunc(want, func(a, b Credit) int { return strings.Compare(a.Kind, b.Kind) })
+	return slices.Equal(stored, want), nil
 }
