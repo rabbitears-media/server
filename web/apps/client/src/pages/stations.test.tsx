@@ -550,6 +550,29 @@ describe("Station editor", () => {
     );
   });
 
+  it("opens from the station as it is now, not as it was when last left", async () => {
+    let name = "Westerns";
+    renderApp(
+      `/station-edit/${uid(8)}`,
+      shell({
+        [`GET /stations/${uid(8)}`]: () => station(8, name, { visibility: "server" }),
+        [`GET /stations/${uid(8)}/schedule`]: page([]),
+        [`GET /profiles/${uid(1)}/playlists/${uid(9)}`]: playlist(9, "Westerns"),
+      }),
+    );
+    const u = userEvent.setup();
+    expect(await screen.findByLabelText("Name")).toHaveProperty("value", "Westerns");
+    await u.click(screen.getByRole("link", { name: "Cancel" }));
+    await waitFor(() => expect(location.pathname).toBe(`/station/${uid(8)}`));
+    expect(await screen.findByRole("link", { name: "Edit station" })).toBeTruthy();
+    name = "Creature Double";
+    // A suspending query is kept at least a second after its last reader leaves.
+    await new Promise((r) => setTimeout(r, 1100));
+    history.back();
+    await waitFor(() => expect(location.pathname).toBe(`/station-edit/${uid(8)}`));
+    expect(await screen.findByLabelText("Name")).toHaveProperty("value", "Creature Double");
+  });
+
   it("deletes on confirmation and leaves for the kind's Stations view", async () => {
     renderApp(
       `/station-edit/${uid(8)}`,

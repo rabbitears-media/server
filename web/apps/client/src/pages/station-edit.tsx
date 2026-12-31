@@ -11,6 +11,8 @@ export default function StationEditPage() {
   const { data: s } = useSuspenseQuery({
     queryKey: ["station", stationId, "edit"],
     queryFn: () => ok(api.GET("/stations/{stationId}", { params: { path: { stationId } } })),
+    // The form is built once from this and saved whole, so each open reads the station anew.
+    gcTime: 0,
   });
   return <StationEditor station={s} kind={s.kind} />;
 }
