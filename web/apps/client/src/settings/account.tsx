@@ -2,6 +2,7 @@
 // and Delete account, and the pages for the password and the PIN. A kid has the first part only.
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, MIN_PASSWORD, ok } from "@rabbit-ears/core";
 import { Avatar, ErrorLine, Field, Icon, Input, messageOf } from "@rabbit-ears/web-ui";
 import { BackLink } from "../components/tile";
@@ -220,7 +221,8 @@ export function Password() {
 }
 
 export function Pin() {
-  const { api, profile, reload } = useSession();
+  const { api, profile } = useSession();
+  const qc = useQueryClient();
   const navigate = useNavigate();
   const [code, setCode] = useState("");
   const [err, setErr] = useState<string>();
@@ -230,7 +232,7 @@ export function Pin() {
     try {
       await p;
       void navigate("/settings/account", { replace: true });
-      await reload();
+      await qc.refetchQueries({ queryKey: ["me"] });
     } catch (x) {
       setErr(messageOf(x));
     }

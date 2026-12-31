@@ -367,6 +367,15 @@ describe("playback", () => {
     );
   });
 
+  it("reads /me again after a save without resetting the other queries", async () => {
+    const { client } = open("/settings/playback", put);
+    client.setQueryData(["home", "stand-in"], { rows: [] });
+    await userEvent.click(await screen.findByRole("switch", { name: "Autoplay" }));
+    await waitFor(() => expect(calls.filter((c) => c.key === "GET /me").length).toBe(2));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(client.getQueryData(["home", "stand-in"])).toEqual({ rows: [] });
+  });
+
   it("offers intros and credits only while the server finds them", async () => {
     open("/settings/playback");
     expect(await screen.findByLabelText("Skip back")).toBeTruthy();

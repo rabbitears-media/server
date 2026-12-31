@@ -2,6 +2,7 @@
 // section is picked, then that section alone. A kid has only the sections of their own settings.
 import { Fragment, Suspense, useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { ok, type Schemas } from "@rabbit-ears/core";
 import { ErrorLine, Icon, messageOf } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
@@ -35,7 +36,8 @@ export default function SettingsPage() {
 }
 
 function Settings({ args }: { args: string[] }) {
-  const { api, profile, reload } = useSession();
+  const { api, profile } = useSession();
+  const qc = useQueryClient();
   const kid = profile.kind === "kid";
   const { section, picked, id, ...r } = prefsRoute(args);
   // A visiting adult has no PIN here and manages nothing; such an address shows its section.
@@ -56,14 +58,15 @@ function Settings({ args }: { args: string[] }) {
               body,
             }),
           );
-          // The header, and every listing that hides kids' content, answer from /me again.
-          await reload();
+          // The header answers from /me again; a change to Hide kids' content there refreshes
+          // every listing.
+          await qc.refetchQueries({ queryKey: ["me"] });
         } catch (x) {
           setError(messageOf(x));
         }
       },
     }),
-    [api, profile.id, picked, reload],
+    [api, profile.id, picked, qc],
   );
 
   let body: ReactNode;
