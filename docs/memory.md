@@ -55,6 +55,7 @@ bookkeeping or `account_visible` upkeep) need no REST CRUD.
 - `watch_together`: open, list, read-one, join, leave, and its state and
   readiness actions only.
 - `play`: create only.
+- `cover`: a playlist's or station's one image; read, put and delete only.
 - `server_info`: the settings singleton; read and replace only.
 - Rows written whole with their parent: `smart_list`, `smart_group` and
   `smart_condition` (playlist rules), `credit`, `item_metadata`, `home_row`
