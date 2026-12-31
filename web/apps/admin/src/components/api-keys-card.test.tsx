@@ -230,6 +230,21 @@ describe("API keys card", () => {
     });
   });
 
+  it("sends one request for a double click on Create Key", async () => {
+    openWith({
+      "POST /api-keys": async (b: unknown) => {
+        await new Promise((r) => setTimeout(r, 50));
+        return { apiKey: key(16, "Once", b as object), secret: "re_once" };
+      },
+    });
+    await region();
+    await userEvent.click(card().getByRole("button", { name: "New API Key" }));
+    await userEvent.type(within(dialogBox()).getByLabelText("Name"), "Once");
+    await userEvent.dblClick(within(dialogBox()).getByRole("button", { name: "Create Key" }));
+    await screen.findByRole("dialog", { name: "Copy your key now" });
+    expect(calls.filter((c) => c.key === "POST /api-keys")).toHaveLength(1);
+  });
+
   it("rotates only after asking, then shows the new secret", async () => {
     openWith({
       "GET /api-keys": page([live]),

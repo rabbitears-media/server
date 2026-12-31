@@ -6,7 +6,16 @@ import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ok, type Schemas } from "@rabbit-ears/core";
 import { plural } from "@rabbit-ears/core/format";
-import { Art, Dialog, ErrorLine, Field, Icon, messageOf, toast } from "@rabbit-ears/web-ui";
+import {
+  Art,
+  Dialog,
+  ErrorLine,
+  Field,
+  Icon,
+  messageOf,
+  toast,
+  useBusy,
+} from "@rabbit-ears/web-ui";
 import {
   Card,
   Confirming,
@@ -84,14 +93,17 @@ function DeclineDialog({
   );
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string>();
-  const submit = async (e: FormEvent) => {
+  const { busy, run } = useBusy();
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    try {
-      await decline(reason.trim());
-      close();
-    } catch (x) {
-      setErr(messageOf(x));
-    }
+    return run(async () => {
+      try {
+        await decline(reason.trim());
+        close();
+      } catch (x) {
+        setErr(messageOf(x));
+      }
+    });
   };
   return (
     <Dialog title="Decline request" onClose={close}>
@@ -115,7 +127,7 @@ function DeclineDialog({
           />
         </Field>
         <ErrorLine message={err} />
-        <FormEnd close={close} label="Decline" />
+        <FormEnd close={close} label="Decline" busy={busy} />
       </form>
     </Dialog>
   );

@@ -3,7 +3,7 @@ import { useId, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, MIN_PASSWORD, ok, type Schemas } from "@rabbit-ears/core";
 import { bytes } from "@rabbit-ears/core/admin-format";
-import { ErrorLine, Field, Input, messageOf, toast } from "@rabbit-ears/web-ui";
+import { ErrorLine, Field, Input, messageOf, toast, useBusy } from "@rabbit-ears/web-ui";
 import { useAdmin } from "../session";
 import { Card, Confirming, SaveSwitch, Setting, Sub, Tag } from "./common";
 import { CommitInput, useSaveSettings } from "./settings-support";
@@ -414,17 +414,22 @@ export function AdminCard() {
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
   const [err, setErr] = useState<string>();
-  const submit = async (e: FormEvent) => {
+  const { busy, run } = useBusy();
+  const submit = (e: FormEvent) => {
     e.preventDefault();
     if (next.length < MIN_PASSWORD) return setErr(`Use at least ${MIN_PASSWORD} characters.`);
     if (next !== again) return setErr("The passwords do not match.");
-    try {
-      await ok(api.PUT("/me/password", { body: { currentPassword: current, newPassword: next } }));
-      setNote("Password changed. Your other devices are signed out.");
-      setChanging(false);
-    } catch (x) {
-      setErr(messageOf(x));
-    }
+    return run(async () => {
+      try {
+        await ok(
+          api.PUT("/me/password", { body: { currentPassword: current, newPassword: next } }),
+        );
+        setNote("Password changed. Your other devices are signed out.");
+        setChanging(false);
+      } catch (x) {
+        setErr(messageOf(x));
+      }
+    });
   };
   const stop = () => {
     setNote(signedInAs);
@@ -470,7 +475,7 @@ export function AdminCard() {
           </Field>
           <ErrorLine message={err} />
           <div className="row">
-            <button type="submit" className="ib p">
+            <button type="submit" className="ib p" disabled={busy}>
               Change password
             </button>
             <button type="button" className="ib" onClick={stop}>

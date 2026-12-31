@@ -677,6 +677,23 @@ describe("account", () => {
     expect((screen.getByLabelText("Current password") as HTMLInputElement).value).toBe("");
   });
 
+  it("sends one change for a double click on Save", async () => {
+    open("/settings/account/password", {
+      "PUT /me/password": async () => {
+        await new Promise((r) => setTimeout(r, 50));
+        return none();
+      },
+    });
+    const type = async (label: string, v: string) =>
+      userEvent.type(await screen.findByLabelText(label), v);
+    await type("Current password", "old one here!");
+    await type("New password", "a long enough one");
+    await type("Confirm new password", "a long enough one");
+    await userEvent.dblClick(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Password changed."));
+    expect(saved("PUT /me/password")).toHaveLength(1);
+  });
+
   it("says a wrong current password is wrong", async () => {
     open("/settings/account/password", {
       "PUT /me/password": () =>

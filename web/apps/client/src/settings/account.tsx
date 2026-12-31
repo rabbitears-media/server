@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, MIN_PASSWORD, ok } from "@rabbit-ears/core";
-import { Avatar, ErrorLine, Field, Icon, Input, messageOf } from "@rabbit-ears/web-ui";
+import { Avatar, ErrorLine, Field, Icon, Input, messageOf, useBusy } from "@rabbit-ears/web-ui";
 import { BackLink } from "../components/tile";
 import { useSession } from "../session";
 import { DeleteAccountButton } from "./delete-account";
@@ -158,24 +158,31 @@ export function Password() {
   const [again, setAgain] = useState("");
   const [err, setErr] = useState<string>();
   const [done, setDone] = useState("");
-  const submit = async (e: FormEvent) => {
+  const { busy, run } = useBusy();
+  const submit = (e: FormEvent) => {
     e.preventDefault();
     setDone("");
     // Same rules as choosing one on a join link.
     if (next.length < MIN_PASSWORD) return setErr(`Use at least ${MIN_PASSWORD} characters.`);
     if (next !== again) return setErr("The new passwords do not match.");
-    try {
-      await ok(api.PUT("/me/password", { body: { currentPassword: current, newPassword: next } }));
-      setErr(undefined);
-      setCurrent("");
-      setNext("");
-      setAgain("");
-      setDone("Password changed.");
-    } catch (x) {
-      setErr(
-        x instanceof ApiError && x.status === 403 ? "The current password is wrong." : messageOf(x),
-      );
-    }
+    return run(async () => {
+      try {
+        await ok(
+          api.PUT("/me/password", { body: { currentPassword: current, newPassword: next } }),
+        );
+        setErr(undefined);
+        setCurrent("");
+        setNext("");
+        setAgain("");
+        setDone("Password changed.");
+      } catch (x) {
+        setErr(
+          x instanceof ApiError && x.status === 403
+            ? "The current password is wrong."
+            : messageOf(x),
+        );
+      }
+    });
   };
   return (
     <>
@@ -215,7 +222,7 @@ export function Password() {
           {done}
         </p>
         <div className="end">
-          <button className="btn p" type="submit">
+          <button className="btn p" type="submit" disabled={busy}>
             Save
           </button>
         </div>
@@ -230,17 +237,19 @@ export function Pin() {
   const navigate = useNavigate();
   const [code, setCode] = useState("");
   const [err, setErr] = useState<string>();
+  const { busy, run: once } = useBusy();
   const path = { params: { path: { profileId: profile.id } } };
   // The page Account that follows is drawn from /me again, which says whether a PIN is set.
-  const run = async (p: Promise<unknown>) => {
-    try {
-      await p;
-      void navigate("/settings/account", { replace: true });
-      await qc.refetchQueries({ queryKey: ["me"] });
-    } catch (x) {
-      setErr(messageOf(x));
-    }
-  };
+  const run = (act: () => Promise<unknown>) =>
+    once(async () => {
+      try {
+        await act();
+        void navigate("/settings/account", { replace: true });
+        await qc.refetchQueries({ queryKey: ["me"] });
+      } catch (x) {
+        setErr(messageOf(x));
+      }
+    });
   return (
     <>
       <BackLink to="/settings/account">Account</BackLink>
@@ -249,7 +258,9 @@ export function Pin() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void run(ok(api.PUT("/profiles/{profileId}/pin", { ...path, body: { pin: code } })));
+          void run(() =>
+            ok(api.PUT("/profiles/{profileId}/pin", { ...path, body: { pin: code } })),
+          );
         }}
       >
         <Field label="PIN">
@@ -270,12 +281,13 @@ export function Pin() {
             <button
               className="btn s"
               type="button"
-              onClick={() => void run(ok(api.DELETE("/profiles/{profileId}/pin", path)))}
+              disabled={busy}
+              onClick={() => void run(() => ok(api.DELETE("/profiles/{profileId}/pin", path)))}
             >
               Remove PIN
             </button>
           ) : null}
-          <button className="btn p" type="submit">
+          <button className="btn p" type="submit" disabled={busy}>
             Save
           </button>
         </div>

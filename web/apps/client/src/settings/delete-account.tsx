@@ -1,7 +1,7 @@
 // Delete account: what it takes with it, asked before the password.
 import { useState, type FormEvent } from "react";
 import { ApiError, ok, type Schemas } from "@rabbit-ears/core";
-import { Dialog, ErrorLine, Field, Input, messageOf, toast } from "@rabbit-ears/web-ui";
+import { Dialog, ErrorLine, Field, Input, messageOf, toast, useBusy } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
 
 /** "Mia", "Mia and Leo", "Mia, Leo and Ada". */
@@ -36,6 +36,7 @@ function Confirm({ plan, close }: { plan: Schemas["AccountDeletion"]; close: () 
   const { api, signOut } = useSession();
   const [password, setPassword] = useState("");
   const [err, setErr] = useState<string>();
+  const { busy, run } = useBusy();
   const text = <p className="sub">{deletionText(plan)}</p>;
   if (plan.outcome === "refused")
     return (
@@ -48,15 +49,17 @@ function Confirm({ plan, close }: { plan: Schemas["AccountDeletion"]; close: () 
         </div>
       </Dialog>
     );
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    try {
-      await ok(api.POST("/me/deletion", { body: { password } }));
-      close();
-      signOut();
-    } catch (x) {
-      setErr(deletionError(x));
-    }
+    return run(async () => {
+      try {
+        await ok(api.POST("/me/deletion", { body: { password } }));
+        close();
+        signOut();
+      } catch (x) {
+        setErr(deletionError(x));
+      }
+    });
   };
   return (
     <Dialog title="Delete your account?" onClose={close}>
@@ -76,7 +79,7 @@ function Confirm({ plan, close }: { plan: Schemas["AccountDeletion"]; close: () 
           <button className="btn s" type="button" onClick={close}>
             Cancel
           </button>
-          <button className="btn p danger" type="submit">
+          <button className="btn p danger" type="submit" disabled={busy}>
             Delete account
           </button>
         </div>

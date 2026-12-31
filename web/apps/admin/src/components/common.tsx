@@ -351,12 +351,20 @@ export function Setting({
 }
 
 /** A dialog form's Cancel and its submit button, labeled. */
-export const FormEnd = ({ close, label }: { close: () => void; label: string }) => (
+export const FormEnd = ({
+  close,
+  label,
+  busy,
+}: {
+  close: () => void;
+  label: string;
+  busy?: boolean;
+}) => (
   <div className="end">
     <button type="button" className="ib" onClick={close}>
       Cancel
     </button>
-    <button type="submit" className="ib p">
+    <button type="submit" className="ib p" disabled={busy}>
       {label}
     </button>
   </div>

@@ -108,7 +108,7 @@ function WebhookForm({
         ))}
       </div>
       <ErrorLine message={send.error ? messageOf(send.error) : undefined} />
-      <FormEnd close={close} label={label} />
+      <FormEnd close={close} label={label} busy={send.isPending} />
     </form>
   );
 }

@@ -252,7 +252,7 @@ function ProviderForm({ provider: p, close }: { provider?: Provider; close: () =
           Enabled
         </label>
         <ErrorLine message={save.error ? (issuerError ?? messageOf(save.error)) : undefined} />
-        <FormEnd close={close} label={p ? "Save" : "Add provider"} />
+        <FormEnd close={close} label={p ? "Save" : "Add provider"} busy={save.isPending} />
       </form>
       {p ? (
         <Dangers>

@@ -5,7 +5,7 @@ import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ok, type Schemas } from "@rabbit-ears/core";
 import { agoShort, hour12, libraryStats } from "@rabbit-ears/core/admin-format";
 import { runNow } from "@rabbit-ears/core/scan";
-import { Dialog, ErrorLine, Field, Input, messageOf } from "@rabbit-ears/web-ui";
+import { Dialog, ErrorLine, Field, Input, messageOf, useBusy } from "@rabbit-ears/web-ui";
 import { Card, Confirming, FormEnd, Header, Sub, Tag } from "../components/common";
 import { scansOf } from "../components/dashboard-lookups";
 import { useAdmin } from "../session";
@@ -42,47 +42,50 @@ function LibraryDialog({ existing, close }: { existing?: Library; close: () => v
       qc.invalidateQueries({ queryKey: ["libraries"] }),
       qc.invalidateQueries({ queryKey: ["tasks"] }),
     ]);
-  const submit = async (e: FormEvent) => {
+  const { busy, run } = useBusy();
+  const submit = (e: FormEvent) => {
     e.preventDefault();
     setErr(undefined);
-    try {
-      const body = {
-        name: name.trim(),
-        kind: existing?.kind ?? kind,
-        scanHour: hour,
-        watchFiles: watch,
-      };
-      if (existing) {
-        made.current = existing.id;
-        await ok(
-          api.PUT("/libraries/{libraryId}", {
-            params: { path: { libraryId: existing.id } },
-            body,
-          }),
-        );
-        for (const row of folders)
-          if (row.path.trim() !== row.f.path)
-            await ok(
-              api.PUT("/libraries/{libraryId}/folders/{folderId}", {
-                params: { path: { libraryId: existing.id, folderId: row.f.id } },
-                body: { path: row.path.trim() },
-              }),
-            );
-      } else made.current ??= (await ok(api.POST("/libraries", { body }))).id;
-      // Last, so a try after a refusal never adds the folder twice.
-      if (path.trim())
-        await ok(
-          api.POST("/libraries/{libraryId}/folders", {
-            params: { path: { libraryId: made.current } },
-            body: { path: path.trim() },
-          }),
-        );
-      close();
-      void reload();
-    } catch (x) {
-      if (made.current !== undefined) void reload();
-      setErr(messageOf(x));
-    }
+    return run(async () => {
+      try {
+        const body = {
+          name: name.trim(),
+          kind: existing?.kind ?? kind,
+          scanHour: hour,
+          watchFiles: watch,
+        };
+        if (existing) {
+          made.current = existing.id;
+          await ok(
+            api.PUT("/libraries/{libraryId}", {
+              params: { path: { libraryId: existing.id } },
+              body,
+            }),
+          );
+          for (const row of folders)
+            if (row.path.trim() !== row.f.path)
+              await ok(
+                api.PUT("/libraries/{libraryId}/folders/{folderId}", {
+                  params: { path: { libraryId: existing.id, folderId: row.f.id } },
+                  body: { path: row.path.trim() },
+                }),
+              );
+        } else made.current ??= (await ok(api.POST("/libraries", { body }))).id;
+        // Last, so a try after a refusal never adds the folder twice.
+        if (path.trim())
+          await ok(
+            api.POST("/libraries/{libraryId}/folders", {
+              params: { path: { libraryId: made.current } },
+              body: { path: path.trim() },
+            }),
+          );
+        close();
+        void reload();
+      } catch (x) {
+        if (made.current !== undefined) void reload();
+        setErr(messageOf(x));
+      }
+    });
   };
   return (
     <Dialog title={existing ? "Edit library" : "Add library"} onClose={close}>
@@ -167,7 +170,7 @@ function LibraryDialog({ existing, close }: { existing?: Library; close: () => v
           Scan again when files change
         </label>
         <ErrorLine message={err} />
-        <FormEnd close={close} label={existing ? "Save" : "Add library"} />
+        <FormEnd close={close} label={existing ? "Save" : "Add library"} busy={busy} />
       </form>
       {existing ? (
         <div className="row">

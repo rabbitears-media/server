@@ -349,7 +349,7 @@ export function EditAccountSheet({
           </>
         )}
         <ErrorLine message={save.error ? messageOf(save.error) : undefined} />
-        <FormEnd close={close} label="Save" />
+        <FormEnd close={close} label="Save" busy={save.isPending} />
       </form>
       {kid ? null : <Identities a={a} />}
       {memberships.length > 1 ? (
@@ -535,7 +535,7 @@ function MakeAdultDialog({
           />
         </Field>
         <ErrorLine message={make.error ? messageOf(make.error) : undefined} />
-        <FormEnd close={close} label={copy.action} />
+        <FormEnd close={close} label={copy.action} busy={make.isPending} />
       </form>
     </Dialog>
   );
@@ -598,7 +598,7 @@ function MoveDialog({
             : moving}
         </p>
         <ErrorLine message={move.error ? messageOf(move.error) : undefined} />
-        <FormEnd close={close} label="Move" />
+        <FormEnd close={close} label="Move" busy={move.isPending} />
       </form>
     </Dialog>
   );
@@ -648,7 +648,7 @@ export function HouseholdSheet({
           />
         </Field>
         <ErrorLine message={save.error ? messageOf(save.error) : undefined} />
-        <FormEnd close={close} label="Save" />
+        <FormEnd close={close} label="Save" busy={save.isPending} />
       </form>
       <Dangers>
         <Setting label="Delete this household">
@@ -842,7 +842,7 @@ export function AddProfileDialog({
           </Field>
         )}
         <ErrorLine message={add.error ? messageOf(add.error) : undefined} />
-        <FormEnd close={close} label="Add profile" />
+        <FormEnd close={close} label="Add profile" busy={add.isPending} />
       </form>
     </Dialog>
   );
@@ -896,7 +896,7 @@ export function AddExistingDialog({
           </select>
         </Field>
         <ErrorLine message={add.error ? messageOf(add.error) : undefined} />
-        <FormEnd close={close} label="Add" />
+        <FormEnd close={close} label="Add" busy={add.isPending} />
       </form>
     </Dialog>
   );

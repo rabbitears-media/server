@@ -171,7 +171,7 @@ function NameServer({ api, admin, next }: { api: Api; admin: Admin; next: () => 
             : undefined
         }
       />
-      <button type="submit" className="ib p">
+      <button type="submit" className="ib p" disabled={setup.isPending}>
         Continue
       </button>
     </form>
@@ -240,7 +240,7 @@ function AddLibrary({ api, done }: { api: Api; done: () => void }) {
       </Field>
       <ErrorLine message={add.error ? messageOf(add.error) : undefined} />
       <div className="row">
-        <button type="submit" className="ib p">
+        <button type="submit" className="ib p" disabled={add.isPending}>
           Add library
         </button>
         <button type="button" className="ib" onClick={done}>

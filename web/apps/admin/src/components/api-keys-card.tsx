@@ -157,7 +157,7 @@ function NewKeyDialog({ close, made }: { close: () => void; made: (secret: strin
           keys.
         </p>
         <ErrorLine message={create.error ? messageOf(create.error) : undefined} />
-        <FormEnd close={close} label="Create Key" />
+        <FormEnd close={close} label="Create Key" busy={create.isPending} />
       </form>
     </Dialog>
   );

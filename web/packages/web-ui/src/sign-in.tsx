@@ -180,6 +180,7 @@ function WhichHousehold(d: Common & { result: Schemas["SignInResult"] }) {
   const [own, ...others] = d.result.households ?? [];
   const [picked, setPicked] = useState(own.id);
   const [err, setErr] = useState<string>();
+  const { busy, run } = useBusy();
   const row = (hh: Schemas["HouseholdChoice"], tag: string) => (
     <label className="share" key={hh.id}>
       <span className="avatar house">
@@ -197,15 +198,17 @@ function WhichHousehold(d: Common & { result: Schemas["SignInResult"] }) {
       />
     </label>
   );
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    try {
-      if (picked !== own.id)
-        await ok(d.api.PUT("/me/household", { body: { householdId: picked } }));
-      d.done();
-    } catch (x) {
-      setErr(messageOf(x));
-    }
+    return run(async () => {
+      try {
+        if (picked !== own.id)
+          await ok(d.api.PUT("/me/household", { body: { householdId: picked } }));
+        d.done();
+      } catch (x) {
+        setErr(messageOf(x));
+      }
+    });
   };
   return (
     <Frame brand={d.brand}>
@@ -216,7 +219,7 @@ function WhichHousehold(d: Common & { result: Schemas["SignInResult"] }) {
           {others.map((hh) => row(hh, "Visiting"))}
         </div>
         <ErrorLine message={err} />
-        <Submit>Continue</Submit>
+        <Submit busy={busy}>Continue</Submit>
         <p className="sub">Your choice will be remembered on this browser.</p>
       </form>
     </Frame>
@@ -227,14 +230,17 @@ function WhichHousehold(d: Common & { result: Schemas["SignInResult"] }) {
 function Forgot(d: Common & { sent: () => void; back: () => void }) {
   const [email, setEmail] = useState("");
   const [err, setErr] = useState<string>();
-  const submit = async (e: FormEvent) => {
+  const { busy, run } = useBusy();
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    try {
-      await ok(d.api.POST("/auth/password-resets", { body: { email } }));
-      d.sent();
-    } catch (x) {
-      setErr(x instanceof ApiError && x.status === 429 ? tooMany(x) : messageOf(x));
-    }
+    return run(async () => {
+      try {
+        await ok(d.api.POST("/auth/password-resets", { body: { email } }));
+        d.sent();
+      } catch (x) {
+        setErr(x instanceof ApiError && x.status === 429 ? tooMany(x) : messageOf(x));
+      }
+    });
   };
   return (
     <Frame brand={d.brand}>
@@ -251,7 +257,7 @@ function Forgot(d: Common & { sent: () => void; back: () => void }) {
           />
         </Field>
         <ErrorLine message={err} />
-        <Submit>Send Reset Link</Submit>
+        <Submit busy={busy}>Send Reset Link</Submit>
         <Act on={d.back}>Back to sign in</Act>
       </form>
     </Frame>
