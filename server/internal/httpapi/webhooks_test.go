@@ -218,13 +218,14 @@ func TestTestWebhookReportsTheReceiversAnswer(t *testing.T) {
 // delivered event lacks fails here until it is carried.
 func TestWebhookEventMatchesTheEventsEndpoint(t *testing.T) {
 	e := newEnv(t)
+	// Made first: creating a library is a library event of its own.
+	item := e.movie(e.library("movies"), "Film")
 	e.deliveries(t)
 	s, ch := receiver(t, 200)
 	e.expect(201, "POST", "/webhooks", e.admin.token, map[string]any{"name": "H", "url": s.URL, "kinds": []string{"watch_together", "library"}}, nil)
 	var start api.EventPage
 	e.expect(200, "GET", "/events", e.admin.token, nil, &start)
 
-	item := e.movie(e.library("movies"), "Film")
 	// Audience fields say who hears an event and are not part of it.
 	audience := map[string]bool{"HouseholdID": true, "AccountIDs": true, "MemberIDs": true}
 	full := live.Event{Kind: live.WatchTogether}
