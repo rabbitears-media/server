@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -135,5 +136,22 @@ func TestDifferentAddressesFetchAtOnceAndOneAddressOnce(t *testing.T) {
 	}
 	if n := atomic.LoadInt32(&calls); n != 2 {
 		t.Fatalf("%d calls, want one per address", n)
+	}
+}
+
+func TestCancelledFetchRecordsNothing(t *testing.T) {
+	var calls int32
+	var down atomic.Bool
+	srv := fake(t, "ann@example.test", &calls, &down)
+	c := gravatar.New(t.TempDir())
+	c.Base, c.Client = srv.URL+"/avatar", srv.Client()
+
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if p, err := c.Picture(gone, "ann@example.test"); p != "" || !errors.Is(err, context.Canceled) {
+		t.Fatalf("%q %v", p, err)
+	}
+	if p, err := c.Picture(context.Background(), "ann@example.test"); p == "" || err != nil || calls != 1 {
+		t.Fatalf("a cancelled request must not hide the picture: %q %v, %d calls", p, err, calls)
 	}
 }

@@ -70,6 +70,9 @@ func (c *Cache) Picture(ctx context.Context, email string) (string, error) {
 		return "", err
 	}
 	body, status, err := c.fetch(ctx, h)
+	if ctx.Err() != nil {
+		return found(pic, have), ctx.Err() // the caller gave up; Gravatar did not fail
+	}
 	switch {
 	case err == nil && status == http.StatusOK:
 		return pic, errors.Join(c.write(pic, body), remove(none))
