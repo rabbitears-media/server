@@ -25,6 +25,21 @@ export const apiProxy = {
 };
 
 /**
+ * Leaves the ISO 639-2 table out of a build. Core reads it only where Intl.DisplayNames is
+ * missing (Hermes), which no browser the web builds target lacks; it is 20 KB of the startup chunk.
+ */
+export function withoutIsoTable(): PluginOption {
+  const stub = "\0iso-639-2-stub";
+  return {
+    name: "without-iso-table",
+    apply: "build",
+    enforce: "pre",
+    resolveId: (id) => (id === "iso-639-2" ? stub : undefined),
+    load: (id) => (id === stub ? "export const iso6392 = [];" : undefined),
+  };
+}
+
+/**
  * Emits open-source.json beside the bundle: every third-party package the build bundles, and
  * Lucide, whose icons are generated into the source, as [{ name, version, license, text }]
  * ordered by name, which the Credits pane lists. A dev server has no bundle to read, so it
