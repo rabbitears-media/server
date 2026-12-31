@@ -416,30 +416,41 @@ const ws = (n: number, extra = {}) => ({
   positionMs: 0,
   ...extra,
 });
-/** Signal Hour's progress: the show's step, then Season 1's and the specials'. */
-const progress = (show = 0, one = 0, specials = 100) => ({
+/** Signal Hour's progress: the show's step, then Season 1's and the specials', and what is next. */
+const progress = (show = 0, one = 0, specials = 100, next: number | null = 31) => ({
   showId: uid(20),
   seasons: 2,
   episodes: 3,
   unwatched: 3,
   inProgress: false,
+  nextEpisodeId: next === null ? undefined : uid(next),
   watchStep: show,
   seasonProgress: [
     { seasonId: uid(30), episodes: 3, unwatched: 3, inProgress: false, watchStep: one },
     { seasonId: uid(34), episodes: 0, unwatched: 0, inProgress: false, watchStep: specials },
   ],
 });
-const tv = (states: unknown[] = [], extra: Record<string, unknown> = {}, as = me()) =>
+/** The show page, with the server's next episode next and the profile's states of episodes. */
+const tv = (
+  states: { itemId: string }[] = [],
+  extra: Record<string, unknown> = {},
+  next: number | null = 31,
+) =>
   renderApp(
     `/show/${uid(20)}`,
     shell({
-      "GET /me": as,
+      "GET /me": me(),
       [`GET /items/${uid(20)}`]: show(),
+      ...Object.fromEntries(eps.map((e) => [`GET /items/${e.id}`, e])),
+      ...Object.fromEntries(states.map((w) => [`GET ${P}/watch-state/${w.itemId}`, w])),
       "GET /items": (_: unknown, u: URL) => {
         const q = u.searchParams;
         return page(
           q.get("kind") === "season"
-            ? [season(1, 30), season(0, 34, { seasonNumber: 0, parsedTitle: "Specials" })]
+            ? [
+                season(1, 30, { firstEpisodeYear: 2019 }),
+                season(0, 34, { seasonNumber: 0, parsedTitle: "Specials" }),
+              ]
             : q.get("parentId") === uid(30)
               ? eps
               : q.get("parentId") === uid(34)
@@ -447,8 +458,7 @@ const tv = (states: unknown[] = [], extra: Record<string, unknown> = {}, as = me
                 : [],
         );
       },
-      [`GET ${P}/watch-state`]: page(states),
-      [`GET ${P}/show-progress/${uid(20)}`]: progress(),
+      [`GET ${P}/show-progress/${uid(20)}`]: progress(0, 0, 100, next),
       [`GET /items/${uid(20)}/credits`]: { cast: [], crew: [] },
       [`GET /items/${uid(20)}/allowed-for`]: { profileIds: [] },
       [`GET ${P}/occasions`]: page([]),
@@ -459,8 +469,8 @@ const tv = (states: unknown[] = [], extra: Record<string, unknown> = {}, as = me
   );
 
 describe("show page", () => {
-  it("plays the first unwatched episode and names it, with seasons in order, specials last", async () => {
-    tv([ws(31, { watched: true })]);
+  it("plays the server's next episode and names it, with seasons in order, specials last", async () => {
+    tv([ws(31, { watched: true })], {}, 32);
     expect(
       await screen.findByRole("heading", { level: 1, name: "Signal Hour (2019)" }),
     ).toBeTruthy();
@@ -469,7 +479,19 @@ describe("show page", () => {
     expect(screen.getByText("2 seasons")).toBeTruthy();
     const seasons = within(screen.getByRole("region", { name: "Seasons" })).getAllByRole("link");
     expect(seasons.map((a) => a.querySelector("b")!.textContent)).toEqual(["Season 1", "Specials"]);
+    expect(seasons.map((a) => a.querySelector(".sub")!.textContent)).toEqual([
+      "3 episodes · 2019",
+      "",
+    ]);
     expect(seasons[0].getAttribute("href")).toBe(`/season/${uid(30)}`);
+    // Seasons and their counts come without reading any episode.
+    expect(reads("/items")).toEqual([`?kind=season&parentId=${uid(20)}&limit=200&offset=0`]);
+  });
+
+  it("plays the first episode again once every one is watched", async () => {
+    tv([ws(31, { watched: true })], {}, null);
+    expect(await screen.findByRole("link", { name: "Play" })).toBeTruthy();
+    expect(hrefOf("Play")).toBe(`/play/${uid(31)}`);
   });
 
   it("marks each season by its step in the show's progress", async () => {
@@ -487,7 +509,7 @@ describe("show page", () => {
   });
 
   it("resumes the episode in progress and says how much is left in it", async () => {
-    tv([ws(31, { watched: true }), ws(32, { positionMs: 15 * 60_000 })]);
+    tv([ws(31, { watched: true }), ws(32, { positionMs: 15 * 60_000 })], {}, 32);
     expect(await screen.findByRole("link", { name: "Resume" })).toBeTruthy();
     expect(screen.getByText("30m left in S1 E2")).toBeTruthy();
   });
@@ -500,7 +522,9 @@ describe("show page", () => {
       expect(sent(`PUT ${P}/watch-state/batch`)).toEqual([{ itemIds: [uid(20)], watched: true }]),
     );
     await u.click(screen.getByRole("button", { name: "Shuffle" }));
-    expect(here()).toMatch(new RegExp(`^/play/(${uid(31)}|${uid(32)})\\?pos=0&shuffle=0$`));
+    await waitFor(() =>
+      expect(here()).toMatch(new RegExp(`^/play/(${uid(31)}|${uid(32)})\\?pos=0&shuffle=0$`)),
+    );
   });
 
   it("holds Watch Together for the episode Play starts, and the adult's other rows", async () => {
@@ -518,10 +542,22 @@ describe("show page", () => {
 
   it("has no Play, Shuffle or Watch Together where no episode can play", async () => {
     const u = userEvent.setup();
-    tv([], {
-      "GET /items": (_: unknown, url: URL) =>
-        page(url.searchParams.get("kind") === "season" ? [season(1, 30)] : []),
-    });
+    tv(
+      [],
+      {
+        "GET /items": (_: unknown, url: URL) =>
+          page(url.searchParams.get("kind") === "season" ? [season(1, 30)] : []),
+        [`GET ${P}/show-progress/${uid(20)}`]: {
+          ...progress(0, 0, 100, null),
+          episodes: 0,
+          unwatched: 0,
+          seasonProgress: [
+            { seasonId: uid(30), episodes: 0, unwatched: 0, inProgress: false, watchStep: 100 },
+          ],
+        },
+      },
+      null,
+    );
     await screen.findByRole("heading", { level: 1 });
     expect(screen.queryByRole("link", { name: "Play" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Shuffle" })).toBeNull();

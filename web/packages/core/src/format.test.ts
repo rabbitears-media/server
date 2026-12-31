@@ -311,6 +311,12 @@ describe("seasonSub", () => {
       "30m \u00b7 8 episodes \u00b7 2020",
     );
   });
+  it("takes the year the server gives of its first episode without that episode", () => {
+    expect(seasonSub({ ...se(), firstEpisodeYear: 2021 }, 2)).toBe("2 episodes \u00b7 2021");
+    expect(seasonSub({ ...se({ date: "2019-03-01" }), firstEpisodeYear: 2021 }, 2)).toBe(
+      "2 episodes \u00b7 2019",
+    );
+  });
   it("drops what is missing", () => {
     expect(seasonSub(se(), 0)).toBe("");
     expect(seasonSub(se({ runtime: 45 }), 4)).toBe("45m \u00b7 4 episodes");

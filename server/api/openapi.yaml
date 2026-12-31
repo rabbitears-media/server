@@ -10022,6 +10022,12 @@ components:
         showTitle:
           type: string
           description: The show's title as its own item shows it, metadata.title else parsedTitle; present with showId.
+        firstEpisodeYear:
+          type: integer
+          description: >-
+            A season's, in every response that returns one: the year of the
+            metadata.releaseDate of its first episode by episode number;
+            absent on other items and when that episode has no releaseDate.
         kind: { $ref: "#/components/schemas/ItemKind" }
         path: { type: string, description: The base name unless the caller is an admin. }
         parsedTitle: { type: string, description: Title parsed from the file or folder name. }

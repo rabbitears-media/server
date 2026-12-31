@@ -5,6 +5,7 @@ import {
   playTarget,
   seasonsOf,
   showProgress,
+  showSeasons,
   watchStates,
   type Item,
   type WatchState,
@@ -165,7 +166,7 @@ describe("watchStates and showProgress", () => {
   });
 });
 
-describe("seasonsOf and episodesOf", () => {
+describe("showSeasons, seasonsOf and episodesOf", () => {
   const listing = (rows: object[]) => ({ items: rows });
   const ctx = (seasons: object[], eps: object[]) => ({
     api: createApi({
@@ -188,8 +189,10 @@ describe("seasonsOf and episodesOf", () => {
       { id: "d99", seasonNumber: 99 },
       { id: "e1", seasonNumber: 1 },
     ];
+    const order = ["e1", "a2", "b2", "d99", "c100", "n", "z0"];
     const { seasons: got } = await seasonsOf(ctx(seasons, []), "show");
-    expect(got.map((s) => s.id)).toEqual(["e1", "a2", "b2", "d99", "c100", "n", "z0"]);
+    expect(got.map((s) => s.id)).toEqual(order);
+    expect((await showSeasons(ctx(seasons, []), "show")).map((s) => s.id)).toEqual(order);
   });
 
   it("orders episodes by number, none first, then by id", async () => {

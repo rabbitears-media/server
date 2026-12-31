@@ -62,8 +62,11 @@ func TestItemsCarryAndListBySortTitle(t *testing.T) {
 
 	shows := map[uid.ID]string{}
 	for _, title := range []string{"The Wire", "Archer", "A Bear"} {
-		id, _ := e.show(tv, title, "TV-14")
+		id, ep := e.show(tv, title, "TV-14")
 		shows[id] = title
+		if title == "A Bear" {
+			e.expect(200, "PUT", "/items/"+itoa(ep)+"/metadata", e.admin.token, map[string]any{"status": "matched", "releaseDate": "2019-03-01"}, nil)
+		}
 	}
 	var progress []string
 	for _, p := range e.showProgress(e.plain.account.ID, "").Items {
@@ -76,5 +79,9 @@ func TestItemsCarryAndListBySortTitle(t *testing.T) {
 	e.expect(200, "GET", "/items?kind=season", e.plain.token, nil, &page)
 	if got := sorted(page.Items); len(got) != 3 || got[0] != "A Bear=-" {
 		t.Errorf("seasons %q", got)
+	}
+	// A season carries its first episode's year, where that episode has one.
+	if y := page.Items[0].FirstEpisodeYear; y == nil || *y != 2019 || page.Items[1].FirstEpisodeYear != nil {
+		t.Errorf("first episode years %v %v", y, page.Items[1].FirstEpisodeYear)
 	}
 }

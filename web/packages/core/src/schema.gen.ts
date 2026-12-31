@@ -6463,6 +6463,8 @@ export interface components {
             showId?: components["schemas"]["Id"];
             /** @description The show's title as its own item shows it, metadata.title else parsedTitle; present with showId. */
             showTitle?: string;
+            /** @description A season's, in every response that returns one: the year of the metadata.releaseDate of its first episode by episode number; absent on other items and when that episode has no releaseDate. */
+            firstEpisodeYear?: number;
             kind: components["schemas"]["ItemKind"];
             /** @description The base name unless the caller is an admin. */
             path?: string;

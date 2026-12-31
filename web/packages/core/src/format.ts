@@ -104,13 +104,14 @@ export const showSub = (i: Item, seasons?: number) =>
 
 /**
  * A season's subline: "45m · 10 episodes · 2019". The duration is the season's own, else typical,
- * the show's; the year is the season's, else its first episode's.
+ * the show's; the year is the season's, else its first episode's, from first or else from the
+ * season's firstEpisodeYear, which an older server leaves out.
  */
 export const seasonSub = (se: Item, episodes: number, typical?: number, first?: Item) =>
   join(
     runtime(se.metadata?.runtimeMinutes ?? typical),
     episodes && plural(episodes, "episode"),
-    yearOf(se.metadata?.releaseDate) || yearOf(first?.metadata?.releaseDate),
+    yearOf(se.metadata?.releaseDate) || yearOf(first?.metadata?.releaseDate) || se.firstEpisodeYear,
   );
 
 /** An episode's subline on its own show's or season's pages: "28m · Oct 31, 1999". */

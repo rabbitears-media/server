@@ -428,3 +428,29 @@ func TestKidsContentIsShownAudienceKids(t *testing.T) {
 		}
 	}
 }
+
+func TestFirstEpisodeYears(t *testing.T) {
+	r, tv, _ := setup(t)
+	show := mustCreate(t, r, &item.Item{LibraryID: tv, Kind: item.Show, Path: "/tv/Lost", ParsedTitle: "Lost"})
+	s1 := mustCreate(t, r, &item.Item{LibraryID: tv, ParentID: &show.ID, Kind: item.Season, ParsedTitle: "Season 1", SeasonNumber: new(1)})
+	s2 := mustCreate(t, r, &item.Item{LibraryID: tv, ParentID: &show.ID, Kind: item.Season, ParsedTitle: "Season 2", SeasonNumber: new(2)})
+	s3 := mustCreate(t, r, &item.Item{LibraryID: tv, ParentID: &show.ID, Kind: item.Season, ParsedTitle: "Season 3", SeasonNumber: new(3)})
+	dated := func(season *item.Item, n int, date string) {
+		ep := mustCreate(t, r, &item.Item{LibraryID: tv, ParentID: &season.ID, Kind: item.Episode, ParsedTitle: "Ep", EpisodeNumber: new(n)})
+		if date == "" {
+			return
+		}
+		if err := r.SetMetadata(&item.Metadata{ItemID: ep.ID, Status: item.Matched, ReleaseDate: date}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Season 1's first episode is its lowest numbered, made last; season 2's first has no date.
+	dated(s1, 2, "2005-09-21")
+	dated(s1, 1, "2004-09-22")
+	dated(s2, 1, "")
+	dated(s2, 2, "2006-10-04")
+	got, err := r.FirstEpisodeYears([]uid.ID{show.ID, s1.ID, s2.ID, s3.ID})
+	if err != nil || len(got) != 1 || got[s1.ID] != 2004 {
+		t.Fatalf("%v %v", got, err)
+	}
+}

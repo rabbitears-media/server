@@ -786,6 +786,34 @@ func (r *Repo) MetadataFor(ids []uid.ID) (map[uid.ID]*Metadata, error) {
 	return out, rows.Err()
 }
 
+// FirstEpisodeYears maps each season among ids to the year its shown
+// metadata's release date begins with on its first episode, by episode
+// number then id; a season whose first episode has none is left out.
+func (r *Repo) FirstEpisodeYears(ids []uid.ID) (map[uid.ID]int, error) {
+	out := map[uid.ID]int{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	in, args := db.In(ids)
+	rows, err := r.d.Query(`SELECT id, CAST(substr(d, 1, 4) AS INTEGER) FROM (SELECT se.id, (SELECT md.release_date FROM item ep
+			LEFT JOIN shown_metadata md ON md.item_id = ep.id WHERE ep.parent_id = se.id AND +ep.kind = 'episode'
+			ORDER BY ep.episode_number, ep.id LIMIT 1) AS d
+		FROM item se WHERE se.kind = 'season' AND se.id IN `+in+`) WHERE d GLOB '[0-9][0-9][0-9][0-9]*'`, args...)
+	if err != nil {
+		return nil, db.Wrap(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id uid.ID
+		var year int
+		if err := rows.Scan(&id, &year); err != nil {
+			return nil, db.Wrap(err)
+		}
+		out[id] = year
+	}
+	return out, rows.Err()
+}
+
 // ShowRef is the show a season or episode belongs to, with the title the show
 // itself shows.
 type ShowRef struct {

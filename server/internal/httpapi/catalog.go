@@ -313,6 +313,16 @@ func (s *Server) items(ctx context.Context, rows []*item.Item, admin bool) ([]ap
 	if err != nil {
 		return nil, err
 	}
+	var seasons []uid.ID
+	for _, it := range rows {
+		if it.Kind == item.Season {
+			seasons = append(seasons, it.ID)
+		}
+	}
+	years, err := s.svc.Items.Repo().FirstEpisodeYears(seasons)
+	if err != nil {
+		return nil, err
+	}
 	out := []api.Item{}
 	for _, it := range rows {
 		v, gs := toItem(it, metas[it.ID], admin), mapAll(genres[it.ID], toGenre)
@@ -320,6 +330,9 @@ func (s *Server) items(ctx context.Context, rows []*item.Item, admin bool) ([]ap
 		v.PosterUrl, v.BackdropUrl = optStr(art[it.ID].Poster), optStr(art[it.ID].Backdrop)
 		if sh, ok := shows[it.ID]; ok {
 			v.ShowId, v.ShowTitle = &sh.ID, &sh.Title
+		}
+		if y, ok := years[it.ID]; ok {
+			v.FirstEpisodeYear = &y
 		}
 		out = append(out, v)
 	}

@@ -1,20 +1,22 @@
-// A show's page: what Play starts (playTarget), Shuffle, the More menu, then its seasonal rows,
-// cast and crew, and its seasons.
+// A show's page: what Play starts (the server's next episode), Shuffle, the More menu, then its
+// seasonal rows, cast and crew, and its seasons. It reads episodes only to shuffle, and the
+// first season's to play again a show watched through.
 import { Link, useParams } from "react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ok } from "@rabbit-ears/core";
+import { ok, type Schemas } from "@rabbit-ears/core";
 import { artKey } from "@rabbit-ears/core/artwork";
 import {
   epCode,
+  episodesOf,
   epTitle,
   inProgress,
   itemOf,
   oneShowProgress,
-  playTarget,
   seasonStep,
   seasonsOf,
+  showSeasons,
   title,
-  watchStates,
+  watchState,
   type Item,
 } from "@rabbit-ears/core/data";
 import { resumeHref } from "@rabbit-ears/core/editions";
@@ -33,6 +35,10 @@ import { ContainerWatchToggle } from "../components/watch-toggle";
 import { shownScope } from "../live";
 import { useSession } from "../session";
 
+/** The episodes of a season the profile may see. */
+const episodeCount = (p: Schemas["ShowProgress"], seasonId: string) =>
+  p.seasonProgress?.find((x) => x.seasonId === seasonId)?.episodes ?? 0;
+
 export default function ShowPage() {
   const id = useParams().id!;
   const session = useSession();
@@ -40,26 +46,30 @@ export default function ShowPage() {
   const { data } = useSuspenseQuery({
     queryKey: ["show", id],
     queryFn: async () => {
-      const [s, t, ws, progress, cr, allowed] = await Promise.all([
+      const [s, seasons, progress, cr, allowed] = await Promise.all([
         itemOf(session, id, "show"),
-        seasonsOf(session, id),
-        watchStates(session, id),
+        showSeasons(session, id),
         oneShowProgress(session, id),
         ok(api.GET("/items/{itemId}/credits", { params: { path: { itemId: id } } })),
         allowedFor(session, id),
       ]);
-      return { s, t, ws, progress, cr, allowed };
+      // With none next but episodes to see, every one is watched: Play starts the first again.
+      const first = seasons.find((se) => episodeCount(progress, se.id));
+      const nextId =
+        progress.nextEpisodeId ?? (first && (await episodesOf(session, first.id))[0]?.id);
+      const [next, w] = nextId
+        ? await Promise.all([itemOf(session, nextId, "episode"), watchState(session, nextId)])
+        : [];
+      return { s, seasons, progress, cr, allowed, next, w };
     },
-    meta: {
-      watch: (d: { s: Item; t: { episodes: Map<string, Item[]> } }) =>
-        shownScope([d.s, ...[...d.t.episodes.values()].flat()]),
-    },
+    meta: { watch: (d: { s: Item }) => shownScope([d.s]) },
   });
-  const { s, t, ws, progress, cr, allowed } = data;
-  const eps = [...t.episodes.values()].flat();
-  const target = playTarget(eps, ws, t.seasons);
-  const next = target?.episode;
-  const w = next && ws.get(next.id);
+  const { s, seasons, progress, cr, allowed, next, w } = data;
+  const shuffle = async () =>
+    [...(await seasonsOf(session, id)).episodes.values()]
+      .flat()
+      .filter((e) => !e.unavailable)
+      .map((e) => ({ id: e.id, title: join(title(s), epCode(e), epTitle(e)) }));
 
   const page = (tg?: WatchTogether) => (
     <>
@@ -70,7 +80,7 @@ export default function ShowPage() {
           <Headline name={title(s)} year={s.parsedYear} rating={s.metadata?.contentRating} />
           <Meta>
             {runtime(s.metadata?.runtimeMinutes)}
-            {t.seasons.length ? plural(t.seasons.length, "season") : undefined}
+            {seasons.length ? plural(seasons.length, "season") : undefined}
             {s.genres?.map((g) => g.name).join(", ")}
             {next && inProgress(w) && (
               <span className="amber">
@@ -84,19 +94,13 @@ export default function ShowPage() {
               next && (
                 <PlayLink
                   to={resumeHref(next.id, w)}
-                  label={target.resume ? "Resume" : "Play"}
+                  label={inProgress(w) ? "Resume" : "Play"}
                   together={tg}
                 />
               )
             }
             span={next && <PlaySpan head={epCode(next)} name={epTitle(next)} />}
-            shuffle={
-              <ShuffleButton
-                picks={eps
-                  .filter((e) => !e.unavailable)
-                  .map((e) => ({ id: e.id, title: join(title(s), epCode(e), epTitle(e)) }))}
-              />
-            }
+            shuffle={progress.episodes > 0 && <ShuffleButton picks={shuffle} />}
             watch={<ContainerWatchToggle ids={[s.id]} step={progress.watchStep ?? 0} />}
             fav={<FavoriteStar kind="show" id={s.id} />}
             more={
@@ -122,20 +126,17 @@ export default function ShowPage() {
       <section aria-label="Seasons">
         <h2 className="sec">Seasons</h2>
         <div className="strip">
-          {t.seasons.map((se) => {
-            const es = t.episodes.get(se.id) ?? [];
-            return (
-              <Link className="poster season" to={`/season/${se.id}`} key={se.id}>
-                <Art id={se.id} src={artKey(se)} kind="show" cls="p">
-                  <WatchDot step={seasonStep(progress, se.id)} />
-                </Art>
-                <b>{seasonName(se)}</b>
-                <span className="sub">
-                  {seasonSub(se, es.length, s.metadata?.runtimeMinutes, es[0])}
-                </span>
-              </Link>
-            );
-          })}
+          {seasons.map((se) => (
+            <Link className="poster season" to={`/season/${se.id}`} key={se.id}>
+              <Art id={se.id} src={artKey(se)} kind="show" cls="p">
+                <WatchDot step={seasonStep(progress, se.id)} />
+              </Art>
+              <b>{seasonName(se)}</b>
+              <span className="sub">
+                {seasonSub(se, episodeCount(progress, se.id), s.metadata?.runtimeMinutes)}
+              </span>
+            </Link>
+          ))}
         </div>
       </section>
     </>

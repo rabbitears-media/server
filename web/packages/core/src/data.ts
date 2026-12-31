@@ -177,9 +177,13 @@ export const episodesOf = async (ctx: ViewerCtx, seasonId: string) =>
     (a, b) => ascending(a.episodeNumber, b.episodeNumber) || byId(a, b),
   );
 
+/** A show's seasons in play order, specials last, without their episodes. */
+export const showSeasons = async (ctx: ViewerCtx, showId: string) =>
+  (await items(ctx.api, { kind: "season", parentId: showId })).sort(specialsLast);
+
 /** A show's seasons, specials last, and each one's episodes. */
 export async function seasonsOf(ctx: ViewerCtx, showId: string) {
-  const seasons = (await items(ctx.api, { kind: "season", parentId: showId })).sort(specialsLast);
+  const seasons = await showSeasons(ctx, showId);
   const eps = await Promise.all(seasons.map((s) => episodesOf(ctx, s.id)));
   return { seasons, episodes: new Map(seasons.map((s, i) => [s.id, eps[i]])) };
 }

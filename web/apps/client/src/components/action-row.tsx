@@ -69,23 +69,28 @@ export function PlayLink({
   );
 }
 
-/** Shuffle: an icon alone, whose press draws a run from picks and plays its first; none without picks. */
-export function ShuffleButton({ picks }: { picks: Pick[] }) {
+/**
+ * Shuffle: an icon alone, whose press draws a run from picks, read on the press when a function,
+ * and plays its first; none with no picks.
+ */
+export function ShuffleButton({ picks }: { picks: Pick[] | (() => Promise<Pick[]>) }) {
   const navigate = useNavigate();
-  if (!picks.length) return null;
+  if (Array.isArray(picks) && !picks.length) return null;
+  const shuffle = async () => {
+    try {
+      const to = startRun(typeof picks === "function" ? await picks() : picks);
+      if (to) void navigate(to);
+    } catch (x) {
+      toast(messageOf(x));
+    }
+  };
   return (
     <button
       className="btn s ico"
       type="button"
       aria-label="Shuffle"
       title="Shuffle"
-      onClick={() => {
-        try {
-          void navigate(startRun(picks)!);
-        } catch (x) {
-          toast(messageOf(x));
-        }
-      }}
+      onClick={() => void shuffle()}
     >
       <Icon name="shuffle" size={16} />
     </button>
