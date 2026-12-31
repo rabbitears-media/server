@@ -3,7 +3,7 @@ import { createApi, type Schemas } from "@rabbit-ears/core";
 import { calls, json, mockFetch, until } from "@rabbit-ears/core/test-support";
 import { uid } from "@rabbit-ears/core/uid";
 import type { Handover, Output, RemoteHooks } from "../remote-output";
-import { castPossible, castSdk, chromecast, type CastSdk } from "./chromecast";
+import { castPossible, castSdk, chromecast, SDK_WAIT_MS, type CastSdk } from "./chromecast";
 import { CAST_APP_ID, CAST_DRIFT_MS, NS } from "./sender";
 
 type Stream = Schemas["PlaybackStream"];
@@ -369,6 +369,53 @@ describe("the Chromecast output", () => {
 });
 
 describe("castSdk", () => {
+  const scripts = () => document.head.querySelectorAll("script[src*='cast_sender']");
+  const win = () =>
+    ({ document }) as unknown as Window & { __onGCastApiAvailable?: (y: boolean) => void };
+  afterEach(() => scripts().forEach((x) => x.remove()));
+
+  it("tries again on the next press after the script fails to load", async () => {
+    const w = win();
+    const first = castSdk(w);
+    scripts()[0].dispatchEvent(new Event("error"));
+    expect(await first).toBeUndefined();
+    expect(scripts()).toHaveLength(0);
+    const again = castSdk(w);
+    expect(again).not.toBe(first);
+    expect(scripts()).toHaveLength(1);
+    scripts()[0].dispatchEvent(new Event("error"));
+    expect(await again).toBeUndefined();
+  });
+
+  it("tries again after the SDK says it is unavailable", async () => {
+    const w = win();
+    const first = castSdk(w);
+    w.__onGCastApiAvailable!(false);
+    expect(await first).toBeUndefined();
+    expect(scripts()).toHaveLength(0);
+    const again = castSdk(w);
+    expect(again).not.toBe(first);
+    w.__onGCastApiAvailable!(false);
+    expect(await again).toBeUndefined();
+  });
+
+  it("gives up on an SDK that never answers, and tries again on the next press", async () => {
+    vi.useFakeTimers();
+    try {
+      const w = win();
+      const first = castSdk(w);
+      await vi.advanceTimersByTimeAsync(SDK_WAIT_MS);
+      expect(await first).toBeUndefined();
+      expect(scripts()).toHaveLength(0);
+      const again = castSdk(w);
+      expect(again).not.toBe(first);
+      w.__onGCastApiAvailable!(false);
+      expect(await again).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("loads the sender SDK once and sets the receiver", async () => {
     const setOptions = vi.fn();
     const w = {

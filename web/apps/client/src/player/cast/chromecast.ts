@@ -77,13 +77,28 @@ type CastWindow = Window & {
 export const castPossible = (win: { isSecureContext: boolean }, appId = CAST_APP_ID) =>
   appId !== "REPLACE_ME" && win.isSecureContext && "chrome" in win;
 
+/** How long the SDK may take to answer once its script has loaded. */
+export const SDK_WAIT_MS = 10_000;
+
 let loading: Promise<CastSdk | undefined> | undefined;
-/** Loads the sender SDK once per page and sets the receiver; undefined where it cannot cast. */
+/**
+ * Loads the sender SDK once per page and sets the receiver; undefined where it cannot cast.
+ * A failure is not kept: the next press tries again.
+ */
 export function castSdk(win: Window = window): Promise<CastSdk | undefined> {
   return (loading ??= new Promise((resolve) => {
     const w = win as CastWindow;
+    const script = win.document.createElement("script");
+    const fail = () => {
+      clearTimeout(timer);
+      script.remove();
+      loading = undefined;
+      resolve(undefined);
+    };
+    const timer = setTimeout(fail, SDK_WAIT_MS);
     w.__onGCastApiAvailable = (yes) => {
-      if (!yes || !w.cast || !w.chrome) return resolve(undefined);
+      if (!yes || !w.cast || !w.chrome) return fail();
+      clearTimeout(timer);
       // Resuming a saved session would have a later page load the SDK unasked.
       w.cast.framework.CastContext.getInstance().setOptions({
         receiverApplicationId: CAST_APP_ID,
@@ -91,9 +106,8 @@ export function castSdk(win: Window = window): Promise<CastSdk | undefined> {
       });
       resolve({ framework: w.cast.framework, media: w.chrome.cast.media });
     };
-    const script = win.document.createElement("script");
     script.src = SDK_URL;
-    script.onerror = () => resolve(undefined);
+    script.onerror = fail;
     win.document.head.append(script);
   }));
 }
