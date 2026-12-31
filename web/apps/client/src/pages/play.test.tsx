@@ -665,6 +665,20 @@ describe("chapters", () => {
     act(() => void bar.dispatchEvent(new MouseEvent("pointerleave")));
     expect([pv.hidden, seg.hidden]).toEqual([true, true]);
   });
+
+  it("moves the preview card without drawing the player again", async () => {
+    await playing(three);
+    const bar = document.querySelector<HTMLElement>(".seek")!;
+    bar.getBoundingClientRect = () => ({ left: 0, width: 1000 }) as DOMRect;
+    const hover = (x: number) =>
+      act(() => void bar.dispatchEvent(new MouseEvent("pointermove", { clientX: x })));
+    hover(250);
+    const drawn = vi.mocked(qualityMenu).mock.calls.length;
+    hover(300);
+    hover(800);
+    expect(document.querySelector(".pv")!.textContent).toBe("13:20Ending");
+    expect(vi.mocked(qualityMenu).mock.calls.length).toBe(drawn);
+  });
 });
 
 describe("what comes next", () => {

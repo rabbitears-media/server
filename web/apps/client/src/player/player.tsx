@@ -48,7 +48,7 @@ import {
 import { deviceSnapshot, hlsLibrarySupported, keepVolume } from "./device";
 import { movedTo } from "./handoff";
 import { useLifetime } from "./lifetime";
-import { barAt, playhead } from "./bar";
+import { barAt, hoverStore, playhead, type Hover } from "./bar";
 import { LONG_PAUSE_MS, Playback, srtToVtt } from "./playback";
 import { START_WINDOW_MS, watchStart } from "./start-watch";
 import {
@@ -272,6 +272,37 @@ function playAudioIn(video: HTMLVideoElement, lang: string | undefined) {
 /** Subscribes to nothing, so a faded-out clock is not drawn. */
 const still = () => () => {};
 
+/** The seek bar's highlight of the chapter under the pointer. */
+function SeekSegment({ hover }: { hover: ReturnType<typeof hoverStore> }) {
+  const { seg } = useSyncExternalStore(hover.subscribe, hover.get);
+  return <div className="seg" hidden={!seg} style={seg} />;
+}
+
+/** The card above the seek bar: the frame, time and chapter under the pointer. */
+function PreviewCard({
+  hover,
+  img,
+}: {
+  hover: ReturnType<typeof hoverStore>;
+  img: RefObject<HTMLImageElement | null>;
+}) {
+  const { card: pv } = useSyncExternalStore(hover.subscribe, hover.get);
+  return (
+    <div className="pv" hidden={!pv} style={pv ? { left: `${pv.left}px` } : undefined}>
+      <img
+        ref={img}
+        alt=""
+        hidden={!pv?.ratio}
+        style={pv?.ratio ? { aspectRatio: pv.ratio } : undefined}
+      />
+      <div className="pvcap">
+        <span>{pv?.time}</span>
+        <span className="sub">{pv?.chapter}</span>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The chapter line, clock and seek bar: the only controls drawn again as the video plays, and not
  * while the controls are faded out.
@@ -285,7 +316,7 @@ function Timeline({
   trigger,
   menu,
   seekRef,
-  seg,
+  hover,
   card,
   ctl,
 }: {
@@ -297,7 +328,7 @@ function Timeline({
   trigger: RefObject<HTMLButtonElement | null>;
   menu: (el: HTMLDivElement | null) => void;
   seekRef: RefObject<HTMLDivElement | null>;
-  seg?: { left: string; width: string };
+  hover: ReturnType<typeof hoverStore>;
   card: ReactNode;
   ctl: RefObject<Ctl | undefined>;
 }) {
@@ -340,7 +371,7 @@ function Timeline({
       aria-valuenow={Math.round(at)}
       aria-valuetext={`${clock(at)} of ${clock(d)}`}
     >
-      <div className="seg" hidden={!seg} style={seg} />
+      <SeekSegment hover={hover} />
       <div className="fill" style={{ width: pct }} />
       {chaptered
         ? chs
@@ -507,13 +538,7 @@ export function Player({
   const [pnote, setPnote] = useState<ReactNode>();
   const [upnext, setUpnext] = useState<{ n: number; auto: boolean }>();
   const [segment, setSegment] = useState<Segment>();
-  const [pv, setPv] = useState<{
-    left: number;
-    time: string;
-    chapter: string;
-    ratio?: string;
-  }>();
-  const [seg, setSeg] = useState<{ left: string; width: string }>();
+  const [hover] = useState(hoverStore);
   const hold = useHoldCard();
   const [ask, setAsk] = useState<Ask>();
   const [onAir, setOnAir] = useState(live?.pb.onAir);
@@ -1056,20 +1081,24 @@ export function Player({
         frameWanted = frame;
         loadFrame();
       }
+      let seg: Hover["seg"];
       if (chaptered && d) {
         const i = chapterIndex(chs, v.ms);
         const from = i < 0 ? 0 : chs[i].startMs;
         const to = chs[i + 1]?.startMs ?? d;
-        setSeg({ left: `${(from / d) * 100}%`, width: `${((to - from) / d) * 100}%` });
+        seg = { left: `${(from / d) * 100}%`, width: `${((to - from) / d) * 100}%` };
       }
-      setPv({
-        left: v.left,
-        time: clock(v.ms / 1000),
-        chapter: chapterAt(chs, v.ms) ?? "",
-        ratio: pf ? `${pf.width} / ${pf.height}` : undefined,
+      hover.set({
+        seg,
+        card: {
+          left: v.left,
+          time: clock(v.ms / 1000),
+          chapter: chapterAt(chs, v.ms) ?? "",
+          ratio: pf ? `${pf.width} / ${pf.height}` : undefined,
+        },
       });
     };
-    const hidePreview = () => (setSeg(undefined), setPv(undefined));
+    const hidePreview = () => hover.set({});
     if (!live) {
       seek.addEventListener("pointermove", (ev) => preview(ev.clientX), listen);
       seek.addEventListener("pointerleave", () => dragging || hidePreview(), listen);
@@ -1472,20 +1501,6 @@ export function Player({
   };
   const behind = profile.skipBackSeconds ?? 10;
   const ahead = profile.skipForwardSeconds ?? 10;
-  const pvCard = (
-    <div className="pv" hidden={!pv} style={pv ? { left: `${pv.left}px` } : undefined}>
-      <img
-        ref={pvImg}
-        alt=""
-        hidden={!pv?.ratio}
-        style={pv?.ratio ? { aspectRatio: pv.ratio } : undefined}
-      />
-      <div className="pvcap">
-        <span>{pv?.time}</span>
-        <span className="sub">{pv?.chapter}</span>
-      </div>
-    </div>
-  );
   return (
     <div ref={root} className={`player${idle ? " idle" : ""}`}>
       <video ref={videoRef} playsInline preload="auto" />
@@ -1556,8 +1571,8 @@ export function Player({
             trigger={triggers.chapters}
             menu={menuRef("chapters")}
             seekRef={seekRef}
-            seg={seg}
-            card={pvCard}
+            hover={hover}
+            card={<PreviewCard hover={hover} img={pvImg} />}
             ctl={ctl}
           />
           <div className="r2">

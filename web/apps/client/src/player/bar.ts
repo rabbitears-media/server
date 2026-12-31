@@ -32,3 +32,25 @@ export function playhead(first: Bar) {
     },
   };
 }
+
+/** What the seek bar shows under the pointer, held outside the player so a hover draws only it. */
+export type Hover = {
+  card?: { left: number; time: string; chapter: string; ratio?: string };
+  seg?: { left: string; width: string };
+};
+
+export function hoverStore() {
+  let at: Hover = {};
+  const subs = new Set<() => void>();
+  return {
+    get: () => at,
+    subscribe(f: () => void) {
+      subs.add(f);
+      return () => void subs.delete(f);
+    },
+    set(next: Hover) {
+      at = next;
+      subs.forEach((f) => f());
+    },
+  };
+}
