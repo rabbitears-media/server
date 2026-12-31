@@ -206,7 +206,6 @@ describe("a kid's Edit", () => {
     });
     await screen.findByRole("heading", { level: 2, name: "Edit Jason" });
     const allowed = document.querySelector<HTMLElement>(".allow")!;
-    expect(allowed.hidden).toBe(false);
     expect(await within(allowed).findByText("Up")).toBeTruthy();
     expect(within(allowed).getByText("Some Channel")).toBeTruthy();
 
@@ -216,6 +215,8 @@ describe("a kid's Edit", () => {
     );
     await userEvent.click(await within(allowed).findByRole("button", { name: "Add" }));
     await waitFor(() => expect(within(allowed).getByText("Elf")).toBeTruthy());
+    // One search of a movie and a show for the three keystrokes, not one each.
+    expect(calls.filter((c) => c.key === "GET /items")).toHaveLength(2);
     expect((within(allowed).getByRole("searchbox") as HTMLInputElement).value).toBe("");
     const loads = () =>
       calls.filter((c) => c.key === `GET /profiles/${uid(2)}/allowed-items`).length;
@@ -232,10 +233,12 @@ describe("a kid's Edit", () => {
     );
   });
 
-  it("says there are no allowed titles yet, and hides the list for a kid on ratings", async () => {
+  it("reads no allowed titles for a kid on ratings, and says there are none once Only titles I choose is picked", async () => {
     open(`/settings/household/kid/${uid(2)}`);
     await screen.findByRole("heading", { level: 2, name: "Edit Jason" });
-    expect(document.querySelector<HTMLElement>(".allow")!.hidden).toBe(true);
+    expect(document.querySelector(".allow")).toBeNull();
+    expect(calls.map((c) => c.key)).not.toContain(`GET /profiles/${uid(2)}/allowed-items`);
+    await userEvent.click(screen.getByRole("radio", { name: /Only titles I choose/ }));
     expect(await screen.findByText("No titles yet.")).toBeTruthy();
   });
 

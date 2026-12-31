@@ -10,6 +10,7 @@ import {
   TV_RATINGS,
   type Schemas,
 } from "@rabbit-ears/core";
+import { SEARCH_DEBOUNCE_MS } from "@rabbit-ears/core/copy";
 import { title } from "@rabbit-ears/core/data";
 import { ErrorLine, Field, Input, messageOf, useBusy } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
@@ -118,7 +119,7 @@ export function AddAdult() {
 }
 
 /** The titles a kid on an allow list may see, with a title search to add more. */
-function AllowList({ profileId, hidden }: { profileId: string; hidden: boolean }) {
+function AllowList({ profileId }: { profileId: string }) {
   const { api } = useSession();
   const [list, setList] = useState<{ id: string; label: string }[]>();
   const [found, setFound] = useState<Schemas["Item"][]>([]);
@@ -151,22 +152,30 @@ function AllowList({ profileId, hidden }: { profileId: string; hidden: boolean }
     return () => void (live = false);
   }, [api, profileId]);
 
-  const search = async (value: string) => {
-    setQ(value);
+  // The term waits out the typing; a new term or an add drops the search it replaces.
+  useEffect(() => {
     const mine = ++gen.current;
-    const term = value.trim();
-    // A kind each: episode titles are all "SxxExx" and would crowd the page.
-    const hits = term
-      ? (
-          await Promise.all(
-            (["movie", "show"] as const).map((kind) =>
-              ok(api.GET("/items", { params: { query: { q: term, kind, limit: 20 } } })),
-            ),
-          )
-        ).flatMap((p) => p.items)
-      : [];
-    if (mine === gen.current) setFound(hits);
-  };
+    const term = q.trim();
+    const t = setTimeout(
+      () => {
+        void (async () => {
+          // A kind each: episode titles are all "SxxExx" and would crowd the page.
+          const hits = term
+            ? (
+                await Promise.all(
+                  (["movie", "show"] as const).map((kind) =>
+                    ok(api.GET("/items", { params: { query: { q: term, kind, limit: 20 } } })),
+                  ),
+                )
+              ).flatMap((p) => p.items)
+            : [];
+          if (mine === gen.current) setFound(hits);
+        })().catch((e: unknown) => mine === gen.current && setErr(messageOf(e)));
+      },
+      term ? SEARCH_DEBOUNCE_MS : 0,
+    );
+    return () => clearTimeout(t);
+  }, [api, q]);
   const row = (key: string, label: string, action: string, on: () => Promise<unknown>) => (
     <li key={key}>
       <b>{label}</b>
@@ -180,7 +189,7 @@ function AllowList({ profileId, hidden }: { profileId: string; hidden: boolean }
     </li>
   );
   return (
-    <div className="allow" hidden={hidden}>
+    <div className="allow">
       <b>Allowed titles</b>
       <ul className="members">
         {list?.length === 0 ? <li className="sub">No titles yet.</li> : null}
@@ -196,7 +205,7 @@ function AllowList({ profileId, hidden }: { profileId: string; hidden: boolean }
         aria-label="Find a title to add"
         placeholder="Find a title"
         value={q}
-        onChange={(e) => void search(e.target.value)}
+        onChange={(e) => setQ(e.target.value)}
       />
       <ul className="members">
         {found.map((i) =>
@@ -367,7 +376,7 @@ export function KidForm({ kid }: { kid?: Schemas["Account"] }) {
         {radio("allow_list", "Only titles I choose", "Nothing shows until you add it.")}
       </fieldset>
       <p className="sub">Explicit songs are hidden from kids.</p>
-      {kid ? <AllowList profileId={kid.id} hidden={mode !== "allow_list"} /> : null}
+      {kid && mode === "allow_list" ? <AllowList profileId={kid.id} /> : null}
       <Row title="Require a PIN" text="Only you can set or change it.">
         <input
           type="checkbox"
