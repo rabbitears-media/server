@@ -168,6 +168,20 @@ describe("sign in", () => {
     await until(() => location.pathname === "/join/ABCD-2345");
   });
 
+  it("says so when a typed invite code is short, and goes on once it is whole", async () => {
+    renderApp("/", shell({ "GET /join/{code}": {} }), { token: null });
+    const u = userEvent.setup();
+    await u.click(await screen.findByText("Have an invite code?"));
+    await u.type(screen.getByLabelText("Invite code"), "abcd234");
+    await u.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("Enter all eight characters.")).toBeTruthy();
+    expect(location.pathname).toBe("/");
+    await u.type(screen.getByLabelText("Invite code"), "5");
+    await u.click(screen.getByRole("button", { name: "Continue" }));
+    await until(() => location.pathname === "/join/ABCD-2345");
+    expect(screen.queryByText("Enter all eight characters.")).toBeNull();
+  });
+
   it("accepts an invite, checking the password before it is sent", async () => {
     renderApp(
       "/join/ABCD-2345",

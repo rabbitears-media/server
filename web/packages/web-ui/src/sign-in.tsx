@@ -261,6 +261,7 @@ function Forgot(d: Common & { sent: () => void; back: () => void }) {
 /** Manual entry of an XXXX-XXXX code. */
 function InviteCode(d: Common & { invite: (code: string) => void }) {
   const [code, setCode] = useState("");
+  const [err, setErr] = useState<string>();
   return (
     <Frame brand={d.brand}>
       <form
@@ -268,6 +269,7 @@ function InviteCode(d: Common & { invite: (code: string) => void }) {
         onSubmit={(e) => {
           e.preventDefault();
           if (code.length === 9) d.invite(code);
+          else setErr("Enter all eight characters.");
         }}
       >
         <h1>Enter your invite code</h1>
@@ -278,9 +280,13 @@ function InviteCode(d: Common & { invite: (code: string) => void }) {
             maxLength={9}
             required
             value={code}
-            onChange={(e) => setCode(dashed(e.target.value))}
+            onChange={(e) => {
+              setCode(dashed(e.target.value));
+              setErr(undefined);
+            }}
           />
         </Field>
+        <ErrorLine message={err} />
         <Submit>Continue</Submit>
       </form>
     </Frame>
