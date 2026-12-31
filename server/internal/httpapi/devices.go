@@ -13,9 +13,12 @@ import (
 // ListDevices pages devices, optionally of one adult.
 func (s *Server) ListDevices(_ context.Context, r api.ListDevicesRequestObject) (api.ListDevicesResponseObject, error) {
 	repo := s.svc.Devices.Repo()
-	all, err := repo.List()
+	var all []*device.Device
+	var err error
 	if r.Params.AccountId != nil {
 		all, err = repo.ByAccount(*r.Params.AccountId)
+	} else {
+		all, err = repo.List()
 	}
 	if err != nil {
 		return nil, err
