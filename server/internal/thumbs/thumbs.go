@@ -78,11 +78,21 @@ func chapter(ctx context.Context, gen generator, position int, startMs, endMs in
 	if err := gen(ctx, SeekMs(position, startMs, endMs, false), out); err != nil {
 		return err
 	}
-	if l, err := MeanLuma(out); err == nil && l >= DarkLuma {
+	l, lerr := MeanLuma(out)
+	if lerr == nil && l >= DarkLuma {
 		return nil
 	}
-	// Keep whatever the retry produces; a dark scene beats no thumbnail.
-	return gen(ctx, SeekMs(position, startMs, endMs, true), out)
+	// Keep whatever the retry produces, else the first frame; a dark scene
+	// beats no thumbnail.
+	retry := out + ".retry.jpg"
+	if err := gen(ctx, SeekMs(position, startMs, endMs, true), retry); err != nil {
+		_ = os.Remove(retry)
+		if lerr == nil {
+			return nil
+		}
+		return err
+	}
+	return os.Rename(retry, out)
 }
 
 // ffmpegFrame picks the best of 48 frames after the seek point.

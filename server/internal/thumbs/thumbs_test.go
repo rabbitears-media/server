@@ -86,6 +86,32 @@ func TestDarkFrameRetriesLater(t *testing.T) {
 	}
 }
 
+// A failed retry, even one that clobbered its output first, leaves the dark
+// first frame as the thumbnail, and nothing else beside it.
+func TestFailedRetryKeepsTheDarkFrame(t *testing.T) {
+	n := 0
+	gen := func(_ context.Context, _ int64, out string) error {
+		n++
+		if n == 1 {
+			writeJPEG(t, out, 1)
+			return nil
+		}
+		_ = os.WriteFile(out, []byte("partial"), 0o600)
+		return context.DeadlineExceeded
+	}
+	dir := t.TempDir()
+	out := filepath.Join(dir, "c.jpg")
+	if err := chapter(context.Background(), gen, 1, 60000, 120000, out); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := MeanLuma(out); err != nil || l >= DarkLuma {
+		t.Errorf("lost the first frame: %v %v", l, err)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 1 {
+		t.Errorf("left %v", left)
+	}
+}
+
 func TestBrightFrameKeptFirstTime(t *testing.T) {
 	n := 0
 	gen := func(_ context.Context, _ int64, out string) error { n++; writeJPEG(t, out, 150); return nil }
