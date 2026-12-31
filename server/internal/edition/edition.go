@@ -377,6 +377,13 @@ func (r *Repo) Fold(into, from uid.ID) error {
 			`UPDATE OR IGNORE account_allow SET item_id = ?1 WHERE item_id = ?2`,
 			`UPDATE OR IGNORE favorite SET item_id = ?1 WHERE item_id = ?2`,
 			`UPDATE OR IGNORE collection_movie SET item_id = ?1 WHERE item_id = ?2`,
+			// A pick and an exclusion of one occasion never stand together.
+			`UPDATE OR IGNORE occasion_item SET item_id = ?1 WHERE item_id = ?2
+				AND occasion_id NOT IN (SELECT occasion_id FROM occasion_exclusion WHERE item_id = ?1)`,
+			`UPDATE OR IGNORE occasion_exclusion SET item_id = ?1 WHERE item_id = ?2
+				AND occasion_id NOT IN (SELECT occasion_id FROM occasion_item WHERE item_id = ?1)`,
+			`UPDATE playlist_progress SET item_id = ?1 WHERE item_id = ?2`,
+			`UPDATE collection_progress SET item_id = ?1 WHERE item_id = ?2`,
 			`UPDATE playlist_entry SET item_id = ?1 WHERE item_id = ?2`,
 			`UPDATE station_program SET item_id = ?1 WHERE item_id = ?2`,
 			`UPDATE station_loop SET item_id = ?1 WHERE item_id = ?2`,
