@@ -159,6 +159,7 @@ function setup(o: { answers?: boolean; start?: number; loads?: boolean; publicUr
   const endLocal = vi.fn(async () => {});
   const handover = (): Handover => ({
     api,
+    publicUrl: o.publicUrl ?? "https://media.example.com",
     start: { kind: "item", profileId: uid(2), itemId: uid(5), positionMs: 42_000 },
     title: "Pilot",
     subtitle: "S1 E1",
@@ -189,6 +190,8 @@ describe("the Chromecast output", () => {
     const c = setup();
     await until(() => c.hooks.available.mock.calls.length);
     expect(c.hooks.available).toHaveBeenCalledExactlyOnceWith(true);
+    // The session's health says it; the server is asked only when a cast starts.
+    expect(calls.some((x) => x.key === "GET /health")).toBe(false);
     expect(c.load).not.toHaveBeenCalled();
     c.context.requestSession.mockRejectedValueOnce("cancel");
     c.attached.pick();

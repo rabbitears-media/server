@@ -1251,6 +1251,7 @@ export function Player({
       const s = pb.stream;
       return {
         api,
+        publicUrl: session.health.publicUrl,
         start: live
           ? {
               kind: "station",

@@ -64,6 +64,8 @@ export interface Output {
 /** What the player hands a remote output, read when it is asked for. */
 export interface Handover {
   api: Api;
+  /** The server's public URL as the session's health holds it. */
+  publicUrl?: string;
   start: OutputStart;
   title: string;
   subtitle?: string;

@@ -123,12 +123,7 @@ export function chromecast(sdk: () => Promise<CastSdk | undefined> = castSdk): R
       let cast: ReturnType<typeof connect> | undefined;
       // Without the SDK no receiver is known, so the button shows wherever the receiver could
       // reach the server: only at an https public URL, as an https page may not fetch plain http.
-      void castApi(handover().api)
-        .health()
-        .then(
-          (h) => !disposed && hooks.available(serverBase(h.publicUrl) !== undefined),
-          () => {},
-        );
+      hooks.available(serverBase(handover().publicUrl) !== undefined);
       return {
         pick() {
           if (cast) return cast.pick();
