@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -333,6 +334,19 @@ func TestResetPasswordPrintsALink(t *testing.T) {
 		if err := resetPassword(args, &out); err == nil {
 			t.Errorf("%v: want an error", args)
 		}
+	}
+}
+
+// A database path that names no file is reported, not created.
+func TestResetPasswordLeavesAMissingDatabaseAlone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "typo.db")
+	t.Setenv("RABBIT_EARS_DB", path)
+	err := resetPassword([]string{"ada@example.test"}, &bytes.Buffer{})
+	if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), path) {
+		t.Fatalf("err = %v, want the missing file named", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the database was created: %v", err)
 	}
 }
 

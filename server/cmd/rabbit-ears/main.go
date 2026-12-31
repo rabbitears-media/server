@@ -342,6 +342,9 @@ func resetPassword(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if _, err := os.Stat(path); err != nil {
+		return err
+	}
 	d, err := db.Open(path)
 	if err != nil {
 		return err
