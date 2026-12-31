@@ -861,6 +861,34 @@ func (r *Repo) ShowsOf(ids []uid.ID) (map[uid.ID]ShowRef, error) {
 	return out, rows.Err()
 }
 
+// Titles maps each movie, show, season, episode and channel among ids to the
+// title the API shows for it: the shown metadata's title, else the parsed one
+// (a channel's is always the parsed one). Other ids are left out.
+func (r *Repo) Titles(ids []uid.ID) (map[uid.ID]string, error) {
+	out := map[uid.ID]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	in, args := db.In(ids)
+	rows, err := r.d.Query(`SELECT i.id, CASE i.kind WHEN 'channel' THEN i.parsed_title
+			ELSE COALESCE(NULLIF(md.title, ''), i.parsed_title) END
+		FROM item i LEFT JOIN shown_metadata md ON md.item_id = i.id
+		WHERE i.kind IN ('movie','show','season','episode','channel') AND i.id IN `+in, args...)
+	if err != nil {
+		return nil, db.Wrap(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id uid.ID
+		var title string
+		if err := rows.Scan(&id, &title); err != nil {
+			return nil, db.Wrap(err)
+		}
+		out[id] = title
+	}
+	return out, rows.Err()
+}
+
 // DeleteMetadata drops an item's remote row; its local row stays.
 func (r *Repo) DeleteMetadata(itemID uid.ID) error {
 	return db.InTx(r.d, func(tx db.DBTX) error {

@@ -1413,7 +1413,7 @@ paths:
       summary: A kid's manual allow list. An allowed show or season allows its episodes, an allowed YouTube channel its videos.
       responses:
         "200":
-          description: Allowed item IDs.
+          description: Allowed item IDs, with their titles.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AllowList" }
@@ -9176,6 +9176,17 @@ components:
         itemIds:
           type: array
           items: { $ref: "#/components/schemas/Id" }
+        titles:
+          type: array
+          description: The title of each allowed movie, show, season, episode and YouTube channel, in itemIds order. An id with no title of this kind is left out.
+          items: { $ref: "#/components/schemas/AllowedTitle" }
+
+    AllowedTitle:
+      type: object
+      required: [id, title]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        title: { type: string }
 
     FavoriteKind:
       type: string

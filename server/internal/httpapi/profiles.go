@@ -529,10 +529,23 @@ func (s *Server) ListAllowedItems(ctx context.Context, r api.ListAllowedItemsReq
 		return nil, err
 	}
 	ids, err := s.svc.Accounts.Repo().Allowed(r.ProfileId)
+	if err != nil {
+		return nil, err
+	}
 	if ids == nil {
 		ids = []uid.ID{}
 	}
-	return api.ListAllowedItems200JSONResponse{ItemIds: ids}, err
+	names, err := s.svc.Items.Repo().Titles(ids)
+	if err != nil {
+		return nil, err
+	}
+	titles := []api.AllowedTitle{}
+	for _, id := range ids {
+		if t, ok := names[id]; ok {
+			titles = append(titles, api.AllowedTitle{Id: id, Title: t})
+		}
+	}
+	return api.ListAllowedItems200JSONResponse{ItemIds: ids, Titles: &titles}, nil
 }
 
 // AllowItem adds an existing item to a kid's allow list.

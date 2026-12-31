@@ -5815,6 +5815,12 @@ export interface components {
         };
         AllowList: {
             itemIds: components["schemas"]["Id"][];
+            /** @description The title of each allowed movie, show, season, episode and YouTube channel, in itemIds order. An id with no title of this kind is left out. */
+            titles?: components["schemas"]["AllowedTitle"][];
+        };
+        AllowedTitle: {
+            id: components["schemas"]["Id"];
+            title: string;
         };
         /**
          * @description The kinds of item, and the collections and playlists, a profile favorites.
@@ -11300,7 +11306,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Allowed item IDs. */
+            /** @description Allowed item IDs, with their titles. */
             200: {
                 headers: {
                     [name: string]: unknown;

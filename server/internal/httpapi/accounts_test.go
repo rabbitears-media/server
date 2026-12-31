@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -488,6 +489,41 @@ func TestAllowListModeShowsOnlyChosenTitles(t *testing.T) {
 	got := ids(page.Items)
 	if len(got) != 4 || !got[c.r] || !got[c.kidShow] || !got[c.kidEp] || got[c.g] {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestAllowListCarriesTheTitlesOfWhatItAllows(t *testing.T) {
+	e := newEnv(t)
+	c := e.catalog()
+	tb := e.youtubeLibrary()
+	var k api.Account
+	e.expect(201, "POST", "/profiles", e.plain.token, map[string]any{"name": "Kid", "birthday": "2018-05-01", "filterMode": "allow_list"}, &k)
+	p := "/profiles/" + itoa(k.Id) + "/allowed-items"
+	var empty api.AllowList
+	e.expect(200, "GET", p, e.plain.token, nil, &empty)
+	if empty.Titles == nil || len(*empty.Titles) != 0 {
+		t.Fatalf("an empty list has an empty titles array: %+v", empty)
+	}
+	// The matched title wins over the parsed one; a channel shows its own; a
+	// video is no title of this kind and is left out.
+	e.expect(200, "PUT", "/items/"+itoa(c.g)+"/metadata", e.admin.token, map[string]any{"status": "matched", "title": "Gee", "contentRating": "G"}, nil)
+	want := map[uid.ID]string{c.g: "Gee", c.r: "R film", c.kidEp: "Kid show", tb.playlist: "Clockwork Corner"}
+	for id := range want {
+		e.expect(204, "PUT", p+"/"+itoa(id), e.plain.token, nil, nil)
+	}
+	e.expect(204, "PUT", p+"/"+itoa(tb.newer), e.plain.token, nil, nil)
+	var got api.AllowList
+	e.expect(200, "GET", p, e.plain.token, nil, &got)
+	if len(got.ItemIds) != 5 || got.Titles == nil || len(*got.Titles) != 4 {
+		t.Fatalf("%+v", got)
+	}
+	for i, tt := range *got.Titles {
+		if want[tt.Id] != tt.Title {
+			t.Errorf("title %d: %+v", i, tt)
+		}
+		if i > 0 && bytes.Compare((*got.Titles)[i-1].Id[:], tt.Id[:]) >= 0 {
+			t.Errorf("titles are not in itemIds order: %+v", *got.Titles)
+		}
 	}
 }
 
