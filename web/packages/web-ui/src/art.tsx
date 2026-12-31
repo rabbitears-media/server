@@ -4,7 +4,7 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { serverUrl, type Schemas } from "@rabbit-ears/core";
 import { color } from "@rabbit-ears/core/data";
-import type { PlaceholderKind } from "@rabbit-ears/core/artwork";
+import { artAtWidth, type PlaceholderKind } from "@rabbit-ears/core/artwork";
 import { Icon } from "./icon";
 import type { LucideIconName } from "./lucide-icons.gen";
 
@@ -24,6 +24,44 @@ const PLACEHOLDERS: Record<PlaceholderKind, LucideIconName> = {
   station: "radio",
   collection: "layers",
   person: "user",
+};
+
+/**
+ * The widest each size class shows, in CSS pixels; a class not listed shows its image whole. A
+ * fluid grid's column is under twice its minimum.
+ */
+const SHOWN: Record<string, number> = {
+  th: 24,
+  sq36: 36,
+  sq40: 40,
+  mini: 64,
+  face: 88,
+  thumb: 96,
+  poster160: 160,
+  avatar160: 160,
+  thumb200: 200,
+  face200: 200,
+  poster220: 220,
+  sq240: 240,
+  p: 300,
+  w: 300,
+  sq: 316,
+  sq360: 360,
+  v: 460,
+  still: 480,
+  v480: 480,
+  st: 520,
+};
+
+/** The web client is served by the server it calls, so that server makes the copies it asks for. */
+const SAME_SERVER = { features: ["artwork-width"] };
+
+/** path for a tile of size class cls: the narrowest copy that still fills it on this screen. */
+const sizedFor = (path: string | undefined, cls: string) => {
+  const shown = SHOWN[cls.split(" ")[0]];
+  return shown
+    ? artAtWidth(path, Math.ceil(shown * (globalThis.devicePixelRatio || 1)), SAME_SERVER)
+    : path;
 };
 
 const reducedMotion = () =>
@@ -84,7 +122,7 @@ export function Art({
   exposed?: boolean;
   children?: ReactNode;
 }) {
-  const { img, painted, ph } = useArt(src);
+  const { img, painted, ph } = useArt(sizedFor(src, cls));
   return (
     <div
       className={`art ${cls}${painted ? " painted" : ""}`}

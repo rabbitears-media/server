@@ -1,4 +1,5 @@
 // Which image a tile shows, and which placeholder stands in until it loads or when there is none.
+import type { Schemas } from "./api";
 
 export type PlaceholderKind =
   | "movie"
@@ -36,3 +37,21 @@ export const artKey = (
   i: { kind: string; posterUrl?: string; backdropUrl?: string },
   wide = false,
 ): string | undefined => artOf(wide && i.kind !== "episode" ? i.backdropUrl : i.posterUrl);
+
+/** The widths getArtwork makes a narrower copy at, for a server listing artwork-width. */
+export const ART_WIDTHS = [185, 342, 780] as const;
+
+/**
+ * The image url names, for a slot px device pixels wide: getArtwork's narrowest copy at least that
+ * wide when health lists artwork-width, else url. Only getArtwork's addresses take a width.
+ */
+export function artAtWidth(
+  url: string | undefined,
+  px: number,
+  health: Pick<Schemas["Health"], "features"> | undefined,
+): string | undefined {
+  if (!url?.includes("/api/v2/artwork/") || !health?.features?.includes("artwork-width"))
+    return url;
+  const w = ART_WIDTHS.find((w) => w >= px);
+  return w ? `${url}?width=${w}` : url;
+}
