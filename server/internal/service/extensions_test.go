@@ -28,6 +28,7 @@ type fakeExtension struct {
 	manifest map[string]any
 	raw      string // served instead of the manifest when set
 	status   int
+	refusal  string // the register answer's body, when set
 	bodies   []map[string]string
 	// onRegister, when set, runs as the register call arrives.
 	onRegister func()
@@ -65,6 +66,7 @@ func newFakeExtension(t *testing.T) *fakeExtension {
 				http.Redirect(w, r, "/elsewhere", f.status)
 			default:
 				w.WriteHeader(f.status)
+				_, _ = w.Write([]byte(f.refusal))
 			}
 		default:
 			t.Errorf("unexpected request %s", r.URL.Path)
@@ -244,6 +246,27 @@ func TestCreateUndoesEverythingWhenRefused(t *testing.T) {
 			}
 			if e, k, h := f.counts(); e != 0 || k != 0 || h != 0 {
 				t.Fatalf("%d extensions, %d keys, %d webhooks remain", e, k, h)
+			}
+		})
+	}
+}
+
+// The admin reads the message of the extension's refusal, cut to a
+// bounded length, and the status alone when it gave none.
+func TestCreateRelaysTheRefusalMessage(t *testing.T) {
+	long := strings.Repeat("é", 1000)
+	for name, tc := range map[string]struct{ body, want string }{
+		"message":  {`{"code":"conflict","message":"Revoked; add it again with its new code."}`, "the extension refused the registration: status 409: Revoked; add it again with its new code."},
+		"long":     {`{"message":"` + long + `"}`, "the extension refused the registration: status 409: " + strings.Repeat("é", 300) + "…"},
+		"none":     {"", "the extension refused the registration: status 409"},
+		"empty":    {`{"code":"conflict","message":" "}`, "the extension refused the registration: status 409"},
+		"not json": {"<html>nope</html>", "the extension refused the registration: status 409"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newExtFixture(t)
+			f.ext.status, f.ext.refusal = 409, tc.body
+			if _, err := f.create(); !errors.Is(err, service.ErrExtensionRefused) || err.Error() != tc.want {
+				t.Fatalf("got %v, want %q", err, tc.want)
 			}
 		})
 	}

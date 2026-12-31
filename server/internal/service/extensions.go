@@ -250,12 +250,24 @@ func (s *ExtensionService) register(ctx context.Context, url string, body map[st
 		return fmt.Errorf("%w: %w", ErrExtensionUnreachable, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		var refusal struct{ Message string }
+		_ = json.Unmarshal(answer, &refusal)
+		why := []rune(strings.TrimSpace(refusal.Message))
+		if len(why) > maxRefusal {
+			why = append(why[:maxRefusal], '…')
+		}
+		if len(why) > 0 {
+			return fmt.Errorf("%w: status %d: %s", ErrExtensionRefused, resp.StatusCode, string(why))
+		}
 		return fmt.Errorf("%w: status %d", ErrExtensionRefused, resp.StatusCode)
 	}
 	return nil
 }
+
+// maxRefusal is the most of an extension's refusal message the admin reads.
+const maxRefusal = 300
 
 // remove deletes an extension with its key and webhook, and stops the
 // webhook's deliveries once that commits.
