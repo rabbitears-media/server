@@ -226,6 +226,31 @@ func TestExactKindsAreAllAClientHears(t *testing.T) {
 	}
 }
 
+// The library list every profile reads changes when a library is created,
+// renamed or deleted.
+func TestLibraryChangesAreHeard(t *testing.T) {
+	e := newEnv(t)
+	at := e.cursor(e.plain.token)
+	const library = "&exact=true&kinds=library"
+	heard := func(what string, id uid.ID) {
+		t.Helper()
+		if got := e.heard(e.plain.token, &at, library); len(got) != 1 || got[0].Kind != api.EventKindLibrary || got[0].LibraryId == nil || *got[0].LibraryId != id {
+			t.Fatalf("%s: %+v", what, got)
+		}
+	}
+	var lib api.Library
+	e.expect(201, "POST", "/libraries", e.admin.token, map[string]any{"name": "Films", "kind": "movies"}, &lib)
+	heard("create", lib.Id)
+	e.expect(200, "PUT", "/libraries/"+itoa(lib.Id), e.admin.token, map[string]any{"id": lib.Id, "name": "Movies", "kind": "movies"}, nil)
+	heard("replace", lib.Id)
+	e.expect(204, "DELETE", "/libraries/"+itoa(lib.Id), e.admin.token, nil, nil)
+	heard("delete", lib.Id)
+	e.expect(404, "DELETE", "/libraries/"+itoa(lib.Id), e.admin.token, nil, nil)
+	if got := e.heard(e.plain.token, &at, library); len(got) != 0 {
+		t.Fatalf("a delete that failed: %+v", got)
+	}
+}
+
 func TestEventsAreHeldUntilSomethingHappens(t *testing.T) {
 	e := newEnv(t)
 	e.svc.EventHold = 10 * time.Second

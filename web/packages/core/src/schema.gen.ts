@@ -9277,7 +9277,8 @@ export interface components {
          *     `opened`, `joined` or `ended`. playlist: `playlistId` or its
          *     entries or shares changed; without `playlistId`, the profile's
          *     playlists. library: a scan of `libraryId` finished having added,
-         *     updated or removed something in it, once per scan. household: the
+         *     updated or removed something in it, once per scan; or `libraryId`
+         *     was created, changed or deleted. household: the
          *     device household's profiles, a profile's preferences or profile
          *     offers changed, or the offers made to the profile. progress: the
          *     profile's progress through `playlistId` or `collectionId` moved or

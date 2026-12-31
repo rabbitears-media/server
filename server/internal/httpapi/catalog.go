@@ -13,6 +13,7 @@ import (
 	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/library"
+	"github.com/rabbitears-media/server/server/internal/live"
 	"github.com/rabbitears-media/server/server/internal/mediafile"
 	"github.com/rabbitears-media/server/server/internal/review"
 	"github.com/rabbitears-media/server/server/internal/service"
@@ -121,6 +122,7 @@ func (s *Server) CreateLibrary(ctx context.Context, r api.CreateLibraryRequestOb
 	if err := s.svc.Libraries.Repo().Create(&l, actor(ctx)); err != nil {
 		return nil, err
 	}
+	s.svc.Events.Publish(live.Event{Kind: live.Library, LibraryID: &l.ID})
 	v, err := s.library(caller(ctx), &l, true)
 	return api.CreateLibrary201JSONResponse(v), err
 }
@@ -179,13 +181,18 @@ func (s *Server) ReplaceLibrary(ctx context.Context, r api.ReplaceLibraryRequest
 	if err := s.svc.Libraries.Repo().Update(l, actor(ctx)); err != nil {
 		return nil, err
 	}
+	s.svc.Events.Publish(live.Event{Kind: live.Library, LibraryID: &l.ID})
 	v, err := s.library(caller(ctx), l, true)
 	return api.ReplaceLibrary200JSONResponse(v), err
 }
 
 // DeleteLibrary removes a library and everything scanned from it.
 func (s *Server) DeleteLibrary(_ context.Context, r api.DeleteLibraryRequestObject) (api.DeleteLibraryResponseObject, error) {
-	return api.DeleteLibrary204Response{}, s.svc.Libraries.Repo().Delete(r.LibraryId)
+	if err := s.svc.Libraries.Repo().Delete(r.LibraryId); err != nil {
+		return nil, err
+	}
+	s.svc.Events.Publish(live.Event{Kind: live.Library, LibraryID: &r.LibraryId})
+	return api.DeleteLibrary204Response{}, nil
 }
 
 // AddLibraryFolder attaches a root path; a path may belong to one library.
