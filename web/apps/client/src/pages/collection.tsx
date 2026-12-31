@@ -1,5 +1,6 @@
 // A movie collection (a TMDB franchise): what Play starts, its place in it, Shuffle, the More menu,
 // and its movies in order. Read-only; everyone sees it.
+import { useMemo } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ok, paged } from "@rabbit-ears/core";
@@ -39,8 +40,12 @@ export default function CollectionPage() {
             }),
           ),
         ).then(
+          // Held as an array, which a refetch shares where nothing changed; the Map is built below.
           async (movies) =>
-            [movies, await watchStates(session, { itemIds: movies.map((m) => m.id) })] as const,
+            [
+              movies,
+              [...(await watchStates(session, { itemIds: movies.map((m) => m.id) })).values()],
+            ] as const,
         ),
         getProgress(session, container).catch(() => undefined),
       ]);
@@ -54,7 +59,8 @@ export default function CollectionPage() {
       ],
     },
   });
-  const { c, movies, ws, progress } = data;
+  const { c, movies, progress } = data;
+  const ws = useMemo(() => new Map(data.ws.map((w) => [w.itemId, w])), [data.ws]);
   // The row Play starts: where progress is, else the first movie with a file.
   const resumes = continues(progress);
   const here = resumes ? movies.findIndex((m) => m.id === progress.itemId) : -1;

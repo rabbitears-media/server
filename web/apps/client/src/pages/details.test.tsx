@@ -1,6 +1,7 @@
 // The details pages of a movie, show, season, episode, video, collection and person, against a
 // mocked API: what each draws, what its Play does and which rows its More menu holds.
 import { act, screen, waitFor, within } from "@testing-library/react";
+import type { QueryClient } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
@@ -82,6 +83,15 @@ const openMore = async (u: ReturnType<typeof userEvent.setup>) => {
   await u.click(await screen.findByRole("button", { name: "More" }));
   return screen.getByRole("menu", { name: "More" });
 };
+/** Whether a refetch that answers the same leaves the query under key holding the very same data. */
+async function keptAcrossRefetch(client: QueryClient, key: unknown[]) {
+  const before = client.getQueryData(key);
+  const updates = client.getQueryState(key)!.dataUpdateCount;
+  await act(() => client.refetchQueries({ queryKey: key }));
+  expect(client.getQueryState(key)!.dataUpdateCount).toBe(updates + 1);
+  return client.getQueryData(key) === before;
+}
+
 const labels = (menu: HTMLElement) =>
   [...menu.querySelectorAll("[role^=menuitem]")].map((e) => e.textContent!.trim());
 
@@ -540,6 +550,12 @@ describe("show page", () => {
     await waitFor(() => expect(sent("POST /watch-together")).toEqual([{ itemId: uid(31) }]));
   });
 
+  it("keeps its data when a refetch answers the same", async () => {
+    const { client } = tv([ws(31, { positionMs: 60_000 })]);
+    await screen.findByRole("link", { name: "Resume" });
+    expect(await keptAcrossRefetch(client, ["show", uid(20)])).toBe(true);
+  });
+
   it("has no Play, Shuffle or Watch Together where no episode can play", async () => {
     const u = userEvent.setup();
     tv(
@@ -599,6 +615,12 @@ describe("season page", () => {
     expect(hrefOf("Play")).toBe(`/play/${uid(32)}`);
   });
 
+  it("keeps its data when a refetch answers the same", async () => {
+    const { client } = open([ws(31, { watched: true })]);
+    await screen.findByRole("link", { name: "Play" });
+    expect(await keptAcrossRefetch(client, ["season", uid(30)])).toBe(true);
+  });
+
   it("toggles by its own step in the show's progress", async () => {
     const u = userEvent.setup();
     open([], {
@@ -639,6 +661,12 @@ describe("episode page", () => {
         }),
       }),
     );
+
+  it("keeps its data when a refetch answers the same", async () => {
+    const { client } = open();
+    await screen.findByRole("link", { name: "Play" });
+    expect(await keptAcrossRefetch(client, ["episode", uid(31)])).toBe(true);
+  });
 
   it("draws its header, crumb and details, and lists the next episode as a card", async () => {
     open();
@@ -812,6 +840,12 @@ describe("collection page", () => {
         ...extra,
       }),
     );
+
+  it("keeps its data when a refetch answers the same", async () => {
+    const { client } = open({ [`GET ${P}/watch-state`]: page([ws(61, { watched: true })]) });
+    await screen.findByRole("link", { name: "Play" });
+    expect(await keptAcrossRefetch(client, ["collection", C])).toBe(true);
+  });
 
   it("lists its movies in order and plays the first with a file", async () => {
     open();

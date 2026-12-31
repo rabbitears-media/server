@@ -1,5 +1,6 @@
 // An episode's page: its still, Play or Resume, the More menu, its file's details, cast and
 // crew, and the episodes after and before it.
+import { useMemo } from "react";
 import { useParams } from "react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ok, type Schemas } from "@rabbit-ears/core";
@@ -68,14 +69,10 @@ export default function EpisodePage() {
       ]);
       const se = await itemOf(session, e.parentId!, "season");
       const sh = await itemOf(session, se.parentId!, "show");
-      const ws = new Map<string, WatchState>();
-      await Promise.all(
-        [e, rel.next, rel.previous].map(async (x) => {
-          if (!x) return;
-          const s = await watchState(session, x.id);
-          if (s) ws.set(x.id, s);
-        }),
-      );
+      // Held as an array, which a refetch shares where nothing changed; the Map is built below.
+      const ws = (
+        await Promise.all([e, rel.next, rel.previous].map((x) => x && watchState(session, x.id)))
+      ).filter((w): w is WatchState => !!w);
       return { e, fs, rel, cr, se, sh, ws };
     },
     meta: {
@@ -83,7 +80,8 @@ export default function EpisodePage() {
         shownScope([d.e, d.rel.next, d.rel.previous].filter((i): i is Item => !!i)),
     },
   });
-  const { e, fs, rel, cr, se, sh, ws } = data;
+  const { e, fs, rel, cr, se, sh } = data;
+  const ws = useMemo(() => new Map(data.ws.map((w) => [w.itemId, w])), [data.ws]);
   const tg = useWatchTogether(e.id);
   const f = fs[0];
   const w = ws.get(e.id);

@@ -1,4 +1,5 @@
 // A season's page: what Play starts, Shuffle, the More menu, and its episodes.
+import { useMemo } from "react";
 import { useParams } from "react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { artKey } from "@rabbit-ears/core/artwork";
@@ -46,15 +47,17 @@ export default function SeasonPage() {
         episodesOf(session, id),
         watchStates(session, id),
       ]);
+      // Held as an array, which a refetch shares where nothing changed; the Map is built below.
       const [sh, progress] = await Promise.all([
         itemOf(session, se.parentId!, "show"),
         oneShowProgress(session, se.parentId!),
       ]);
-      return { se, eps, ws, sh, progress };
+      return { se, eps, ws: [...ws.values()], sh, progress };
     },
     meta: { watch: (d: { se: Item; eps: Item[] }) => shownScope([d.se, ...d.eps]) },
   });
-  const { se, eps, ws, sh, progress } = data;
+  const { se, eps, sh, progress } = data;
+  const ws = useMemo(() => new Map(data.ws.map((w) => [w.itemId, w])), [data.ws]);
   const target = playTarget(eps, ws, [se]);
   const next = target?.episode;
   const year = (se.metadata?.releaseDate ?? eps[0]?.metadata?.releaseDate)?.slice(0, 4);
