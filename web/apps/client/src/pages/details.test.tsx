@@ -145,6 +145,12 @@ describe("movie page", () => {
     expect(screen.getByText("Director, Writer")).toBeTruthy();
   });
 
+  it("keeps the profile's favorites when a refetch answers the same", async () => {
+    const { client } = movie(dune(), { [`GET ${P}/favorites`]: page([{ itemId: uid(10) }]) });
+    expect(await screen.findByRole("button", { name: "Favorite", pressed: true })).toBeTruthy();
+    expect(await keptAcrossRefetch(client, ["favorites", uid(1), "movie"])).toBe(true);
+  });
+
   it("names a conversion, and no way to play, where the server's verdict is not direct play", async () => {
     movie(dune(), { [`POST /items/${uid(10)}/playability`]: { verdict: "transcode" } });
     expect(await screen.findByText("Converted for this device")).toBeTruthy();

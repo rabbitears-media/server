@@ -1,5 +1,5 @@
 // The views of the Music page: Albums, Artists, Songs, Playlists and Stations.
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import {
   keepPreviousData,
@@ -194,11 +194,13 @@ export function ArtistsView() {
   const spec: Spec = { list: "artists", toggles: FAVORITES, pick: genre(genresOf(list)) };
   const { state, applied: s, change } = useControls(spec, profile.id);
   // The server says which artists a genre holds; each genre is asked once.
-  const inGenre = useQuery({
+  const genreIds = useQuery({
     queryKey: ["music", "artists", s.pick],
-    queryFn: async () => new Set((await artistsOf(api, s.pick)).map((a) => a.id)),
+    queryFn: async () => (await artistsOf(api, s.pick)).map((a) => a.id),
     enabled: !!s.pick,
   }).data;
+  // Held as an array, which a refetch shares where nothing changed.
+  const inGenre = useMemo(() => genreIds && new Set(genreIds), [genreIds]);
   const fav = useFavoritesFilter("artist", s);
   const shown = list.filter((a) => fav.keeps(a.id) && (!s.pick || !!inGenre?.has(a.id)));
   const sel = useSelection(shown.map((a) => a.id));

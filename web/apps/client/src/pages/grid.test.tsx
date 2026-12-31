@@ -348,6 +348,20 @@ describe("the For pick", () => {
     await waitFor(() => expect(names()).toEqual(["Not for kids"]));
     expect(location.search).toBe(`?genre=${uid(3)}&for=adults`);
   });
+
+  it("keeps a genre's titles when a refetch answers the same", async () => {
+    const user = userEvent.setup();
+    const { client } = renderApp("/movies", library(false));
+    await screen.findByRole("link", { name: /Not for kids/ });
+    await user.click(screen.getByRole("button", { name: /^Genre/ }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Comedy" }));
+    await waitFor(() => expect(names()).toEqual(["Cars", "Not for kids"]));
+    const key = ["genre-items", "movie", uid(3), false];
+    const before = client.getQueryData(key);
+    await act(() => client.refetchQueries({ queryKey: key }));
+    expect(client.getQueryState(key)!.dataUpdateCount).toBe(2);
+    expect(client.getQueryData(key)).toBe(before);
+  });
 });
 
 describe("sorting", () => {

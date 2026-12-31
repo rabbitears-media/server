@@ -206,23 +206,24 @@ function Library({ kind }: { kind: Kind }) {
       key: "genre",
       queryKey: ["genre-items", itemKind, applied.pick, kidsOnly],
       queryFn: async () =>
-        new Set(
-          (
-            await items(api, {
-              kind: itemKind,
-              genreId: applied.pick,
-              kidsContent: kidsOnly || undefined,
-            })
-          ).map((i) => i.id),
-        ),
+        (
+          await items(api, {
+            kind: itemKind,
+            genreId: applied.pick,
+            kidsContent: kidsOnly || undefined,
+          })
+        ).map((i) => i.id),
       meta: { live: ["library" as const] },
     },
   ].filter((w) => !!w);
   const loaded = useSuspenseQueries({ queries: wanted });
   const got = (key: string) => loaded[wanted.findIndex((w) => w.key === key)]?.data;
   const kids = got("kids") as Item[] | undefined;
-  const starred = got("starred") as Set<string> | undefined;
-  const inGenre = got("genre") as Set<string> | undefined;
+  // Held as arrays, which a refetch shares where nothing changed; the Sets are built from them.
+  const starredIds = got("starred") as string[] | undefined;
+  const genreIds = got("genre") as string[] | undefined;
+  const starred = useMemo(() => starredIds && new Set(starredIds), [starredIds]);
+  const inGenre = useMemo(() => genreIds && new Set(genreIds), [genreIds]);
 
   const base = kids ?? all;
   const stats = useMemo(() => statsOf(tv, base, progress, ws), [tv, base, progress, ws]);
