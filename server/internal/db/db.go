@@ -42,9 +42,11 @@ type DBTX interface {
 // waits up to the busy timeout, which outlasts the longest write: deleting
 // a library cascades through every row under it, seconds for tens of
 // thousands of titles. WAL with synchronous NORMAL can lose the last
-// commits to a power cut, never consistency.
+// commits to a power cut, never consistency. A checkpoint cuts the WAL file
+// back to 64 MiB, which otherwise keeps the size of the largest burst of
+// writes.
 func Open(path string) (*sql.DB, error) {
-	dsn := fmt.Sprintf("file:%s?_txlock=immediate&_pragma=foreign_keys(1)&_pragma=busy_timeout(30000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)", path)
+	dsn := fmt.Sprintf("file:%s?_txlock=immediate&_pragma=foreign_keys(1)&_pragma=busy_timeout(30000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=journal_size_limit(67108864)", path)
 	d, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err

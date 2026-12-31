@@ -175,6 +175,13 @@ func TestAPanicInATransactionReleasesTheWriteLock(t *testing.T) {
 	}
 }
 
+func TestTheWALFileIsBounded(t *testing.T) {
+	var n int64
+	if err := open(t).QueryRow(`PRAGMA journal_size_limit`).Scan(&n); err != nil || n != 64<<20 {
+		t.Fatalf("journal_size_limit %d: %v", n, err)
+	}
+}
+
 // Every connection to ":memory:" is a database of its own, so it keeps
 // one.
 func TestAMemoryDatabaseKeepsOneConnection(t *testing.T) {
