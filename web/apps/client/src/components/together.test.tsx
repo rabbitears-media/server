@@ -84,8 +84,12 @@ function Away() {
   );
 }
 
-function details(routes: Record<string, Handler | unknown>) {
-  const api = createApi({ baseUrl: "http://x/api/v2", fetch: mockFetch(routes) });
+function details(routes: Record<string, Handler | unknown>, seen: (r: Request) => void = () => {}) {
+  const served = mockFetch(routes);
+  const api = createApi({
+    baseUrl: "http://x/api/v2",
+    fetch: (r: Request) => (seen(r), served(r)),
+  });
   const m = me(1) as unknown as Session["me"];
   const session = { api, me: m, profile: m.profiles[0] } as Session;
   render(
@@ -174,6 +178,31 @@ describe("details", () => {
         (c) => c.key === `GET /watch-together/${uid(3)}` && c.query.includes("waits=true"),
       ),
     ).toBe(true);
+  });
+
+  it("backs off a failing held read, and cancels the held one on leaving the page", async () => {
+    const held: Request[] = [];
+    details(
+      {
+        "GET /watch-together": page([wt()]),
+        [`GET /watch-together/${uid(3)}`]: (_: unknown, u: URL) =>
+          u.searchParams.has("afterVersion") && held.length > 2
+            ? new Promise(() => {})
+            : json({ code: "unavailable", message: "down" }, 503),
+        [`DELETE /watch-together/${uid(3)}`]: none,
+      },
+      (r) => {
+        if (new URL(r.url).searchParams.has("waits")) held.push(r);
+      },
+    );
+    await until(lobby);
+    // Retries at 1 s, then 2 s later; a fixed one-second wait would have made a third by 2.5 s.
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(held).toHaveLength(2);
+    await until(() => held.length === 3, 2000);
+    expect(held[2].signal.aborted).toBe(false);
+    act(() => screen.getByRole("button", { name: "away" }).click());
+    await until(() => held[2].signal.aborted);
   });
 
   it("opens the player when another member plays, staying in it", async () => {

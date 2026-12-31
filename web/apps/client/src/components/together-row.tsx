@@ -22,7 +22,15 @@ import { useLiveEvents } from "../live";
 import { useSession } from "../session";
 
 const isMember = (wt: Together, me: string) => wt.members.some((m) => mine(m, me));
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** The wait after a failed read, doubled for each failure in a row up to MAX_RETRY_MS. */
+const RETRY_MS = 1000;
+const MAX_RETRY_MS = 30_000;
+/** Resolves after ms, or at once when the signal aborts. */
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((done) => {
+    const t = setTimeout(done, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(t), done()), { once: true });
+  });
 
 /**
  * A member's picture. make screenshots runs this client against a released server, which before
@@ -68,6 +76,10 @@ export function useWatchTogether(itemId: string | undefined): WatchTogether {
     gen: 0,
     gone: false,
     following: false,
+    /** Aborted on leaving the page, so a held read does not stay open. */
+    abort: new AbortController(),
+    /** What the latest failed read's Retry-After asked, in ms. */
+    retryAfter: 0,
   });
 
   /** The open one on the title, which this device may be out of. */
@@ -78,6 +90,7 @@ export function useWatchTogether(itemId: string | undefined): WatchTogether {
   const held = (w: Together, after?: number) =>
     ok(
       api.GET("/watch-together/{watchTogetherId}", {
+        signal: s.current.abort.signal,
         params: {
           path: { watchTogetherId: w.id },
           query: { ...(after === undefined ? {} : { afterVersion: after }), waits: true },
@@ -110,7 +123,7 @@ export function useWatchTogether(itemId: string | undefined): WatchTogether {
     }
     if (member) void follow();
   };
-  /** Lists the title's, or reads the one this device is in; a held read waits for its next change. */
+  /** Lists the title's, or reads the one this device is in; a held read waits for its next change. Whether the server answered. */
   const poll = async (wait = false) => {
     const st = s.current;
     const mine = ++st.gen;
@@ -119,18 +132,27 @@ export function useWatchTogether(itemId: string | undefined): WatchTogether {
       const next =
         w && isMember(w, me) ? await held(w, wait ? w.version : undefined) : await onTitle();
       if (mine === st.gen) set(next);
-    } catch {
+      return true;
+    } catch (e) {
       // Keep what is shown; the next live event asks again.
+      st.retryAfter = e instanceof ApiError ? (e.retryAfter ?? 0) * 1000 : 0;
+      return false;
     }
   };
   const follow = async () => {
     const st = s.current;
     if (st.following) return;
     st.following = true;
+    let retry = RETRY_MS;
     while (!st.gone && st.wt && isMember(st.wt, me)) {
       const v = st.wt.version;
-      await poll(true);
-      if (st.wt?.version === v) await sleep(1000);
+      if (!(await poll(true))) {
+        await sleep(Math.min(MAX_RETRY_MS, Math.max(retry, st.retryAfter)), st.abort.signal);
+        retry = Math.min(retry * 2, MAX_RETRY_MS);
+        continue;
+      }
+      retry = RETRY_MS;
+      if (st.wt?.version === v) await sleep(1000, st.abort.signal);
     }
     st.following = false;
   };
@@ -147,10 +169,12 @@ export function useWatchTogether(itemId: string | undefined): WatchTogether {
     if (!itemId) return;
     const st = s.current;
     st.gone = false;
+    st.abort = new AbortController();
     void poll();
     return () => {
       st.gone = true;
       st.gen++;
+      st.abort.abort();
       // Going anywhere but the player leaves on this device, as Leave does.
       const w = st.wt;
       if (w && isMember(w, me) && !(w.playing || w.hold))
