@@ -376,6 +376,28 @@ describe("playback", () => {
     expect(client.getQueryData(["home", "stand-in"])).toEqual({ rows: [] });
   });
 
+  it("puts a switch and a select back when their save fails", async () => {
+    const refuse = () =>
+      new Response(JSON.stringify({ code: "bad", message: "Nope." }), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      });
+    open("/settings/playback", {
+      [`PUT /profiles/${uid(1)}/preferences`]: refuse,
+    });
+    const auto = (await screen.findByRole("switch", { name: "Autoplay" })) as HTMLInputElement;
+    await userEvent.click(auto);
+    expect((await screen.findByRole("alert")).textContent).toBe("Nope.");
+    await waitFor(() => expect(auto.checked).toBe(true));
+    const skip = screen.getByLabelText("Skip forward") as HTMLSelectElement;
+    await userEvent.selectOptions(skip, "30");
+    await waitFor(() => expect(skip.value).toBe("10"));
+    const audio = screen.getByLabelText("Audio language") as HTMLSelectElement;
+    await waitFor(() => expect(audio.options.length).toBe(3));
+    await userEvent.selectOptions(audio, "jpn");
+    await waitFor(() => expect(audio.value).toBe(""));
+  });
+
   it("offers intros and credits only while the server finds them", async () => {
     open("/settings/playback");
     expect(await screen.findByLabelText("Skip back")).toBeTruthy();

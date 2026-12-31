@@ -61,8 +61,10 @@ function Settings({ args }: { args: string[] }) {
           // The header answers from /me again; a change to Hide kids' content there refreshes
           // every listing.
           await qc.refetchQueries({ queryKey: ["me"] });
+          return true;
         } catch (x) {
           setError(messageOf(x));
+          return false;
         }
       },
     }),

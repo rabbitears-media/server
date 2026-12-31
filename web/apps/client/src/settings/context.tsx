@@ -6,8 +6,8 @@ import type { Schemas } from "@rabbit-ears/core";
 export interface Prefs {
   /** A section was named; a heading takes focus when it is. */
   picked: boolean;
-  /** Saves the active profile's preferences and reads /me again, as /me changed. */
-  save(body: Schemas["ProfilePreferences"]): Promise<void>;
+  /** Saves the active profile's preferences and reads /me again; false when the save failed. */
+  save(body: Schemas["ProfilePreferences"]): Promise<boolean>;
   /** Shows a failure at the foot of the pane. */
   fail(x: unknown): void;
 }

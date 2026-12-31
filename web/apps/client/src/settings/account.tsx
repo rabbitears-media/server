@@ -76,6 +76,7 @@ function Avatars() {
   const { save } = usePrefs();
   const offered = me.gravatar && profile.kind === "adult";
   const picture = offered && profile.useGravatar !== false;
+  const [color, setColor] = useState(profile.color);
   return (
     <>
       <div className="ident">
@@ -87,7 +88,7 @@ function Avatars() {
           <Switch
             label="Use Gravatar"
             checked={picture}
-            onChange={(useGravatar) => void save({ useGravatar })}
+            onChange={(useGravatar) => save({ useGravatar })}
           />
         </Row>
       ) : null}
@@ -96,8 +97,11 @@ function Avatars() {
           <b>Monogram color</b>
           <Swatches
             label="Monogram color"
-            value={profile.color}
-            onPick={(color) => void save({ color })}
+            value={color}
+            onPick={(hex) => {
+              setColor(hex);
+              void save({ color: hex }).then((saved) => saved || setColor(profile.color));
+            }}
           />
         </div>
       )}

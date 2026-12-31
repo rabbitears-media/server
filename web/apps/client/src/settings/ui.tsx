@@ -33,7 +33,10 @@ export function Row({
   );
 }
 
-/** A switch that keeps the position it was put in; what it saves is the caller's. */
+/**
+ * A switch that keeps the position it was put in, until a failed save (onChange gave false)
+ * puts it back to checked; what it saves is the caller's.
+ */
 export function Switch({
   label,
   checked,
@@ -41,15 +44,21 @@ export function Switch({
 }: {
   label: string;
   checked: boolean;
-  onChange: (on: boolean) => void;
+  onChange: (on: boolean) => void | Promise<boolean>;
 }) {
+  const [on, setOn] = useState(checked);
   return (
     <input
       type="checkbox"
       role="switch"
       aria-label={label}
-      defaultChecked={checked}
-      onChange={(e) => onChange(e.target.checked)}
+      checked={on}
+      onChange={(e) => {
+        setOn(e.target.checked);
+        void Promise.resolve(onChange(e.target.checked)).then(
+          (saved) => saved === false && setOn(checked),
+        );
+      }}
     />
   );
 }
@@ -75,7 +84,7 @@ export function Swatches({
           value={hex}
           aria-label={label}
           title={label}
-          defaultChecked={hex === value?.toUpperCase()}
+          checked={hex === value?.toUpperCase()}
           style={{ background: hex }}
           onChange={() => onPick(hex)}
         />

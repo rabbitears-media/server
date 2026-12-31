@@ -123,7 +123,7 @@ export function Browsing() {
           <Switch
             label="Hide kids’ content"
             checked={!!profile.hideKidsContent}
-            onChange={(hideKidsContent) => void save({ hideKidsContent })}
+            onChange={(hideKidsContent) => save({ hideKidsContent })}
           />
         </Row>
       )}
@@ -171,7 +171,7 @@ function LanguageSelect({
       value={value}
       onChange={(e) => {
         setValue(e.target.value);
-        void save({ [field]: e.target.value });
+        void save({ [field]: e.target.value }).then((saved) => saved || setValue(own));
       }}
     >
       <option value="">{blank}</option>
@@ -195,7 +195,8 @@ function SkipSelect({
 }) {
   const { profile } = useSession();
   const { save } = usePrefs();
-  const [value, setValue] = useState<Schemas["SkipSeconds"]>(profile[field] ?? 10);
+  const own = profile[field] ?? 10;
+  const [value, setValue] = useState<Schemas["SkipSeconds"]>(own);
   return (
     <select
       className="in"
@@ -204,7 +205,7 @@ function SkipSelect({
       onChange={(e) => {
         const n = Number(e.target.value) as Schemas["SkipSeconds"];
         setValue(n);
-        void save({ [field]: n });
+        void save({ [field]: n }).then((saved) => saved || setValue(own));
       }}
     >
       {SKIP_SECONDS.map((n) => (
@@ -220,7 +221,8 @@ function SegmentSelect({ label, kind }: { label: string; kind: Segment["kind"] }
   const { profile } = useSession();
   const { save } = usePrefs();
   const field = kind === "intro" ? "introSkip" : "creditsSkip";
-  const [value, setValue] = useState<SkipMode>(skipMode(profile, kind));
+  const own = skipMode(profile, kind);
+  const [value, setValue] = useState<SkipMode>(own);
   const modes: [SkipMode, string][] = [
     ["button", `Show ${SKIP_LABEL[kind]}`],
     ["auto", "Skip automatically"],
@@ -234,7 +236,7 @@ function SegmentSelect({ label, kind }: { label: string; kind: Segment["kind"] }
       onChange={(e) => {
         const m = e.target.value as SkipMode;
         setValue(m);
-        void save({ [field]: m });
+        void save({ [field]: m }).then((saved) => saved || setValue(own));
       }}
     >
       {modes.map(([m, text]) => (
@@ -256,7 +258,7 @@ export function Playback() {
         <Switch
           label="Autoplay"
           checked={profile.autoplay !== false}
-          onChange={(autoplay) => void save({ autoplay })}
+          onChange={(autoplay) => save({ autoplay })}
         />
       </Row>
       <Row title="Audio language" text="Plays a title’s audio in this language when it has it.">
