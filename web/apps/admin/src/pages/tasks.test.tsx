@@ -121,6 +121,28 @@ describe("tasks", () => {
     await screen.findByText(`Poll ${first + 1}`, { selector: "b" });
   });
 
+  it("reads a task's runs again only when its last run changes", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const first = ran(1, "succeeded");
+    list = [
+      task(1, "Alpha", { lastRun: first }),
+      task(2, "Bravo", { lastRun: ran(2, "succeeded") }),
+    ];
+    open();
+    await region("History");
+    expect(count(`GET /tasks/${uid(1)}/runs`)).toBe(1);
+    expect(count(`GET /tasks/${uid(2)}/runs`)).toBe(1);
+    const before = count("GET /tasks");
+    await tick(5000);
+    await until(() => count("GET /tasks") > before);
+    expect(count(`GET /tasks/${uid(1)}/runs`)).toBe(1);
+    expect(count(`GET /tasks/${uid(2)}/runs`)).toBe(1);
+    list = [task(1, "Alpha", { lastRun: ran(9, "running") }), list[1]];
+    await tick(5000);
+    await until(() => count(`GET /tasks/${uid(1)}/runs`) === 2);
+    expect(count(`GET /tasks/${uid(2)}/runs`)).toBe(1);
+  });
+
   it("a failed task offers Try again with its error", async () => {
     const lastRun = ran(1, "failed", { error: "TMDB 429" });
     const t = task(1, "Refresh metadata", { lastRun });

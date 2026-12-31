@@ -11,6 +11,7 @@ import { POLL_MS } from "../poll";
 import { useAdmin } from "../session";
 
 type Task = Schemas["Task"];
+type Seen = Map<string, { key: string; items: Schemas["TaskRun"][] }>;
 
 // Missing values sort last when ascending.
 const NONE = 1e15;
@@ -37,23 +38,31 @@ export default function TasksPage() {
         ok(api.GET("/tasks", { params: { query: { limit: 200 } } })),
         ok(api.GET("/settings")),
       ]);
+      // A task's runs only change when its lastRun does, so read them again only then.
+      const prior = qc.getQueryData<{ seen: Seen }>(["tasks-page"])?.seen;
+      const seen: Seen = new Map();
       const runs = (
         await Promise.all(
-          list.map(async (t) =>
-            (
-              await ok(
+          list.map(async (t) => {
+            const key = `${t.lastRun?.id}:${t.lastRun?.status}`;
+            let hit = prior?.get(t.id);
+            if (hit?.key !== key) {
+              const { items } = await ok(
                 api.GET("/tasks/{taskId}/runs", {
                   params: { path: { taskId: t.id }, query: { limit: 5 } },
                 }),
-              )
-            ).items.map((r) => ({ t, r })),
-          ),
+              );
+              hit = { key, items };
+            }
+            seen.set(t.id, hit);
+            return hit.items.map((r) => ({ t, r }));
+          }),
         )
       )
         .flat()
         .sort((a, b) => Date.parse(b.r.startedAt) - Date.parse(a.r.startedAt))
         .slice(0, 20);
-      return { list, settings, runs };
+      return { list, settings, runs, seen };
     },
     refetchInterval: POLL_MS,
   });
