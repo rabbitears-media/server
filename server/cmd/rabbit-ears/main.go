@@ -555,6 +555,7 @@ func run() error {
 	svc.Requests.Titles = client
 	svc.Discover.Source, svc.Discover.Images = client, client
 	svc.Discover.ImageDir, svc.Discover.ResponseDir = svc.Items.DiscoverDir, filepath.Join(data, "cache", "tmdb")
+	svc.Discover.MusicBrainzDir = filepath.Join(data, "cache", "musicbrainz")
 	svc.Avatars = gravatar.New(filepath.Join(data, "cache", "gravatar"))
 	svc.Channels.IdentDir = filepath.Join(data, "cache", "idents")
 	defer svc.Playback.Engine.Close()

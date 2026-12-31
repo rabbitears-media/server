@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	// responseMaxAge is how long a cached TMDB response is kept; its folder has no size cap.
+	// responseMaxAge is how long a cached TMDB or MusicBrainz response is kept; its folder has no size cap.
 	responseMaxAge = 7 * 24 * time.Hour
 	// imageMaxAge and imageMaxBytes bound the discovery image folder.
 	imageMaxAge   = 30 * 24 * time.Hour
@@ -74,10 +74,12 @@ type DiscoverService struct {
 	// Source is TMDB; set before the first call.
 	Source DiscoverSource
 	// Images downloads into ImageDir what Refresh keeps of each title;
-	// ResponseDir is the folder of cached TMDB responses.
-	Images      ImageCache
-	ImageDir    string
-	ResponseDir string
+	// ResponseDir is the folder of cached TMDB responses, and
+	// MusicBrainzDir that of cached MusicBrainz responses.
+	Images         ImageCache
+	ImageDir       string
+	ResponseDir    string
+	MusicBrainzDir string
 	// Now stamps the day; nil is the clock.
 	Now func() time.Time
 }
@@ -303,6 +305,7 @@ func (s *DiscoverService) refreshFeeds(ctx context.Context) (feeds, stored, fail
 func (s *DiscoverService) prune() (int, error) {
 	now := s.now()
 	responses, err := respcache.Prune(s.ResponseDir, responseMaxAge, 0, now)
+	music, merr := respcache.Prune(s.MusicBrainzDir, responseMaxAge, 0, now)
 	images, ierr := respcache.Prune(s.ImageDir, imageMaxAge, imageMaxBytes, now)
-	return responses + images, errors.Join(err, ierr)
+	return responses + music + images, errors.Join(err, merr, ierr)
 }

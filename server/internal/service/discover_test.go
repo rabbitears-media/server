@@ -79,15 +79,16 @@ func (storedImages) CacheImage(_ context.Context, dir, size, path string) (strin
 
 type discEnv struct {
 	*reqEnv
-	d       *service.DiscoverService
-	src     *fakeFeeds
-	images  string
-	respDir string
+	d        *service.DiscoverService
+	src      *fakeFeeds
+	images   string
+	respDir  string
+	musicDir string
 }
 
 func newDiscEnv(t *testing.T) *discEnv {
 	t.Helper()
-	e := &discEnv{reqEnv: newReqEnv(t), images: t.TempDir(), respDir: t.TempDir()}
+	e := &discEnv{reqEnv: newReqEnv(t), images: t.TempDir(), respDir: t.TempDir(), musicDir: t.TempDir()}
 	e.titles.movies[101] = &tmdb.TitleDetails{Title: tmdb.Title{Kind: "movie", ID: 101, Name: "Heist"}}
 	e.titles.movies[102] = &tmdb.TitleDetails{Title: tmdb.Title{Kind: "movie", ID: 102, Name: "Idle"}}
 	e.titles.shows[lost] = &tmdb.TitleDetails{Title: tmdb.Title{Kind: "show", ID: lost, Name: "Lost"}, TVDBID: 81189,
@@ -96,6 +97,7 @@ func newDiscEnv(t *testing.T) *discEnv {
 		parts: map[int64][]tmdb.Title{}}
 	e.d = service.NewDiscoverService(e.s, e.set)
 	e.d.Source, e.d.Images, e.d.ImageDir, e.d.ResponseDir = e.src, storedImages{}, e.images, e.respDir
+	e.d.MusicBrainzDir = e.musicDir
 	return e
 }
 
@@ -257,6 +259,8 @@ func TestRefreshFetchesImagesAndPrunes(t *testing.T) {
 	oldImage := aged(t, e.images, "w500/old.jpg", 40*24*time.Hour)
 	oldResponse := aged(t, e.respDir, "old.json", 8*24*time.Hour)
 	freshResponse := aged(t, e.respDir, "fresh.json", time.Hour)
+	oldMusic := aged(t, e.musicDir, "old.json", 8*24*time.Hour)
+	freshMusic := aged(t, e.musicDir, "fresh.json", time.Hour)
 
 	sum, err := e.d.Refresh(t.Context())
 	if err != nil {
@@ -267,10 +271,10 @@ func TestRefreshFetchesImagesAndPrunes(t *testing.T) {
 			t.Errorf("%s not stored: %v", p, err)
 		}
 	}
-	if !gone(t, oldImage) || !gone(t, oldResponse) || gone(t, freshResponse) {
-		t.Error("the old files go, the fresh one stays")
+	if !gone(t, oldImage) || !gone(t, oldResponse) || !gone(t, oldMusic) || gone(t, freshResponse) || gone(t, freshMusic) {
+		t.Error("the old files go, the fresh ones stay")
 	}
-	for _, want := range []string{"5 feeds refreshed", "2 images stored", "2 cached files removed"} {
+	for _, want := range []string{"5 feeds refreshed", "2 images stored", "3 cached files removed"} {
 		if !strings.Contains(sum, want) {
 			t.Errorf("%q not in %q", want, sum)
 		}
