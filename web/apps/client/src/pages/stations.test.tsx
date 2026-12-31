@@ -362,6 +362,24 @@ describe("Station page", () => {
     expect(calls.map((c) => c.key)).toContain(`DELETE /stations/${uid(4)}/image`);
   });
 
+  it("says why when the image cannot be removed", async () => {
+    renderApp(
+      `/station/${uid(4)}`,
+      shell({
+        [`GET /stations/${uid(4)}`]: station(4, "The Big Screen", { imageUrl: "/x.jpg" }),
+        [`GET /stations/${uid(4)}/schedule`]: page([]),
+        [`GET ${PL}`]: playlist(9, "Movie night"),
+        [`DELETE /stations/${uid(4)}/image`]: json(
+          { code: "forbidden", message: "Not yours." },
+          403,
+        ),
+      }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Remove image" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Not yours.");
+    expect(screen.getByRole("button", { name: "Remove image" })).toBeTruthy();
+  });
+
   it("keeps the dialog open and says why when the server refuses the image link", async () => {
     renderApp(
       `/station/${uid(4)}`,

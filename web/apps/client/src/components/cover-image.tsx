@@ -4,7 +4,16 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ok, paged, type Api, type Schemas } from "@rabbit-ears/core";
 import { artChoices, type Target } from "@rabbit-ears/core/cover-image";
-import { Dialog, ErrorLine, Field, Input, MenuItem, messageOf, Art } from "@rabbit-ears/web-ui";
+import {
+  Art,
+  Dialog,
+  ErrorLine,
+  Field,
+  Input,
+  MenuItem,
+  messageOf,
+  toast,
+} from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
 
 type Image = Schemas["CustomImageInput"];
@@ -30,14 +39,15 @@ function put(api: Api, t: Target, body: Image | Blob) {
       );
 }
 
-const removeImage = (api: Api, t: Target) =>
-  "station" in t
+const removeImage = (api: Api, t: Target, onDone: () => void) =>
+  ("station" in t
     ? ok(api.DELETE("/stations/{stationId}/image", { params: { path: t.station } }))
     : ok(
         api.DELETE("/profiles/{profileId}/playlists/{playlistId}/image", {
           params: { path: t.playlist },
         }),
-      );
+      )
+  ).then(onDone, (x: unknown) => toast(messageOf(x)));
 
 /**
  * The Set image dialog. The titles whose artwork it offers are those of `playlist` (a station's
@@ -163,7 +173,47 @@ export function ImageMenuItems({
     <>
       <MenuItem onSelect={() => setOpen(true)}>Set image</MenuItem>
       {imageUrl ? (
-        <MenuItem onSelect={() => removeImage(api, target).then(onDone)}>Remove image</MenuItem>
+        <MenuItem onSelect={() => void removeImage(api, target, onDone)}>Remove image</MenuItem>
+      ) : null}
+      {open ? (
+        <ImageDialog
+          target={target}
+          playlist={playlist}
+          onDone={onDone}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** The owner's Set image and, with one set, Remove image buttons; onDone runs after either. */
+export function ImageButtons({
+  target,
+  playlist,
+  imageUrl,
+  onDone,
+}: {
+  target: Target;
+  playlist: Owner;
+  imageUrl?: string;
+  onDone: () => void;
+}) {
+  const { api } = useSession();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="btn s" type="button" onClick={() => setOpen(true)}>
+        Set image
+      </button>
+      {imageUrl ? (
+        <button
+          className="btn s"
+          type="button"
+          onClick={() => void removeImage(api, target, onDone)}
+        >
+          Remove image
+        </button>
       ) : null}
       {open ? (
         <ImageDialog

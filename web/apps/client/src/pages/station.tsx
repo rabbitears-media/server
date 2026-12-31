@@ -10,7 +10,7 @@ import { Dialog, ErrorLine, Icon, messageOf, toast } from "@rabbit-ears/web-ui";
 import { RuleEditor } from "../components/rule-editor";
 import { StationArt } from "../components/station-tile";
 import { useReschedule } from "../components/station-dialogs";
-import { ImageButtons } from "../components/station-image";
+import { ImageButtons } from "../components/cover-image";
 import { BackLink, Section } from "../components/tile";
 import { useSession } from "../session";
 
@@ -172,7 +172,7 @@ export default function StationPage() {
                 target={{ station: { stationId } }}
                 playlist={{ profileId: profile.id, playlistId: s.playlistId }}
                 imageUrl={s.imageUrl}
-                done={() => void refresh()}
+                onDone={() => void refresh()}
               />
             ) : null}
           </div>
