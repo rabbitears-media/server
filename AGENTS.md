@@ -8,8 +8,8 @@
   analysis of the code.
 - Server architecture is service-oriented: domain models, services, HTTP
   handlers in separate packages. Every domain model gets a migration, a
-  repository, and full CRUD in the REST API by default (with some exceptions
-  such as media creation and account/device setup and auth).
+  repository, and full CRUD in the REST API by default (the exceptions are
+  listed in docs/memory.md).
 - Schema rules:
   - PKs are UUIDv7; `uid.ID` in Go, 16-byte BLOBs in SQLite, lowercase strings
     in the API.
