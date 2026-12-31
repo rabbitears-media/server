@@ -319,6 +319,31 @@ func (r *Repo) Visible(id uid.ID, a Audience) (bool, error) {
 	return n > 0, db.Wrap(err)
 }
 
+// VisibleIDs is Visible over many: the set of ids that exist and the
+// audience may see.
+func (r *Repo) VisibleIDs(ids []uid.ID, a Audience) (map[uid.ID]bool, error) {
+	// The audience binds ?1 to ?5 ahead of the ids, which take ?6 on.
+	visible := VisibleTo("item", AudienceSQL{Mode: "?1", AccountID: "?2", AllowList: "?3", Movie: "?4", TV: "?5"})
+	out := map[uid.ID]bool{}
+	for len(ids) > 0 {
+		n := min(len(ids), 500)
+		in, args := db.In(ids[:n])
+		rows, err := r.d.Query(`SELECT id FROM item WHERE `+visible+` AND id IN `+in, append(a.Args(), args...)...)
+		got, err := db.Collect(rows, err, func(s db.Scanner) (uid.ID, error) {
+			var id uid.ID
+			return id, db.Wrap(s.Scan(&id))
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range got {
+			out[id] = true
+		}
+		ids = ids[n:]
+	}
+	return out, nil
+}
+
 // Repo persists items and their metadata.
 type Repo struct{ d db.DBTX }
 

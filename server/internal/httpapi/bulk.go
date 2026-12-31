@@ -47,11 +47,17 @@ func (s *Server) PutWatchStates(ctx context.Context, r api.PutWatchStatesRequest
 			if err != nil {
 				return nil, err
 			}
-			for _, ep := range eps {
-				if ok, err := s.svc.Items.Repo().Visible(ep.ID, a); err != nil {
-					return nil, err
-				} else if ok {
-					marks = append(marks, ep.ID)
+			ids := make([]uid.ID, len(eps))
+			for i, ep := range eps {
+				ids[i] = ep.ID
+			}
+			seen, err := s.svc.Items.Repo().VisibleIDs(ids, a)
+			if err != nil {
+				return nil, err
+			}
+			for _, id := range ids {
+				if seen[id] {
+					marks = append(marks, id)
 				}
 			}
 		case item.Season:

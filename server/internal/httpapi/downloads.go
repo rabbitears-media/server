@@ -185,12 +185,12 @@ func (s *Server) SyncDownloads(ctx context.Context, r api.SyncDownloadsRequestOb
 	}
 	a := service.AudienceFor(who)
 	out := api.SyncDownloads200JSONResponse{Keep: []uid.ID{}, Remove: []uid.ID{}}
+	seen, err := s.svc.Items.Repo().VisibleIDs(r.Body.ItemIds, a)
+	if err != nil {
+		return nil, err
+	}
 	for _, id := range r.Body.ItemIds {
-		ok, err := s.svc.Items.Repo().Visible(id, a)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
+		if seen[id] {
 			out.Keep = append(out.Keep, id)
 		} else {
 			out.Remove = append(out.Remove, id)

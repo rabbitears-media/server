@@ -3,6 +3,7 @@ package item_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/rabbitears-media/server/server/internal/db"
@@ -174,5 +175,41 @@ func TestKidsReadTheShownRating(t *testing.T) {
 		if ok, err := r.Visible(m.ID, hide); err != nil || ok == c.hides {
 			t.Errorf("%s %s: hidden as kids' content %v %v", c.source, c.mode, !ok, err)
 		}
+	}
+}
+
+// VisibleIDs answers as Visible does for each id, across more ids than
+// one query takes.
+func TestVisibleIDsIsVisibleOverMany(t *testing.T) {
+	d := dbtest.Open(t)
+	r := item.New(d)
+	l := seed.Library(t, d, library.Movies)
+	var ids []uid.ID
+	for i := range 501 {
+		m := mustCreate(t, r, &item.Item{LibraryID: l.ID, Kind: item.Movie, ParsedTitle: fmt.Sprint("Film ", i)})
+		if i%250 == 0 {
+			if err := r.SetMetadata(&item.Metadata{ItemID: m.ID, Status: item.Matched, ContentRating: "G"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ids = append(ids, m.ID)
+	}
+	dbtest.Sources(t, d, "remote", "preferred")
+	all := append(slices.Clone(ids), uid.N(999999))
+	kid := item.Audience{Kid: true, Movie: []string{"G"}}
+	for _, i := range []int{0, 1, 250} {
+		if ok, err := r.Visible(ids[i], kid); err != nil || ok != (i != 1) {
+			t.Fatalf("Visible says a kid sees film %d: %v %v", i, ok, err)
+		}
+	}
+	got, err := r.VisibleIDs(all, kid)
+	if err != nil || len(got) != 3 || !got[ids[0]] || !got[ids[250]] || !got[ids[500]] {
+		t.Fatalf("a kid sees %v, %v; want the three rated G", got, err)
+	}
+	if got, err := r.VisibleIDs(all, item.Audience{}); err != nil || len(got) != 501 || got[uid.N(999999)] {
+		t.Fatalf("an adult sees %d, %v; want every one that exists", len(got), err)
+	}
+	if got, err := r.VisibleIDs(nil, kid); err != nil || len(got) != 0 {
+		t.Fatalf("none: %v %v", got, err)
 	}
 }
