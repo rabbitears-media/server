@@ -373,3 +373,18 @@ func TestBoundsSurviveARestartUntilTheFileChanges(t *testing.T) {
 func fileOf(clip string, durationMs int64) *mediafile.File {
 	return &mediafile.File{Path: clip, DurationMs: &durationMs}
 }
+
+// The memory cache holds at most boundsMax files, keeping the newest; the
+// rest stay in Config.Files.
+func TestBoundsCacheIsBounded(t *testing.T) {
+	m := New(Config{Root: t.TempDir()})
+	for i := range boundsMax + 10 {
+		m.remember(fmt.Sprint(i), []Bound{{At: float64(i)}})
+	}
+	if n := len(m.bounds); n != boundsMax {
+		t.Fatalf("%d cached, want %d", n, boundsMax)
+	}
+	if b := m.bounds[fmt.Sprint(boundsMax+9)]; len(b) != 1 {
+		t.Fatal("the newest was dropped")
+	}
+}

@@ -84,9 +84,7 @@ func (m *Manager) keyframes(ctx context.Context, f *mediafile.File, play bool) (
 		}
 		b, err := probeBounds(pctx, f.Path, durationMs)
 		if err == nil {
-			m.mu.Lock()
-			m.bounds[key] = b
-			m.mu.Unlock()
+			m.remember(key, b)
 			if m.cfg.Files != nil {
 				at := make([]float64, len(b))
 				for i, x := range b {
@@ -145,10 +143,25 @@ func (m *Manager) known(f *mediafile.File, key string, mod time.Time) ([]Bound, 
 	for i, x := range at {
 		b[i] = Bound{At: x}
 	}
-	m.mu.Lock()
-	m.bounds[key] = b
-	m.mu.Unlock()
+	m.remember(key, b)
 	return b, true
+}
+
+// boundsMax bounds the files whose bounds a Manager keeps in memory.
+const boundsMax = 64
+
+// remember keeps b in memory under key, dropping an arbitrary other file
+// when full; Config.Files keeps them all.
+func (m *Manager) remember(key string, b []Bound) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.bounds[key]; !ok && len(m.bounds) >= boundsMax {
+		for k := range m.bounds {
+			delete(m.bounds, k)
+			break
+		}
+	}
+	m.bounds[key] = b
 }
 
 // probeTimeout bounds one keyframe probe, which seeks once per segment.
