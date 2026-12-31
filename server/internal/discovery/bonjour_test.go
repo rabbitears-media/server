@@ -1,8 +1,10 @@
 package discovery
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -236,5 +238,38 @@ func TestAdvertiseWithoutTheToolReturns(t *testing.T) {
 	case <-done:
 	case <-time.After(3 * time.Second):
 		t.Fatal("kept waiting for a tool that is not there")
+	}
+}
+
+// A tool that exits at once, as Avahi's does with no daemon, is restarted
+// ever more slowly, and why it exits is logged once.
+func TestAdvertiseBacksOffATool(t *testing.T) {
+	dir := t.TempDir()
+	bin, log := filepath.Join(dir, "avahi-publish-service"), filepath.Join(dir, "calls")
+	script := "#!/bin/sh\necho >> " + log + "\necho 'Failed to create client object: Daemon not running' >&2\nexit 1\n"
+	//nolint:gosec // a fake tool must be executable
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var logged bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		Advertise(ctx, []string{bin}, 8484, func() string { return "Den" }, func() string { return "abc" }, 250*time.Millisecond)
+	}()
+	// Waits of 250, 500 and 1000 ms fit four runs in 2.5 s; waits of 250 ms,
+	// about ten.
+	time.Sleep(2500 * time.Millisecond)
+	cancel()
+	<-done
+	b, _ := os.ReadFile(log) //nolint:gosec // test temp path
+	if n := strings.Count(string(b), "\n"); n < 3 || n > 5 {
+		t.Errorf("%d runs in 2.5 s, want 3 to 5", n)
+	}
+	if n := strings.Count(logged.String(), "Daemon not running"); n != 1 {
+		t.Errorf("logged the tool's error %d times, want once:\n%s", n, logged.String())
 	}
 }

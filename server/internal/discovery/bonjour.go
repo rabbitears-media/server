@@ -41,11 +41,17 @@ func instance(name string) string {
 // then Avahi's, as on Linux.
 var Tools = []string{"dns-sd", "avahi-publish-service"}
 
+// maxBackoff is the longest Advertise waits to restart a tool that keeps
+// exiting at once.
+const maxBackoff = 10 * time.Minute
+
 // Advertise registers the server over Bonjour through the first of tools
 // found until ctx ends, with a TXT record id=<id> once id is not empty. The
 // registration lives as long as the tool runs, so it is restarted when it
-// exits and, every interval, when the server name or id has changed. With
-// no tool, discovery is left to the UDP responder and typed addresses.
+// exits and, every interval, when the server name or id has changed. A tool
+// that exits within every of starting is restarted after twice the last
+// wait, up to maxBackoff, and its error logged the first time. With no
+// tool, discovery is left to the UDP responder and typed addresses.
 func Advertise(ctx context.Context, tools []string, port int, name, id func() string, every time.Duration) {
 	path := ""
 	for _, t := range tools {
@@ -59,13 +65,33 @@ func Advertise(ctx context.Context, tools []string, port int, name, id func() st
 			"on Linux install avahi-utils and run avahi-daemon")
 		return
 	}
+	wait, warned := every, false
 	for ctx.Err() == nil {
-		register(ctx, path, port, instance(name()), id(), name, id, every)
+		started := time.Now()
+		exited, stderr := register(ctx, path, port, instance(name()), id(), name, id, every)
+		if !exited || time.Since(started) >= every {
+			wait, warned = every, false
+		} else if !warned {
+			logstore.Log("discovery").Warn("Bonjour registration exited at once; retrying less often", "tool", filepath.Base(path),
+				"stderr", strings.TrimSpace(stderr))
+			warned = true
+		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(every):
+		case <-time.After(wait):
+		}
+		if warned {
+			wait = min(2*wait, maxBackoff)
 		}
 	}
+}
+
+// firstBytes keeps the first 4 KiB written to it.
+type firstBytes struct{ b []byte }
+
+func (f *firstBytes) Write(p []byte) (int, error) {
+	f.b = append(f.b, p[:min(len(p), 4096-len(f.b))]...)
+	return len(p), nil
 }
 
 // args are the arguments that make the tool at path register instance n
@@ -92,16 +118,17 @@ wait "$pid"
 kill "$watcher"`
 
 // register runs one registration of n and i until the tool exits, ctx ends
-// or the name or id changes. The tool runs on a leash held by this process,
-// so it stops however the server exits, and has stopped by the time
-// register returns.
-func register(ctx context.Context, path string, port int, n, i string, name, id func() string, every time.Duration) {
+// or the name or id changes, and reports whether the tool exited by itself,
+// with the start of what it wrote to stderr. The tool runs on a leash held
+// by this process, so it stops however the server exits, and has stopped
+// by the time register returns.
+func register(ctx context.Context, path string, port int, n, i string, name, id func() string, every time.Duration) (exited bool, stderr string) {
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	r, w, err := os.Pipe()
 	if err != nil {
 		logstore.Log("discovery").Warn("Bonjour registration failed to start", "err", err)
-		return
+		return false, ""
 	}
 	defer func() { _ = w.Close() }()
 	//nolint:gosec // path is a Bonjour tool and the arguments a server name, port and id
@@ -109,29 +136,31 @@ func register(ctx context.Context, path string, port int, n, i string, name, id 
 	cmd.ExtraFiles = []*os.File{r}
 	cmd.Cancel = w.Close
 	cmd.WaitDelay = 5 * time.Second
+	var errs firstBytes
+	cmd.Stderr = &errs
 	err = cmd.Start()
 	_ = r.Close()
 	if err != nil {
 		logstore.Log("discovery").Warn("Bonjour registration failed to start", "err", err)
-		return
+		return false, ""
 	}
-	exited := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(exited) }()
+	done := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(done) }()
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
 		select {
-		case <-exited:
-			return
+		case <-done:
+			return true, string(errs.b)
 		case <-t.C:
 			if instance(name()) != n || id() != i {
 				cancel()
-				<-exited
-				return
+				<-done
+				return false, ""
 			}
 		case <-ctx.Done():
-			<-exited
-			return
+			<-done
+			return false, ""
 		}
 	}
 }
