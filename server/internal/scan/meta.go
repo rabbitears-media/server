@@ -68,12 +68,12 @@ func (s *Scanner) MatchLibrary(ctx context.Context, lib *library.Library, yield 
 	if err := s.checkIdentities(ctx, r, lib.ID); err != nil || r.stopped {
 		return r.failed, r.stopped, err
 	}
-	shows, err := s.Items.List(item.Filter{LibraryID: &lib.ID, Kind: item.Show, Limit: db.NoLimit})
+	shows, err := s.Items.ShowsWithNewEpisodes(lib.ID)
 	if err != nil {
 		return r.failed, false, err
 	}
-	for _, show := range shows {
-		if err := s.fillNewEpisodes(ctx, r, show); err != nil {
+	for _, id := range shows {
+		if err := s.fillNewEpisodes(ctx, r, id); err != nil {
 			return r.failed, false, err
 		}
 	}
@@ -499,24 +499,23 @@ func (s *Scanner) typicalFromFiles(show *item.Item) (int, error) {
 	return TypicalLength(runtimes), nil
 }
 
-// fillNewEpisodes covers episodes that appeared after their show was last
-// fetched. An episode the provider does not list keeps no metadata row.
-func (s *Scanner) fillNewEpisodes(ctx context.Context, r *run, show *item.Item) error {
-	m, err := s.Items.Remote(show.ID)
-	if err != nil || m.Status != item.Matched || m.ProviderID == nil || r.outage {
+// fillNewEpisodes fetches a show again for its episodes that appeared after
+// it was last fetched (see item.Repo.ShowsWithNewEpisodes). An episode the
+// provider does not list keeps no metadata row.
+func (s *Scanner) fillNewEpisodes(ctx context.Context, r *run, showID uid.ID) error {
+	if r.outage || r.gaveWay() {
 		return nil
 	}
-	eps, err := s.Items.Episodes(show.ID)
-	if err != nil {
+	show, err := s.Items.Get(showID)
+	var m *item.Metadata
+	if err == nil {
+		m, err = s.Items.Remote(showID)
+	}
+	switch {
+	case errors.Is(err, db.ErrNotFound): // deleted since it was listed
+		return nil
+	case err != nil:
 		return err
 	}
-	for _, e := range eps {
-		if _, err := s.Items.Remote(e.ID); errors.Is(err, db.ErrNotFound) && (m.FetchedAt == nil || e.AddedAt.After(*m.FetchedAt)) {
-			if r.gaveWay() {
-				return nil
-			}
-			return s.fetch(ctx, r, show, m)
-		}
-	}
-	return nil
+	return s.fetch(ctx, r, show, m)
 }

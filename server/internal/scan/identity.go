@@ -104,21 +104,60 @@ func (st *stated) seal() {
 		st.TMDB, st.TVDB, st.IMDB, st.Release, st.ReleaseGroup, strings.Join(st.Invalid, ","), st.clash, st.years)
 }
 
-// statedVideo reads a show's folder name, or the names of a movie's files
-// on disk and of the folders they have to themselves. A show whose folder
-// names no year takes the one its episode files agree on.
+// videoNames are the names statedVideo reads, of one title or of a
+// library's.
+type videoNames struct {
+	folders  []*library.Folder   // the library's
+	movies   map[uid.ID][]string // the paths of each movie's files on disk, largest first
+	episodes map[uid.ID][]string // the paths of each show's episode files on disk
+}
+
+// videoNamesIn reads the names of every movie and show of a library.
+func (s *Scanner) videoNamesIn(libraryID uid.ID) (videoNames, error) {
+	var n videoNames
+	var err error
+	if n.folders, err = s.Libraries.Folders(libraryID); err != nil {
+		return n, err
+	}
+	if n.movies, err = s.Items.MoviePathsIn(libraryID); err != nil {
+		return n, err
+	}
+	n.episodes, err = s.Items.EpisodePathsIn(libraryID)
+	return n, err
+}
+
+// statedVideo is videoNames.stated for one title, reading only its names.
 func (s *Scanner) statedVideo(it *item.Item) (stated, error) {
+	n := videoNames{movies: map[uid.ID][]string{}, episodes: map[uid.ID][]string{}}
+	var err error
+	if it.Kind == item.Show {
+		n.episodes[it.ID], err = s.Items.EpisodePaths(it.ID)
+		return n.stated(it), err
+	}
+	files, err := s.Files.FilesForItem(it.ID)
+	if err != nil {
+		return stated{}, err
+	}
+	for _, f := range files {
+		if f.MissingAt == nil {
+			n.movies[it.ID] = append(n.movies[it.ID], f.Path)
+		}
+	}
+	n.folders, err = s.Libraries.Folders(it.LibraryID)
+	return n.stated(it), err
+}
+
+// stated reads a show's folder name, or the names of a movie's files on
+// disk and of the folders they have to themselves. A show whose folder
+// names no year takes the one its episode files agree on.
+func (n videoNames) stated(it *item.Item) stated {
 	st := stated{title: it.ParsedTitle, year: it.ParsedYear}
 	if it.Kind == item.Show {
 		if it.Path != "" {
 			st.say(it.Path, parse.ReadIdentity(filepath.Base(it.Path)))
 		}
 		if st.year == nil {
-			paths, err := s.Items.EpisodePaths(it.ID)
-			if err != nil {
-				return st, err
-			}
-			for _, p := range paths {
+			for _, p := range n.episodes[it.ID] {
 				if y := parse.EpisodeYear(filepath.Base(p)); y != nil && !slices.Contains(st.years, *y) {
 					st.years = append(st.years, *y)
 					st.said = append(st.said, review.Evidence{Role: review.Stated, Year: y, Path: p})
@@ -130,28 +169,17 @@ func (s *Scanner) statedVideo(it *item.Item) (stated, error) {
 			}
 		}
 		st.seal()
-		return st, nil
+		return st
 	}
-	files, err := s.Files.FilesForItem(it.ID)
-	if err != nil {
-		return st, err
-	}
-	folders, err := s.Libraries.Folders(it.LibraryID)
-	if err != nil {
-		return st, err
-	}
-	for _, f := range files {
-		if f.MissingAt != nil {
-			continue
-		}
-		st.say(f.Path, parse.ReadIdentity(filepath.Base(f.Path)))
-		dir := filepath.Dir(f.Path)
-		if !slices.ContainsFunc(folders, func(l *library.Folder) bool { return l.Path == dir }) && !ownName(f.Path) {
+	for _, p := range n.movies[it.ID] {
+		st.say(p, parse.ReadIdentity(filepath.Base(p)))
+		dir := filepath.Dir(p)
+		if !slices.ContainsFunc(n.folders, func(l *library.Folder) bool { return l.Path == dir }) && !ownName(p) {
 			st.say(dir, parse.ReadIdentity(filepath.Base(dir)))
 		}
 	}
 	st.seal()
-	return st, nil
+	return st
 }
 
 // statedAlbum reads the folders of an album's songs, the album's own
@@ -159,11 +187,16 @@ func (s *Scanner) statedVideo(it *item.Item) (stated, error) {
 // several editions that the tags put in one release group state the
 // group; nothing here asks MusicBrainz which album a release is.
 func (s *Scanner) statedAlbum(al *item.Item) (stated, error) {
-	st := stated{title: al.ParsedTitle, year: al.ParsedYear}
 	songs, err := s.Items.AlbumReleases(al.ID)
 	if err != nil {
-		return st, err
+		return stated{}, err
 	}
+	return statedAlbum(al, songs), nil
+}
+
+// statedAlbum is Scanner.statedAlbum with the album's songs read.
+func statedAlbum(al *item.Item, songs []item.SongRelease) stated {
+	st := stated{title: al.ParsedTitle, year: al.ParsedYear}
 	seen := map[string]bool{}
 	for _, song := range songs {
 		dir := filepath.Dir(song.Path)
@@ -190,7 +223,7 @@ func (s *Scanner) statedAlbum(al *item.Item) (stated, error) {
 		st.say(song.Path, tags)
 	}
 	st.seal()
-	return st, nil
+	return st
 }
 
 func sameYear(a, b *int) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
@@ -342,6 +375,10 @@ func (s *Scanner) checkIdentities(ctx context.Context, r *run, libraryID uid.ID)
 	if err != nil {
 		return err
 	}
+	names, err := s.videoNamesIn(libraryID)
+	if err != nil {
+		return err
+	}
 	for _, kind := range []string{item.Movie, item.Show} {
 		items, err := s.Items.List(item.Filter{LibraryID: &libraryID, Kind: kind, Limit: db.NoLimit})
 		if err != nil {
@@ -352,11 +389,7 @@ func (s *Scanner) checkIdentities(ctx context.Context, r *run, libraryID uid.ID)
 			if !ok || r.outage {
 				continue
 			}
-			st, err := s.statedVideo(it)
-			if err != nil {
-				return err
-			}
-			switch {
+			switch st := names.stated(it); {
 			case st.stamp != was:
 				if r.gaveWay() {
 					return nil

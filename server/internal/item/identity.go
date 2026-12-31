@@ -96,6 +96,40 @@ func (r *Repo) EpisodePaths(showID uid.ID) ([]string, error) {
 	return db.Collect(rows, err, db.Column[string])
 }
 
+// EpisodePathsIn is EpisodePaths for each of a library's shows, by show.
+func (r *Repo) EpisodePathsIn(libraryID uid.ID) (map[uid.ID][]string, error) {
+	return pathsBy(r.d, `SELECT DISTINCT sh.id, f.path FROM item sh JOIN item s ON s.parent_id = sh.id JOIN item e ON e.parent_id = s.id
+		JOIN `+edition.ItemFile+` x ON x.item_id = e.id JOIN media_file f ON f.id = x.media_file_id
+		WHERE sh.library_id = ? AND sh.kind = 'show' AND f.missing_at IS NULL ORDER BY sh.id, f.path`, libraryID)
+}
+
+// MoviePathsIn lists the paths of the files on disk of each of a library's
+// movies, by movie, largest first.
+func (r *Repo) MoviePathsIn(libraryID uid.ID) (map[uid.ID][]string, error) {
+	return pathsBy(r.d, `SELECT p.item_id, f.path FROM (SELECT DISTINCT x.item_id, x.media_file_id FROM item i
+		JOIN `+edition.ItemFile+` x ON x.item_id = i.id WHERE i.library_id = ? AND i.kind = 'movie') p
+		JOIN media_file f ON f.id = p.media_file_id WHERE f.missing_at IS NULL ORDER BY p.item_id, f.size_bytes DESC, f.id`, libraryID)
+}
+
+// pathsBy collects rows of an id and a path into each id's paths, in order.
+func pathsBy(d db.DBTX, q string, args ...any) (map[uid.ID][]string, error) {
+	rows, err := d.Query(q, args...)
+	if err != nil {
+		return nil, db.Wrap(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[uid.ID][]string{}
+	for rows.Next() {
+		var id uid.ID
+		var path string
+		if err := rows.Scan(&id, &path); err != nil {
+			return nil, db.Wrap(err)
+		}
+		out[id] = append(out[id], path)
+	}
+	return out, db.Wrap(rows.Err())
+}
+
 // DeleteEpisodeMetadata drops the remote rows of a show's episodes, which
 // describe the episodes of the title the show was matched to.
 func (r *Repo) DeleteEpisodeMetadata(showID uid.ID) error {
@@ -143,4 +177,25 @@ func (r *Repo) AlbumReleases(albumID uid.ID) ([]SongRelease, error) {
 		var x SongRelease
 		return x, db.Wrap(s.Scan(&x.Path, &x.Release, &x.Group, &x.Read))
 	})
+}
+
+// AlbumReleasesIn is AlbumReleases for each of a library's albums, by album.
+func (r *Repo) AlbumReleasesIn(libraryID uid.ID) (map[uid.ID][]SongRelease, error) {
+	rows, err := r.d.Query(`SELECT al.id, COALESCE(s.path, ''), COALESCE(t.release_id, ''), COALESCE(t.release_group_id, ''), t.item_id IS NOT NULL
+		FROM item al JOIN item s ON s.parent_id = al.id LEFT JOIN song_release t ON t.item_id = s.id
+		WHERE al.library_id = ? AND al.kind = 'album' AND s.kind = 'song' ORDER BY al.id, s.path`, libraryID)
+	if err != nil {
+		return nil, db.Wrap(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[uid.ID][]SongRelease{}
+	for rows.Next() {
+		var id uid.ID
+		var x SongRelease
+		if err := rows.Scan(&id, &x.Path, &x.Release, &x.Group, &x.Read); err != nil {
+			return nil, db.Wrap(err)
+		}
+		out[id] = append(out[id], x)
+	}
+	return out, db.Wrap(rows.Err())
 }

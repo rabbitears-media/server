@@ -669,6 +669,18 @@ func (r *Repo) Episodes(showID uid.ID) ([]*Item, error) {
 		WHERE s.parent_id = ? AND e.kind = 'episode' ORDER BY s.season_number, e.episode_number`, showID)
 }
 
+// ShowsWithNewEpisodes lists the library's matched shows that have an
+// episode with no remote row added after the show was last fetched.
+func (r *Repo) ShowsWithNewEpisodes(libraryID uid.ID) ([]uid.ID, error) {
+	rows, err := r.d.Query(`SELECT sh.id FROM item sh JOIN item_metadata m ON m.item_id = sh.id AND m.source = 'remote'
+		WHERE sh.library_id = ? AND sh.kind = 'show' AND m.status = ? AND m.provider_id IS NOT NULL
+		AND EXISTS (SELECT 1 FROM item s JOIN item e ON e.parent_id = s.id WHERE s.parent_id = sh.id AND e.kind = 'episode'
+			AND (m.fetched_at IS NULL OR e.added_at > m.fetched_at)
+			AND NOT EXISTS (SELECT 1 FROM item_metadata em WHERE em.item_id = e.id AND em.source = 'remote'))
+		ORDER BY sh.id`, libraryID, Matched)
+	return db.Collect(rows, err, db.Column[uid.ID])
+}
+
 func prefixed(a string) string {
 	return a + `.id, ` + a + `.library_id, ` + a + `.parent_id, ` + a + `.kind, ` + a + `.path, ` + a + `.parsed_title, ` +
 		a + `.parsed_year, ` + a + `.season_number, ` + a + `.episode_number, ` + a + `.disc_number, ` + a + `.track_number, ` +

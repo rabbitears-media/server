@@ -49,16 +49,16 @@ func (s *Scanner) MatchMusic(ctx context.Context, lib *library.Library, yield fu
 	if albums, err = s.Items.List(item.Filter{LibraryID: &lib.ID, Kind: item.Album, Limit: db.NoLimit}); err != nil {
 		return r.failed, false, err
 	}
+	songs, err := s.Items.AlbumReleasesIn(lib.ID)
+	if err != nil {
+		return r.failed, false, err
+	}
 	for _, al := range albums {
 		was, ok := stamps[al.ID]
 		if !ok || r.outage {
 			continue
 		}
-		st, err := s.statedAlbum(al)
-		if err != nil {
-			return r.failed, false, err
-		}
-		switch {
+		switch st := statedAlbum(al, songs[al.ID]); {
 		case st.stamp != was:
 			if r.gaveWay() {
 				return r.failed, true, nil
