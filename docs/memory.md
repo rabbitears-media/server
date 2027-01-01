@@ -1,6 +1,6 @@
 # Rabbit Ears Memory
 Standing rules for work that spans the server and the client repositories
-(e.g. `apple`, `android`, `roku`, `windows`, `playstation`, `vega`).
+(e.g. `apple`, `android`, `roku`, `windows`, `vega`).
 
 ------------------------------------------------------------------------
 ## General Memory

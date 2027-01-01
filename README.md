@@ -7,7 +7,7 @@ A simplified & opinionated all-in-one alternative for Plex, Navidrome, ErsatzTV,
 and TubeArchivist with native apps for many screen types.
 - Libraries: Movies, Shows, Music, YouTube
 - Clients for: web, iOS, iPadOS, tvOS, macOS, Android (phone, tablet, TV),
-  Roku, Windows, Xbox, PlayStation, Vega
+  Roku, Windows, Xbox, Vega
 - Playback: Direct play, remuxing, audio/video transcoding
 - Smart playlists: rules-based dynamic playlists
 - Households: Manage access & visibility for friends & family
@@ -59,7 +59,6 @@ server release:
 - `android` Android phone, tablet and TV clients.
 - `roku` Roku client.
 - `windows` Windows and Xbox clients.
-- `playstation` PlayStation client.
 - `vega` Fire TV client on Vega OS.
 
 
