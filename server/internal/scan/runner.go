@@ -35,6 +35,11 @@ const (
 	purgeName     = "Purge sync history"
 	purgeEvery    = 24 * time.Hour
 
+	PurgePeopleKind  = "people_purge" // kind of the Purge uncredited people task
+	purgePeopleName  = "Purge uncredited people"
+	purgePeopleEvery = 24 * time.Hour
+	purgePeopleHour  = 4 // in the server's zone, after the nightly scans' usual hour
+
 	// SmartKind is the kind of the hourly Smart lists task, which a
 	// migration's triggers also make due by its kind on any change a rule
 	// reads; the hour keeps rules that count days current.
@@ -71,6 +76,9 @@ type Runner struct {
 	// Purge, when set, is the daily Purge sync history task, and reports
 	// what it purged.
 	Purge func(context.Context) (string, error)
+	// PurgePeople, when set, is the nightly Purge uncredited people task, and
+	// reports what it purged.
+	PurgePeople func(context.Context) (string, error)
 	// Smart, when set, is the hourly Smart lists task: it applies every
 	// smart list's rules again and reports what changed.
 	Smart func(context.Context) (string, error)
@@ -119,7 +127,9 @@ func ScanKind(libraryID uid.ID) string { return scanKindPrefix + libraryID.Strin
 // library scans promptly), the hourly metadata task, the on-demand Seek
 // previews and Local metadata tasks, with Segments set the on-demand Skip
 // segments task, with Stations set the hourly Schedule
-// stations task, with Purge set the daily Purge sync history task and with
+// stations task, with Purge set the daily Purge sync history task, with
+// PurgePeople set the nightly Purge uncredited people task, first due the
+// next night, and with
 // Smart set the hourly Smart lists task, with Discover set the daily Refresh
 // discovery task, and removes the scan tasks of
 // deleted libraries.
@@ -174,6 +184,11 @@ func (r *Runner) Sync() error {
 	}
 	if r.Purge != nil && byKind[PurgeKind] == nil {
 		if err := r.Tasks.Create(&task.Task{Name: purgeName, Kind: PurgeKind, IntervalSeconds: new(int(purgeEvery.Seconds())), Enabled: true, NextRunAt: &now}, nil); err != nil {
+			return err
+		}
+	}
+	if r.PurgePeople != nil && byKind[PurgePeopleKind] == nil {
+		if err := r.Tasks.Create(&task.Task{Name: purgePeopleName, Kind: PurgePeopleKind, IntervalSeconds: new(int(purgePeopleEvery.Seconds())), Enabled: true, NextRunAt: new(nextNightly(now.Local(), purgePeopleHour).UTC())}, nil); err != nil {
 			return err
 		}
 	}
@@ -402,6 +417,10 @@ func (r *Runner) nextRun(t *task.Task, now time.Time) *time.Time {
 		n := now.Truncate(stationsEvery).Add(stationsEvery)
 		return &n
 	}
+	if t.Kind == PurgePeopleKind {
+		n := nextNightly(now.Local(), purgePeopleHour).UTC()
+		return &n
+	}
 	if t.IntervalSeconds == nil {
 		return nil
 	}
@@ -417,6 +436,8 @@ func (r *Runner) work(ctx context.Context, t *task.Task, progress func(float64))
 		return plain(r.Stations(ctx))
 	case t.Kind == PurgeKind && r.Purge != nil:
 		return plain(r.Purge(ctx))
+	case t.Kind == PurgePeopleKind && r.PurgePeople != nil:
+		return plain(r.PurgePeople(ctx))
 	case t.Kind == SmartKind && r.Smart != nil:
 		return plain(r.Smart(ctx))
 	case t.Kind == DiscoverKind && r.Discover != nil:

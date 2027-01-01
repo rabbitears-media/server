@@ -668,6 +668,41 @@ func TestPurgeTaskRunsDaily(t *testing.T) {
 	}
 }
 
+// Uncredited people are purged at night in the server's zone, from the first
+// run on: a new database's first start never runs the task, and a run an
+// admin asks for by day does not move it off the night.
+func TestPurgePeopleTaskRunsAtNight(t *testing.T) {
+	zone := time.Local
+	time.Local = time.FixedZone("x", -5*3600)
+	t.Cleanup(func() { time.Local = zone })
+	e := newEnv(t, library.Movies, "") // at 12:00 UTC, 07:00 in the server's zone
+	r, tasks := newRunner(t, e)
+	runs := 0
+	r.PurgePeople = func(context.Context) (string, error) { runs++; return "2 people purged", nil }
+	must(t, r.Sync())
+	p, err := tasks.ByName("Purge uncredited people")
+	if err != nil || p.Kind != PurgePeopleKind || p.IntervalSeconds == nil || *p.IntervalSeconds != 86400 || !p.Enabled {
+		t.Fatalf("%+v %v", p, err)
+	}
+	night := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC) // 04:00 in the server's zone
+	next := func(runsWant int, want time.Time) {
+		t.Helper()
+		must(t, r.Sync())
+		must(t, r.Tick(context.Background()))
+		if p, err = tasks.ByName("Purge uncredited people"); err != nil || runs != runsWant || p.NextRunAt == nil || !p.NextRunAt.Equal(want) {
+			t.Fatalf("%d runs, next %v, want %d and %v (%v)", runs, p.NextRunAt, runsWant, want, err)
+		}
+	}
+	next(0, night)
+	must(t, tasks.RequestRun(p.ID, *e.clock))
+	next(1, night)
+	*e.clock = night.Add(10 * time.Minute)
+	next(2, night.Add(24*time.Hour))
+	if last, err := tasks.LastRun(p.ID); err != nil || last.Summary != "2 people purged" || last.Status != task.Succeeded {
+		t.Fatalf("%+v %v", last, err)
+	}
+}
+
 // The Seek previews task keeps each video file's keyframes before its
 // previews, so a first play need not probe them; a file whose probe fails
 // is left out until it changes.

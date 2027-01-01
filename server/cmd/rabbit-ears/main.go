@@ -139,6 +139,7 @@ func startScanning(ctx context.Context, wg *sync.WaitGroup, d *sql.DB, client *t
 	runner := scan.NewRunner(sc, task.New(d))
 	runner.Stations, runner.Smart, runner.Discover, runner.Requests, runner.Events, runner.Paces = stations, smart, discover, requests, events, paces
 	runner.Purge = func(context.Context) (string, error) { return replica.Purge(d, time.Now()) }
+	runner.PurgePeople = func(context.Context) (string, error) { return person.New(d).PurgeUncredited(time.Now()) }
 	runner.Paused = func() bool {
 		i, err := info.Get()
 		return err == nil && i.TasksPaused
