@@ -32,8 +32,11 @@ func parseShape(data []byte) (map[string]column, error) {
 
 // shapeBreaks describes each table, view or column of previous that current
 // lacks or changed, unless raised: a client floor rose, so no client still
-// served holds the older replica's shape.
-func shapeBreaks(previous, current []byte, raised bool) ([]string, error) {
+// served holds the older replica's shape. A table among deprecated, the
+// replica's deprecated views, may have become a view with its columns, which
+// have no key: clients only read one, a snapshot replaces the replica whole,
+// and no change is then sent for it.
+func shapeBreaks(previous, current []byte, raised bool, deprecated []string) ([]string, error) {
 	if previous == nil || raised {
 		return nil, nil
 	}
@@ -50,14 +53,16 @@ func shapeBreaks(previous, current []byte, raised bool) ([]string, error) {
 	for name, w := range was {
 		what := "replica " + w.kind + " column " + name
 		i, ok := is[name]
+		table, _, _ := strings.Cut(name, ".")
+		retired := w.kind == "table" && i.kind == "view" && slices.Contains(deprecated, table)
 		switch {
 		case !ok:
 			out = append(out, what+": removed; "+instead)
-		case i.kind != w.kind:
+		case i.kind != w.kind && !retired:
 			out = append(out, what+": changed from a "+w.kind+" to a "+i.kind+"; "+instead)
 		case i.typ != w.typ:
 			out = append(out, fmt.Sprintf("%s: type changed from %q to %q; %s", what, w.typ, i.typ, instead))
-		case i.pk != w.pk:
+		case i.pk != w.pk && !retired:
 			out = append(out, fmt.Sprintf("%s: primary-key position changed from %s to %s; %s", what, w.pk, i.pk, instead))
 		}
 	}

@@ -135,7 +135,7 @@ func Sources(t *testing.T, d *sql.DB, source, mode string) {
 }
 
 // Reshow rewrites what every item shows, for a test that wrote metadata,
-// genres, credits or keywords in SQL of its own.
+// genres or keywords in SQL of its own.
 func Reshow(t *testing.T, d db.DBTX) {
 	t.Helper()
 	if err := item.RefreshAllShown(d); err != nil {

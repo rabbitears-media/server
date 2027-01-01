@@ -322,6 +322,7 @@ var releasedViews = map[string][]string{
 		"content_rating", "poster_path", "backdrop_path", "external_id", "fetched_at", "retry_at", "poster_from", "backdrop_from"},
 	"item_genre_shown":   {"item_id", "genre_id"},
 	"credit_shown":       {"id", "item_id", "person_id", "kind", "character", "job", "department", "position"},
+	"shown_credit":       {"credit_id"},
 	"item_keyword_shown": {"item_id", "keyword_id"},
 	"membership":         {"account_id", "household_id"},
 	"playlist_reach":     {"playlist_id", "account_id", "access"},
@@ -382,7 +383,8 @@ func TestSnapshotKeepsTheViewsClientsRead(t *testing.T) {
 				t.Errorf("%v: %d credits shown", set, n)
 			}
 		} else {
-			same("credit_shown", `SELECT quote(id) FROM credit_shown`, `SELECT quote(credit_id) FROM shown_credit`)
+			same("credit_shown", `SELECT quote(id) FROM credit_shown`, `SELECT quote(id) FROM credit`)
+			same("shown_credit", `SELECT quote(credit_id) FROM shown_credit`, `SELECT quote(id) FROM credit`)
 		}
 		for _, a := range strs(t, r, `SELECT DISTINCT quote(account_id) FROM profile_home_row`) {
 			var id uid.ID
@@ -404,9 +406,50 @@ func TestSnapshotKeepsTheViewsClientsRead(t *testing.T) {
 			}
 		}
 	}
-	for _, what := range []string{"item_shown", "item_genre_shown", "item_keyword_shown", "item_file", "credit_shown"} {
+	for _, what := range []string{"item_shown", "item_genre_shown", "item_keyword_shown", "item_file", "credit_shown", "shown_credit"} {
 		if !answered[what] {
 			t.Errorf("the fixture shows no %s", what)
+		}
+	}
+}
+
+// What a snapshot carries as a view takes no row or tombstone: a client
+// applies each to the table it names.
+func TestChangesNameNoView(t *testing.T) {
+	d := twoHouseholds(t)
+	s := syncOf(t, d)
+	r, f := snapshotOf(t, s, uid.N(201))
+	views := strs(t, r, `SELECT name FROM sqlite_schema WHERE type = 'view'`)
+	if !slices.Contains(views, "shown_credit") {
+		t.Fatalf("shown_credit is no view: %v", views)
+	}
+	mustExec(t, d, `INSERT INTO credit (id, item_id, person_id, kind, position, created_at, modified_at) VALUES (uid(2), uid(1), uid(1), 'crew', 0, 0, 0)`)
+	mustExec(t, d, `DELETE FROM credit WHERE id = uid(1)`)
+	// One left from when the server kept a table of the name.
+	mustExec(t, d, `UPDATE sync_clock SET version = version + 1`)
+	mustExec(t, d, `INSERT INTO sync_tombstone (tbl, k1, version, at) SELECT 'shown_credit', uid(1), version, 0 FROM sync_clock`)
+	got, version := pass(t, s, uid.N(201), f.Version, 1, nil)
+	if want := []string{fmt.Sprintf("credit:[%s]=[%s %s %s crew <nil> <nil> <nil> 0]", u(2), u(2), u(1), u(1)), "credit:[" + u(1) + "]=deleted"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if v, _ := clock(t, d); version != v {
+		t.Errorf("the pass ends at %d of %d", version, v)
+	}
+	for _, tb := range replica.V1.Tables {
+		if slices.Contains(views, tb.Name) {
+			t.Errorf("%s is synced and a view", tb.Name)
+		}
+	}
+}
+
+func TestEveryDeprecatedViewIsListed(t *testing.T) {
+	listed, err := os.ReadFile("../../../docs/deprecations.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range replica.Deprecated() {
+		if !strings.Contains(string(listed), "\n| `"+name+"` ") {
+			t.Errorf("deprecations.md has no row for %s", name)
 		}
 	}
 }

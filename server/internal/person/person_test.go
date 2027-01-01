@@ -1,8 +1,11 @@
 package person_test
 
 import (
+	"database/sql"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/db/dbtest"
@@ -174,5 +177,78 @@ func TestSameCreditsSyncNothing(t *testing.T) {
 	}
 	if got, _ := r.Credits(it.ID); len(got) != 3 || got[1].Character != "Villain" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// aged writes a person made and last changed hours before now.
+func aged(t *testing.T, d *sql.DB, now time.Time, name string, tmdb *int64, made, changed int) uid.ID {
+	t.Helper()
+	p := &person.Person{Name: name, TMDBID: tmdb}
+	if err := person.New(d).Create(p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`UPDATE person SET created_at = ?, modified_at = ? WHERE id = ?`, db.Ms(now.Add(-time.Duration(made)*time.Hour)),
+		db.Ms(now.Add(-time.Duration(changed)*time.Hour)), p.ID); err != nil {
+		t.Fatal(err)
+	}
+	return p.ID
+}
+
+// A purge deletes everyone credited on nothing and neither made nor changed
+// in the last day, from TMDB or not, and no one else.
+func TestPurgeUncredited(t *testing.T) {
+	d := dbtest.OpenPreferLocal(t)
+	mv := &library.Library{Name: "mv", Kind: library.Movies}
+	if err := library.New(d).Create(mv, nil); err != nil {
+		t.Fatal(err)
+	}
+	it := &item.Item{LibraryID: mv.ID, Kind: item.Movie, ParsedTitle: "m"}
+	if err := item.New(d).Create(it); err != nil {
+		t.Fatal(err)
+	}
+	r, now := person.New(d), db.Now()
+	credited := aged(t, d, now, "Credited", id64(1), 48, 48)
+	aged(t, d, now, "Old from TMDB", id64(2), 48, 25)
+	aged(t, d, now, "Old by hand", nil, 25, 25)
+	aged(t, d, now, "New", nil, 23, 23)
+	aged(t, d, now, "Changed", id64(3), 48, 23)
+	// A clock set back leaves a change before the creation.
+	aged(t, d, now, "Made ahead", nil, 23, 48)
+	returning := aged(t, d, now, "Returning", id64(4), 48, 48)
+	if err := r.SetCredits(it.ID, []person.Credit{{PersonID: credited, Kind: person.Cast}}); err != nil {
+		t.Fatal(err)
+	}
+	// A scan upserts its people before it writes their credits; a purge
+	// between the two leaves them.
+	again := &person.Person{Name: "Returning", TMDBID: id64(4)}
+	if err := r.Upsert(again); err != nil || again.ID != returning {
+		t.Fatalf("%+v %v", again, err)
+	}
+	if sum, err := r.PurgeUncredited(now); err != nil || sum != "2 people purged" {
+		t.Fatalf("%q %v", sum, err)
+	}
+	if err := r.SetCredits(it.ID, []person.Credit{{PersonID: credited, Kind: person.Cast}, {PersonID: returning, Kind: person.Cast}}); err != nil {
+		t.Fatalf("credits after a purge: %v", err)
+	}
+	ps, err := r.List(person.Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	for _, p := range ps {
+		left = append(left, p.Name)
+	}
+	if want := []string{"Changed", "Credited", "Made ahead", "New", "Returning"}; !slices.Equal(left, want) {
+		t.Errorf("left %v, want %v", left, want)
+	}
+	// Once the last title crediting someone goes, so do they.
+	if err := r.SetCredits(it.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if sum, err := r.PurgeUncredited(now); err != nil || sum != "1 person purged" {
+		t.Errorf("%q %v", sum, err)
+	}
+	if sum, err := r.PurgeUncredited(now); err != nil || sum != "0 people purged" {
+		t.Errorf("%q %v", sum, err)
 	}
 }

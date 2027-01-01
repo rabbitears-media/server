@@ -6,7 +6,8 @@
 // still served reads or calls it.
 //
 // It also fails when the replica loses or changes a table, view or column
-// the release shipped, unless a client floor rises in the same change.
+// the release shipped, unless a client floor rises in the same change. A
+// table may become a deprecated view with the same columns.
 //
 // It reads api/openapi.yaml and internal/replica/shape.txt and, through git,
 // the same files at the latest v<version> tag below the spec's info.version,
@@ -25,6 +26,8 @@ import (
 	"strings"
 
 	"github.com/getkin/kin-openapi/openapi3"
+
+	"github.com/rabbitears-media/server/server/internal/replica"
 )
 
 const specPath = "api/openapi.yaml"
@@ -160,7 +163,7 @@ func breaks(previous, current, previousShape, currentShape []byte) ([]string, er
 	if err != nil {
 		return nil, err
 	}
-	shapeOut, err := shapeBreaks(previousShape, currentShape, raised)
+	shapeOut, err := shapeBreaks(previousShape, currentShape, raised, replica.Deprecated())
 	if err != nil {
 		return nil, err
 	}

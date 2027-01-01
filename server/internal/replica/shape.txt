@@ -392,7 +392,7 @@ table	server_info	id	INTEGER	1
 table	server_info	metadata_mode	TEXT	0
 table	server_info	metadata_source	TEXT	0
 table	server_info	name	TEXT	0
-table	shown_credit	credit_id	BLOB	1
+view	shown_credit	credit_id	BLOB	0
 table	shown_genre	genre_id	BLOB	2
 table	shown_genre	item_id	BLOB	1
 table	shown_keyword	item_id	BLOB	1

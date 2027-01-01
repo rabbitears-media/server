@@ -17,10 +17,11 @@ import (
 // them.
 var copied = []string{"membership", "playlist_reach"}
 
-// deprecated are the views a snapshot carries, as the server defined them
-// before it stored what they derive or computed it in Go, for the clients that read
-// them; docs/deprecations.md names what replaces each. Over the replica's
-// own tables they answer as they did, so a released client's reads and its
+// deprecated are the views a snapshot carries for the clients that read
+// them, as the server defined them before it stored what they derive or
+// computed it in Go, or in place of a table it no longer syncs;
+// docs/deprecations.md names what replaces each. Over the replica's own
+// tables they answer as they did, so a released client's reads and its
 // change notifications keep their meaning.
 var deprecated = []string{
 	`CREATE VIEW item_file AS
@@ -70,6 +71,8 @@ var deprecated = []string{
     WHEN NOT z.local_first AND z.use_local THEN 'local' END`,
 	`CREATE VIEW credit_shown AS
   SELECT c.* FROM credit c CROSS JOIN metadata_setting z WHERE z.use_remote`,
+	`CREATE VIEW shown_credit AS
+  SELECT id AS credit_id FROM credit_shown`,
 	`CREATE VIEW item_keyword_shown AS
   SELECT k.* FROM item_keyword k CROSS JOIN metadata_setting z WHERE z.use_remote`,
 	`CREATE VIEW profile_home_row AS
@@ -78,6 +81,15 @@ FROM account a
 CROSS JOIN (SELECT 'next_up' AS kind, 0 AS rank UNION ALL SELECT 'on_now', 1 UNION ALL SELECT 'occasion', 2
   UNION ALL SELECT 'recently_added', 3 UNION ALL SELECT 'new_videos', 4) k
 LEFT JOIN home_row r ON r.account_id = a.id AND r.kind = k.kind`,
+}
+
+// Deprecated is the name of every view in deprecated.
+func Deprecated() []string {
+	out := make([]string, len(deprecated))
+	for i, q := range deprecated {
+		out[i] = strings.Fields(q)[2] // CREATE VIEW name
+	}
+	return out
 }
 
 // Views is the CREATE VIEW statement of every view of a snapshot,

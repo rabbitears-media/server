@@ -58,8 +58,10 @@
     fails even when a floor rises.
   - The same check fails when a replica table, view or column in the previous
     release's `server/internal/replica/shape.txt` is gone or changes kind,
-    type or key position, unless a floor rises in the same change. Regenerate
-    the file with `go test ./internal/replica -run TestShapeFileIsCurrent
+    type or key position, unless a floor rises in the same change. Only a
+    table may change kind: into a view with the same columns and types that
+    `deprecated` in `server/internal/replica/views.go` holds. Regenerate the
+    file with `go test ./internal/replica -run TestShapeFileIsCurrent
     -update`.
   - The spec's `device` security scheme defines the client names and the
     headers that carry them.

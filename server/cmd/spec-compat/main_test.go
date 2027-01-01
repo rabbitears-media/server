@@ -321,11 +321,18 @@ func TestARemovalPassesWhenTheReleaseHadNoFloors(t *testing.T) {
 const shape = `# generated
 table	item	id	BLOB	1
 table	item	title	TEXT	0
+table	shown_credit	credit_id	BLOB	1
+table	shown_credit	note	TEXT	0
 table	tag	item_id	BLOB	1
 table	tag	name	TEXT	2
 view	item_shown	item_id		0
 view	item_shown	title		0
 `
+
+// retired is shape with shown_credit, which the replica lists as
+// deprecated, a view.
+var retired = strings.NewReplacer("table\tshown_credit\tcredit_id\tBLOB\t1", "view\tshown_credit\tcredit_id\tBLOB\t0",
+	"table\tshown_credit\tnote", "view\tshown_credit\tnote").Replace(shape)
 
 func TestReplicaShapeBreaksFail(t *testing.T) {
 	for _, c := range []struct {
@@ -337,6 +344,12 @@ func TestReplicaShapeBreaksFail(t *testing.T) {
 		{"type changed", "item\ttitle\tTEXT", "item\ttitle\tINTEGER", `item.title: type changed from "TEXT" to "INTEGER"`},
 		{"key changed", "tag\tname\tTEXT\t2", "tag\tname\tTEXT\t0", "tag.name: primary-key position changed from 2 to 0"},
 		{"view became a table", "view\titem_shown\ttitle", "table\titem_shown\ttitle", "item_shown.title: changed from a view to a table"},
+		{"table not deprecated became a view", "table\ttag\titem_id\tBLOB\t1\ntable\ttag\tname\tTEXT\t2", "view\ttag\titem_id\tBLOB\t0\nview\ttag\tname\tTEXT\t0",
+			"tag.item_id: changed from a table to a view"},
+		{"deprecated table gone", "table\tshown_credit\tcredit_id\tBLOB\t1\ntable\tshown_credit\tnote\tTEXT\t0\n", "",
+			"replica table column shown_credit.credit_id: removed"},
+		{"deprecated table kept, key changed", "shown_credit\tcredit_id\tBLOB\t1", "shown_credit\tcredit_id\tBLOB\t0",
+			"shown_credit.credit_id: primary-key position changed from 1 to 0"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if !strings.Contains(shape, c.from) {
@@ -351,6 +364,25 @@ func TestReplicaShapeBreaksFail(t *testing.T) {
 	}
 }
 
+// A deprecated table's view must still answer every column it had, of its
+// type.
+func TestADeprecatedTablesViewKeepsItsColumns(t *testing.T) {
+	for _, c := range []struct{ name, from, to, want string }{
+		{"column left out", "view\tshown_credit\tnote\tTEXT\t0\n", "", "replica table column shown_credit.note: removed"},
+		{"type changed", "shown_credit\tcredit_id\tBLOB", "shown_credit\tcredit_id\t", `shown_credit.credit_id: type changed from "BLOB" to ""`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if !strings.Contains(retired, c.from) {
+				t.Fatalf("shape has no %q", c.from)
+			}
+			repoWith(t, released, next(t), shape, strings.Replace(retired, c.from, c.to, 1), "v1.2.0")
+			if err := run(""); err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "to a view") {
+				t.Fatalf("err = %v, want one containing %q alone", err, c.want)
+			}
+		})
+	}
+}
+
 func TestReplicaShapeChangesPass(t *testing.T) {
 	for _, c := range []struct {
 		name, base, current string
@@ -358,6 +390,8 @@ func TestReplicaShapeChangesPass(t *testing.T) {
 	}{
 		{"column added", shape, shape + "table\titem\tyear\tINTEGER\t0\n", false},
 		{"table added", shape, shape + "table\tgenre\tid\tBLOB\t1\n", false},
+		{"deprecated table became a view", shape, retired, false},
+		{"deprecated view kept", retired, retired, false},
 		{"column removed with a raised floor", shape, strings.Replace(shape, "table\titem\ttitle\tTEXT\t0\n", "", 1), true},
 		{"release without a shape file", "", strings.Replace(shape, "table\titem\ttitle\tTEXT\t0\n", "", 1), false},
 	} {

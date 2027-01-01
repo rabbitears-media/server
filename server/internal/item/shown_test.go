@@ -157,7 +157,7 @@ func agree(t *testing.T, d *sql.DB, when string) {
 	for _, c := range []struct{ name, view, table string }{
 		{"metadata", `SELECT ` + quoted(cols...) + ` FROM item_shown`, `SELECT ` + quoted(cols...) + ` FROM shown_metadata`},
 		{"genres", `SELECT ` + quoted("item_id", "genre_id") + ` FROM item_genre_shown`, `SELECT ` + quoted("item_id", "genre_id") + ` FROM shown_genre`},
-		{"credits", `SELECT quote(id) FROM credit_shown`, `SELECT quote(credit_id) FROM shown_credit`},
+		{"credits", `SELECT quote(id) FROM credit_shown`, `SELECT quote(id) FROM credit WHERE ` + item.UsesRemoteSQL},
 		{"keywords", `SELECT ` + quoted("item_id", "keyword_id") + ` FROM item_keyword_shown`, `SELECT ` + quoted("item_id", "keyword_id") + ` FROM shown_keyword`},
 		{"sort articleTitles", `SELECT ` + quoted("item_id", "sort_title") + ` FROM item_sort`,
 			`SELECT ` + quoted("id", "sort_title") + ` FROM item WHERE kind IN ('movie','show')`},

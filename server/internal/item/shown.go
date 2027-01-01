@@ -14,12 +14,12 @@ import (
 // The shown tables hold what each item shows under the metadata settings:
 // shown_metadata a row per item with metadata to show, each field from its
 // local or remote row; shown_genre the genres of the one source an item's
-// genres are shown from; shown_credit and shown_keyword every credit and
-// keyword while the settings use remote data. Every write to an item's
-// metadata, genres, credits or keywords calls RefreshShown in its
-// transaction, and a change of the settings RefreshAllShown. An item has
-// none of these rows until its metadata is written, and deleting one
-// deletes them.
+// genres are shown from; shown_keyword every keyword while the settings use
+// remote data. Every write to an item's metadata, genres or keywords calls
+// RefreshShown in its transaction, and a change of the settings
+// RefreshAllShown. An item has none of these rows until its metadata is
+// written, and deleting one deletes them. Credits have no such table: a
+// query of them reads UsesRemoteSQL.
 
 // Setting is the admin's metadata settings: Source ("local" or "remote")
 // leads, and Mode "preferred" lets the other source fill what it lacks
@@ -225,7 +225,7 @@ func RefreshAllShown(d db.DBTX) error {
 // left untouched, so its sync stamp holds.
 func refresh(d db.DBTX, s Setting, in func(col string) string, args []any) error {
 	for _, step := range []func(db.DBTX, Setting, func(string) string, []any) error{
-		refreshMetadata, refreshSortTitles, refreshGenres, refreshCredits, refreshKeywords,
+		refreshMetadata, refreshSortTitles, refreshGenres, refreshKeywords,
 	} {
 		if err := step(d, s, in, args); err != nil {
 			return err
@@ -364,15 +364,6 @@ func refreshGenres(d db.DBTX, s Setting, in func(string) string, args []any) err
 		}
 	}
 	return nil
-}
-
-func refreshCredits(d db.DBTX, s Setting, in func(string) string, args []any) error {
-	q := `DELETE FROM shown_credit WHERE credit_id IN (SELECT id FROM credit WHERE ` + in("item_id") + `)`
-	if s.UsesRemote() {
-		q = `INSERT OR IGNORE INTO shown_credit (credit_id) SELECT id FROM credit WHERE ` + in("item_id")
-	}
-	_, err := d.Exec(q, args...)
-	return db.Wrap(err)
 }
 
 func refreshKeywords(d db.DBTX, s Setting, in func(string) string, args []any) error {

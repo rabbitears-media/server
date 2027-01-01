@@ -201,7 +201,7 @@ var where = `(?1 IS NULL OR library_id = ?1) AND (?2 = '' OR kind = ?2) AND (?3 
 	AND (?11 = '' OR (kind IN ('movie','show') AND instr(lower(parsed_title), lower(?11)) > 0)
 		OR (kind IN ('movie','show','episode') AND instr(lower((SELECT m.title FROM shown_metadata m WHERE m.item_id = item.id)), lower(?11)) > 0))
 	AND (?12 IS NULL OR EXISTS (SELECT 1 FROM shown_genre g WHERE g.item_id = item.id AND g.genre_id = ?12))
-	AND (?13 IS NULL OR EXISTS (SELECT 1 FROM credit c JOIN shown_credit cs ON cs.credit_id = c.id WHERE c.item_id = item.id AND c.person_id = ?13))
+	AND (?13 IS NULL OR ` + UsesRemoteSQL + ` AND EXISTS (SELECT 1 FROM credit c WHERE c.item_id = item.id AND c.person_id = ?13))
 	AND (?14 = 0 OR kind IN ('movie','show','season','episode'))
 	AND (?15 = 0 OR EXISTS (SELECT 1 FROM ` + edition.ItemFile + ` f JOIN track t ON t.media_file_id = f.media_file_id
 		WHERE t.kind = 'video' AND (t.width >= 3200 OR t.height >= 2000) AND (f.item_id = item.id

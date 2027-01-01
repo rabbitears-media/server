@@ -222,7 +222,6 @@ var V1 = Schema{
 			"provider_id", "status", "title", "overview", "release_date", "runtime_minutes", "content_rating"), []Col{shownArt("poster"),
 			shownArt("backdrop")}, plain("external_id", "poster_from", "backdrop_from"))},
 		{Name: "shown_genre", Source: "shown_genre", Key: []string{"item_id", "genre_id"}, Cols: plain("item_id", "genre_id")},
-		{Name: "shown_credit", Source: "shown_credit", Key: []string{"credit_id"}, Cols: plain("credit_id")},
 		{Name: "shown_keyword", Source: "shown_keyword", Key: []string{"item_id", "keyword_id"}, Cols: plain("item_id", "keyword_id")},
 		{Name: "item", Source: "item", Key: []string{"id"}, Cols: append(plain("id", "library_id", "parent_id", "kind", "parsed_title",
 			"parsed_year", "season_number", "episode_number", "disc_number", "track_number", "artist_id", "sort_title", "added_at",
@@ -268,8 +267,9 @@ var V1 = Schema{
 			Scope: activeOccasion},
 		{Name: "occasion_phrase", Source: "occasion_phrase", Key: []string{"occasion_id", "phrase"}, Cols: plain("occasion_id", "phrase"),
 			Scope: activeOccasion},
-		// Admin settings, but the deprecated item_shown and metadata_setting
-		// read them and every item response shows their effect.
+		// Admin settings, but a client shows credits only while they use
+		// remote data, and the deprecated item_shown and metadata_setting
+		// read them.
 		{Name: "server_info", Source: "server_info", Key: []string{"id"}, Cols: plain("id", "name", "metadata_source", "metadata_mode")},
 
 		{Name: "collection", Source: "collection", Key: []string{"id"}, Cols: plain("id", "tmdb_id", "name", "overview", "poster_path",

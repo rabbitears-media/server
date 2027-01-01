@@ -3,6 +3,7 @@ package person
 
 import (
 	"database/sql"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -62,7 +63,7 @@ func New(d db.DBTX) *Repo { return &Repo{d} }
 // adult sees everyone, but no one from TMDB while the metadata settings use
 // no remote data, which credits come from.
 var seen = `(?6 = 0 AND (person.tmdb_id IS NULL OR ` + item.UsesRemoteSQL + `)
-	OR EXISTS (SELECT 1 FROM credit c JOIN shown_credit cs ON cs.credit_id = c.id JOIN item ON item.id = c.item_id WHERE c.person_id = person.id AND ` + item.VisibleWhere + `))`
+	OR ` + item.UsesRemoteSQL + ` AND EXISTS (SELECT 1 FROM credit c JOIN item ON item.id = c.item_id WHERE c.person_id = person.id AND ` + item.VisibleWhere + `))`
 
 const cols = `id, tmdb_id, name, profile_path, created_at, modified_at`
 
@@ -116,6 +117,26 @@ func (r *Repo) Update(p *Person) error {
 // Delete removes a person and their credits.
 func (r *Repo) Delete(id uid.ID) error { return db.ExecOne(r.d, `DELETE FROM person WHERE id = ?`, id) }
 
+// uncreditedFor is how long a person credited on nothing is kept: a scan
+// upserts an item's people before it writes their credits, and someone added
+// by hand waits for the title they are then credited on.
+const uncreditedFor = 24 * time.Hour
+
+// PurgeUncredited deletes the people credited on nothing and neither made
+// nor changed within uncreditedFor of now, and reports how many.
+func (r *Repo) PurgeUncredited(now time.Time) (string, error) {
+	res, err := r.d.Exec(`DELETE FROM person WHERE modified_at < ?1 AND created_at < ?1
+		AND NOT EXISTS (SELECT 1 FROM credit c WHERE c.person_id = person.id)`, db.Ms(now.Add(-uncreditedFor)))
+	if err != nil {
+		return "", db.Wrap(err)
+	}
+	n, err := res.RowsAffected()
+	if n == 1 {
+		return "1 person purged", err
+	}
+	return fmt.Sprintf("%d people purged", n), err
+}
+
 // List pages people by name.
 func (r *Repo) List(f Filter) ([]*Person, error) {
 	f.Limit = db.Limit(f.Limit)
@@ -139,7 +160,7 @@ func (r *Repo) Seen(id uid.ID, a item.Audience) (bool, error) {
 // the metadata settings use no remote data.
 func (r *Repo) Credits(itemID uid.ID) ([]*Credit, error) {
 	rows, err := r.d.Query(`SELECT c.person_id, p.name, p.profile_path, c.kind, c.character, c.job, c.department, c.position
-		FROM credit c JOIN shown_credit cs ON cs.credit_id = c.id JOIN person p ON p.id = c.person_id WHERE c.item_id = ? ORDER BY c.kind, c.position`, itemID)
+		FROM credit c JOIN person p ON p.id = c.person_id WHERE c.item_id = ? AND `+item.UsesRemoteSQL+` ORDER BY c.kind, c.position`, itemID)
 	return db.Collect(rows, err, func(s db.Scanner) (*Credit, error) {
 		var c Credit
 		var profile, character, job, dept sql.NullString
@@ -172,7 +193,7 @@ func (r *Repo) SetCredits(itemID uid.ID, cs []Credit) error {
 			}
 			next[c.Kind]++
 		}
-		return item.RefreshShown(tx, itemID)
+		return nil
 	})
 }
 

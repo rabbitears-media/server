@@ -52,7 +52,7 @@ func genreOf(set string) field {
 }
 
 func creditOf(a, which string) field {
-	return field{typ: text, from: `FROM credit c JOIN shown_credit cs ON cs.credit_id = c.id JOIN person p ON p.id = c.person_id WHERE c.item_id = ` + a + `.id AND ` + which,
+	return field{typ: text, from: `FROM credit c JOIN person p ON p.id = c.person_id WHERE c.item_id = ` + a + `.id AND ` + which + ` AND ` + item.UsesRemoteSQL,
 		expr: `p.name`}
 }
 

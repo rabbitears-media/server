@@ -427,6 +427,50 @@ func TestMigrateAfterAMigrationSnapshots(t *testing.T) {
 	}
 }
 
+// A server of the same release that gains only the migration dropping
+// shown_credit still has every replica, which holds it as a table, take a
+// snapshot, which holds it as a view.
+func TestDroppingShownCreditSnapshotsEveryReplica(t *testing.T) {
+	d, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if err := db.MigrateTo(d, 49); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range replica.V1.Triggers() {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	for _, q := range []string{
+		`CREATE TRIGGER sync_shown_credit_delete AFTER DELETE ON shown_credit BEGIN UPDATE sync_clock SET version = version + 1; END`,
+		`UPDATE sync_clock SET version = 7, scope_version = 3, release = '1.0.0'`,
+		`INSERT INTO account (id, kind, name, created_at, modified_at) VALUES (uid(1), 'adult', 'A', 0, 0)`,
+		`INSERT INTO household (id, name, adult_id, created_at, modified_at) VALUES (uid(1), 'H', uid(1), 0, 0)`,
+	} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	held, _ := clock(t, d)
+	if err := replica.Migrate(d, "1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	s := syncOf(t, d)
+	if p := changes(t, s, uid.N(1), &held, "", 10); p.Mode != replica.Snapshot {
+		t.Errorf("a replica from before the migration reads a %s", p.Mode)
+	}
+	r, _ := snapshotOf(t, s, uid.N(1))
+	if got := strs(t, r, `SELECT type FROM sqlite_schema WHERE name = 'shown_credit'`); !slices.Equal(got, []string{"view"}) {
+		t.Errorf("shown_credit is %v", got)
+	}
+	if len(installed(t, d)) != len(replica.V1.Triggers()) {
+		t.Error("the table's triggers stayed")
+	}
+}
+
 // entryRanks checks playlist_entry is ranked and versioned with its
 // ordering index and synced triggers, and answers its rows as id|rank|version
 // in play order.
