@@ -1,5 +1,12 @@
 [
   {
+    "date": "2027-01-01",
+    "changes": [
+      "An admin's Withdraw takes back only their own ask, not everyone's.",
+      "An available title in My requests opens its library page."
+    ]
+  },
+  {
     "date": "2026-12-31",
     "changes": [
       "The Up next card fits narrow windows.",

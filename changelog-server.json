@@ -1,5 +1,14 @@
 [
   {
+    "date": "2027-01-01",
+    "changes": [
+      "deleteRequest takes withdraw=true, which takes back only your own ask.",
+      "A request carries itemId, the library's item for its title.",
+      "Withdrawing from or deleting a request sends a request event.",
+      "Turning requests on or off sends a household event."
+    ]
+  },
+  {
     "date": "2026-12-31",
     "changes": [
       "A person credited on nothing is deleted after a day, at night.",
