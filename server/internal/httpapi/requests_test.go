@@ -268,6 +268,46 @@ func TestDeleteRequest(t *testing.T) {
 	e.expect(204, "DELETE", "/requests/"+itoa(q.Id), e.admin.token, nil, nil)
 }
 
+func TestAdminWithdrawKeepsTheRequestOthersMade(t *testing.T) {
+	e := newEnv(t)
+	e.withRequests()
+	q := e.ask(e.plain.token, duneID)
+	e.ask(e.admin.token, duneID)
+	path := "/requests/" + itoa(q.Id)
+	e.expect(204, "DELETE", path+"?withdraw=true", e.admin.token, nil, nil)
+	e.expect(200, "GET", path, e.plain.token, nil, nil)
+	e.expect(404, "DELETE", path+"?withdraw=true", e.admin.token, nil, nil)
+}
+
+func TestRequestNamesItsLibraryItem(t *testing.T) {
+	e := newEnv(t)
+	e.withRequests()
+	if q := e.ask(e.plain.token, duneID); q.ItemId != nil {
+		t.Fatalf("not in the library yet: %v", q.ItemId)
+	}
+	e.available(duneID)
+	var l api.MediaRequestList
+	e.expect(200, "GET", "/requests", e.plain.token, nil, &l)
+	if len(l.Items) != 1 || l.Items[0].ItemId == nil {
+		t.Fatalf("%+v", l.Items)
+	}
+}
+
+func TestTurningRequestsOffTellsEveryHousehold(t *testing.T) {
+	e := newEnv(t)
+	e.quiet()
+	e.withRequests()
+	at := e.cursor(e.plain.token)
+	e.expect(200, "PUT", "/settings", e.admin.token, map[string]any{"serverName": "Den", "requestsEnabled": false}, nil)
+	if got := e.heard(e.plain.token, &at, "&kinds=household"); len(got) != 1 || got[0].Kind != api.EventKindHousehold {
+		t.Fatalf("%+v", got)
+	}
+	e.expect(200, "PUT", "/settings", e.admin.token, map[string]any{"serverName": "Den"}, nil)
+	if got := e.heard(e.plain.token, &at, "&kinds=household"); len(got) != 0 {
+		t.Fatalf("an unchanged setting is no news: %+v", got)
+	}
+}
+
 func TestReadKeyCanListNotCreate(t *testing.T) {
 	e := newEnv(t)
 	e.withRequests()
@@ -342,6 +382,9 @@ func TestRequestEventsReachAdminsAndRequesters(t *testing.T) {
 	// The one requester withdraws from an approved request, which then
 	// has none, and an admin moves it on.
 	e.expect(204, "DELETE", "/requests/"+itoa(q.Id), e.plain.token, nil, nil)
+	if got := e.heard(e.plain.token, &plain, follows); len(got) != 1 || !is(got[0], api.EventKindRequest, "withdrawn") {
+		t.Fatalf("their own withdrawal: %+v", got)
+	}
 	e.expect(200, "PATCH", "/requests/"+itoa(q.Id), e.admin.token, map[string]any{"status": "processing"}, nil)
 	if got := e.heard(e.plain.token, &plain, follows); len(got) != 0 {
 		t.Fatalf("no longer a requester: %+v", got)

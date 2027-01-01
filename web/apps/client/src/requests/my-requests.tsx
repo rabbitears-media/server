@@ -18,7 +18,9 @@ function Row({ r, withdraw }: { r: Request; withdraw: () => void }) {
       <Art id={tintOf(r.tmdbId)} src={r.posterUrl} kind={placeholderKind(r.kind)} cls="mini" />
       <div className="what">
         <span className="line1">
-          <Link to={titlePath(r)}>{r.title}</Link>
+          <Link to={r.status === "available" && r.itemId ? `/${r.kind}/${r.itemId}` : titlePath(r)}>
+            {r.title}
+          </Link>
           <Stat status={r.status} />
         </span>
         <span className="sub">{captionOf(r)}</span>
@@ -48,7 +50,11 @@ export default function MyRequests() {
   });
   const withdraw = useMutation({
     mutationFn: (requestId: string) =>
-      ok(api.DELETE("/requests/{requestId}", { params: { path: { requestId } } })),
+      ok(
+        api.DELETE("/requests/{requestId}", {
+          params: { path: { requestId }, query: { withdraw: true } },
+        }),
+      ),
     onSuccess: (_, id) =>
       qc.setQueryData<typeof data>(KEY, (d) => d && { items: d.items.filter((r) => r.id !== id) }),
     onError: (e) => {

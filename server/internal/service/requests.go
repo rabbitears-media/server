@@ -123,13 +123,22 @@ func (s *RequestService) startStatus(who Caller) string {
 	return mediarequest.Pending
 }
 
+// Changes a request event names besides a status.
+const (
+	requestDeleted   = "deleted"
+	requestWithdrawn = "withdrawn"
+)
+
 // announce tells admins and q's requesters of its status.
-func (s *RequestService) announce(q *mediarequest.Request) {
+func (s *RequestService) announce(q *mediarequest.Request) { s.tell(q, q.Status) }
+
+// tell tells admins and q's requesters of change.
+func (s *RequestService) tell(q *mediarequest.Request, change string) {
 	ids := make([]uid.ID, len(q.Requesters))
 	for i, r := range q.Requesters {
 		ids[i] = r.AccountID
 	}
-	s.Events.Publish(live.Event{Kind: live.Request, Change: q.Status, AccountIDs: ids, RequestID: new(q.ID)})
+	s.Events.Publish(live.Event{Kind: live.Request, Change: change, AccountIDs: ids, RequestID: new(q.ID)})
 }
 
 // Create makes who a requester of the title, creating its request when
@@ -355,10 +364,11 @@ func (s *RequestService) Update(ctx context.Context, who Caller, id uid.ID, u Re
 	return q, nil
 }
 
-// Delete removes a request for an admin. For another requester it withdraws
-// their ask, and removes the request only when no requester is left and it
-// is still pending. Anyone else gets db.ErrNotFound.
+// Delete removes a request for an admin, and is Withdraw for anyone else.
 func (s *RequestService) Delete(who Caller, id uid.ID) error {
+	if !who.Admin {
+		return s.Withdraw(who, id)
+	}
 	if err := s.allow(who); err != nil {
 		return err
 	}
@@ -366,14 +376,37 @@ func (s *RequestService) Delete(who Caller, id uid.ID) error {
 	if err != nil {
 		return err
 	}
-	if who.Admin {
-		return s.repo.Delete(id)
-	}
-	left, err := s.repo.RemoveRequester(id, who.Profile.ID)
-	if err != nil || left > 0 || q.Status != mediarequest.Pending {
+	return s.remove(q)
+}
+
+// Withdraw takes back a requester's ask, an admin's like anyone's, and
+// removes the request only when no requester is left and it is still
+// pending. Anyone else gets db.ErrNotFound.
+func (s *RequestService) Withdraw(who Caller, id uid.ID) error {
+	if err := s.allow(who); err != nil {
 		return err
 	}
-	return s.repo.Delete(id)
+	q, err := s.visible(Caller{Profile: who.Profile}, id)
+	if err != nil {
+		return err
+	}
+	left, err := s.repo.RemoveRequester(id, who.Profile.ID)
+	if err != nil {
+		return err
+	}
+	if left == 0 && q.Status == mediarequest.Pending {
+		return s.remove(q)
+	}
+	s.tell(q, requestWithdrawn)
+	return nil
+}
+
+func (s *RequestService) remove(q *mediarequest.Request) error {
+	if err := s.repo.Delete(q.ID); err != nil {
+		return err
+	}
+	s.tell(q, requestDeleted)
+	return nil
 }
 
 // libraryItems maps TMDB ids to the matched library item of kind, the

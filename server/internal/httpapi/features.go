@@ -16,6 +16,7 @@ var features = map[string]string{
 	"list-order":                    "0.63.0", // listMusicAlbums, listMusicSongs, listYouTubeChannels and listYouTubeVideos order
 	"request-events-to-requesters":  "0.63.0", // a request event reaches the profiles that requested it
 	"request-update-if-modified-at": "0.63.0", // updateRequest ifModifiedAt
+	"request-withdraw":              "0.64.0", // deleteRequest withdraw
 	"watch-state-filters":           "0.63.0", // listWatchStates itemIds and kind, listShowProgress showIds
 }
 

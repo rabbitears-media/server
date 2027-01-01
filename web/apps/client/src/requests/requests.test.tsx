@@ -613,8 +613,23 @@ describe("My requests", () => {
     const row = (await screen.findByRole("link", { name: "Quiet Machines" })).closest("li")!;
     await user.click(within(row).getByRole("button", { name: "Withdraw" }));
     await waitFor(() => expect(screen.queryByRole("link", { name: "Quiet Machines" })).toBeNull());
-    expect(calls.some((c) => c.key === `DELETE /requests/${uid(73)}`)).toBe(true);
+    expect(calls.find((c) => c.key === `DELETE /requests/${uid(73)}`)!.query).toBe(
+      "?withdraw=true",
+    );
     expect(screen.getByRole("link", { name: "Nine Winters" })).toBeTruthy();
+  });
+
+  it("opens the library's page for an available title", async () => {
+    const r = request({
+      id: uid(74),
+      title: "Dune",
+      tmdbId: 8,
+      status: "available",
+      itemId: uid(9),
+    });
+    open("/requests/mine", { "GET /requests": page([r]) });
+    const link = await screen.findByRole("link", { name: "Dune" });
+    expect(link.getAttribute("href")).toBe(`/movie/${uid(9)}`);
   });
 
   it("says when there are none", async () => {

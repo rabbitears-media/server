@@ -56,10 +56,17 @@ func (s *Server) toMediaRequests(who service.Caller, qs []*mediarequest.Request)
 		names[id] = a.Name
 		return a.Name, nil
 	}
+	ref := func(q *mediarequest.Request) service.TitleRef {
+		return service.TitleRef{Kind: q.Kind, TMDBID: q.TMDBID}
+	}
+	titles, err := s.svc.Requests.Statuses(who.Profile.ID, mapAll(qs, ref))
+	if err != nil {
+		return nil, err
+	}
 	return mapErr(qs, func(q *mediarequest.Request) (api.MediaRequest, error) {
 		out := api.MediaRequest{Id: q.ID, Kind: api.TitleKind(q.Kind), TmdbId: q.TMDBID, TvdbId: q.TVDBID, Title: q.Title,
 			ReleaseDate: optStr(q.ReleaseDate), PosterUrl: tmdbArt(item.PosterSize, q.PosterPath), Status: api.MediaRequestStatus(q.Status),
-			Reason: optStr(q.Reason), ExternalRef: optStr(q.ExternalRef), ImportedAt: q.ImportedAt,
+			Reason: optStr(q.Reason), ExternalRef: optStr(q.ExternalRef), ImportedAt: q.ImportedAt, ItemId: titles[ref(q)].ItemID,
 			Seasons: mapAll(q.Seasons, func(v mediarequest.Season) api.MediaRequestSeason {
 				return api.MediaRequestSeason{Number: v.Number, Available: v.Available}
 			}),
@@ -152,7 +159,11 @@ func (s *Server) UpdateRequest(ctx context.Context, r api.UpdateRequestRequestOb
 }
 
 func (s *Server) DeleteRequest(ctx context.Context, r api.DeleteRequestRequestObject) (api.DeleteRequestResponseObject, error) {
-	if err := s.svc.Requests.Delete(requestCaller(caller(ctx)), r.RequestId); err != nil {
+	end := s.svc.Requests.Delete
+	if or(r.Params.Withdraw, false) {
+		end = s.svc.Requests.Withdraw
+	}
+	if err := end(requestCaller(caller(ctx)), r.RequestId); err != nil {
 		return nil, err
 	}
 	return api.DeleteRequest204Response{}, nil

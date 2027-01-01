@@ -11,6 +11,7 @@ import (
 
 	"github.com/rabbitears-media/server/server/api"
 	"github.com/rabbitears-media/server/server/internal/db"
+	"github.com/rabbitears-media/server/server/internal/live"
 	"github.com/rabbitears-media/server/server/internal/scan"
 	"github.com/rabbitears-media/server/server/internal/serverinfo"
 	"github.com/rabbitears-media/server/server/internal/service"
@@ -146,6 +147,8 @@ func (s *Server) ReplaceSettings(ctx context.Context, r api.ReplaceSettingsReque
 		if err := s.svc.Server.SetRequests(requests); err != nil {
 			return nil, err
 		}
+		// Me.requests changed for every adult.
+		s.svc.Events.Publish(live.Event{Kind: live.Household})
 		audit(ctx, fmt.Sprintf("Turned requests %s", map[bool]string{true: "on", false: "off"}[requests]))
 	}
 	if auto := or(r.Body.RequestsAutoApprove, info.RequestsAutoApprove); auto != info.RequestsAutoApprove {

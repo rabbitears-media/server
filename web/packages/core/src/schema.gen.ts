@@ -9167,6 +9167,8 @@ export interface components {
         };
         MediaRequest: {
             id: components["schemas"]["Id"];
+            /** @description The library's item for the title, when it has one matched to it. From 0.64.0. */
+            itemId?: components["schemas"]["Id"];
             kind: components["schemas"]["TitleKind"];
             /** Format: int64 */
             tmdbId: number;
@@ -9298,9 +9300,11 @@ export interface components {
          *     updated or removed something in it, once per scan; or `libraryId`
          *     was created, changed or deleted. household: the
          *     device household's profiles, a profile's preferences or profile
-         *     offers changed, or the offers made to the profile. progress: the
+         *     offers changed, or the offers made to the profile; or the server's
+         *     requests setting changed, and Me.requests with it. progress: the
          *     profile's progress through `playlistId` or `collectionId` moved or
-         *     was cleared. request: the status of `requestId` changed, heard by
+         *     was cleared. request: the status of `requestId` changed, or it was
+         *     withdrawn from or deleted, heard by
          *     an admin and by the profiles that requested it, who name the kind;
          *     a server that tells requesters lists
          *     `request-events-to-requesters` in Health.features.
@@ -9321,7 +9325,7 @@ export interface components {
             collectionId?: components["schemas"]["Id"];
             watchTogetherId?: components["schemas"]["Id"];
             libraryId?: components["schemas"]["Id"];
-            /** @description The request of a request event; `change` is its new status. */
+            /** @description The request of a request event; `change` is its new status, `withdrawn` when a requester took back their ask, or `deleted`. */
             requestId?: components["schemas"]["Id"];
         };
         EventPage: {
@@ -18510,7 +18514,10 @@ export interface operations {
     };
     deleteRequest: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true withdraws the active profile's own ask even for an admin, who gets 404 when it made none. Listed in Health.features as `request-withdraw`. */
+                withdraw?: boolean;
+            };
             header?: never;
             path: {
                 requestId: components["schemas"]["Id"];

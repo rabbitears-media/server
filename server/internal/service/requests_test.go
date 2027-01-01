@@ -490,6 +490,33 @@ func TestDeleteByRequesterWithdraws(t *testing.T) {
 	}
 }
 
+func TestAdminWithdrawsOnlyTheirOwnAsk(t *testing.T) {
+	e := newReqEnv(t)
+	q := e.create(e.ann, "movie", dune)
+	if err := e.s.Withdraw(e.admin, q.ID); !errors.Is(err, db.ErrNotFound) {
+		t.Errorf("an admin who asked for nothing: %v", err)
+	}
+	e.create(e.admin, "movie", dune)
+	at := e.hub.Cursor()
+	if err := e.s.Withdraw(e.admin, q.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.s.Get(e.ann, q.ID)
+	if err != nil || len(got.Requesters) != 1 || got.Requesters[0].AccountID != e.ann.Profile.ID {
+		t.Errorf("the other requester's ask must remain: %+v %v", got, err)
+	}
+	if evs := e.events(at); len(evs) != 1 || evs[0].Change != "withdrawn" || *evs[0].RequestID != q.ID {
+		t.Errorf("withdrawn: %+v", evs)
+	}
+	at = e.hub.Cursor()
+	if err := e.s.Delete(e.admin, q.ID); err != nil {
+		t.Fatal(err)
+	}
+	if evs := e.events(at); len(evs) != 1 || evs[0].Change != "deleted" || !slices.Contains(evs[0].AccountIDs, e.ann.Profile.ID) {
+		t.Errorf("deleted, told to its requester: %+v", evs)
+	}
+}
+
 func TestDeleteByStranger(t *testing.T) {
 	e := newReqEnv(t)
 	q := e.create(e.ann, "movie", dune)
