@@ -1825,6 +1825,11 @@
     width: fit-content;
     height: fit-content;
   }
+  /* Wraps inside a narrow window rather than running off its left. */
+  .upnext {
+    flex-wrap: wrap;
+    max-width: calc(100% - 40px);
+  }
   .upnext[hidden] {
     display: none;
   }

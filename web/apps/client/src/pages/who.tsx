@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ApiError, ok, type Schemas } from "@rabbit-ears/core";
 import { householdLabel, possessive } from "@rabbit-ears/core/format";
-import { Avatar, Brand, ErrorLine, Icon, messageOf, useDismiss } from "@rabbit-ears/web-ui";
+import { Avatar, Brand, Icon, messageOf, useDismiss } from "@rabbit-ears/web-ui";
 import { profileTabs } from "../device";
 import { safeThen } from "../hooks/use-to-who";
 import { resetMusic } from "../music/engine";
@@ -194,8 +194,10 @@ function PinDialog({
           value={pin}
           onChange={(e) => void typed(e.target.value)}
         />
-        <ErrorLine message={err} />
-        <p className="sub">Forgot PIN? An adult in your household can reset it</p>
+        {/* Always present, a line tall, so the dialog does not jump as an error appears. */}
+        <p className="err" role="alert" style={{ minHeight: "1lh" }}>
+          {err}
+        </p>
         <button className="btn s wide" type="button" onClick={close}>
           Cancel
         </button>

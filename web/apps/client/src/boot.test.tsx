@@ -268,8 +268,15 @@ describe("who's watching", () => {
     expect(screen.getByRole("img", { name: "PIN required" })).toBeTruthy();
     await u.click(screen.getByText("Jason"));
     const field = await screen.findByLabelText("Jason’s PIN");
+    expect(screen.queryByText(/Forgot PIN/)).toBeNull();
+    // The error's line is there, empty and a line tall, before any error, so the dialog stays put.
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("");
+    expect(alert.hidden).toBe(false);
+    expect(alert.style.minHeight).toBe("1lh");
     await u.type(field, "9999");
-    expect((await screen.findByRole("alert")).textContent).toBe("Wrong PIN.");
+    await waitFor(() => expect(alert.textContent).toBe("Wrong PIN."));
+    expect(screen.getByRole("alert")).toBe(alert);
     expect(screen.getByRole("img", { name: "PIN, 0 of 4 digits entered" })).toBeTruthy();
     await u.type(field, "1234");
     await until(() => location.pathname === "/movies");
