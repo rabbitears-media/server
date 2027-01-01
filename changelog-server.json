@@ -1,5 +1,15 @@
 [
   {
+    "date": "2026-12-31",
+    "changes": [
+      "A person credited on nothing is deleted after a day, at night.",
+      "Movie credits keep the main jobs, such as director, writer and producer.",
+      "Show credits keep 20 cast and the show's creators.",
+      "Episode credits keep every guest star, and the directors and writers.",
+      "The replica's shown_credit is now a deprecated view; read credit instead."
+    ]
+  },
+  {
     "date": "2026-12-30",
     "changes": [
       "listWatchStates takes itemIds and kind; listShowProgress takes showIds.",

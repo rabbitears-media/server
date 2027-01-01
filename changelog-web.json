@@ -1,5 +1,12 @@
 [
   {
+    "date": "2026-12-31",
+    "changes": [
+      "The Up next card fits narrow windows.",
+      "The PIN prompt stays still when a PIN is wrong."
+    ]
+  },
+  {
     "date": "2026-12-30",
     "changes": [
       "Long library and music grids scroll smoothly.",
