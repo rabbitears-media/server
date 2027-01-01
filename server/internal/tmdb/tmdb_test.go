@@ -3,6 +3,8 @@ package tmdb
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -82,7 +84,7 @@ func TestMovieFlow(t *testing.T) {
 	want := []string{"Lilly Wachowski/Director/Directing", "Lana Wachowski/Director/Directing", "Lilly Wachowski/Writer/Writing",
 		"Bill Pope/Director of Photography/Camera", "Joel Silver/Producer/Production"}
 	if !slices.Equal(crew, want) {
-		t.Errorf("every crew credit, in TMDB's order: %v", crew)
+		t.Errorf("crew, in TMDB's order: %v", crew)
 	}
 }
 
@@ -130,10 +132,8 @@ func TestTVFlow(t *testing.T) {
 	for _, c := range show.Crew {
 		crew = append(crew, c.Name+"/"+c.Job+"/"+c.Department)
 	}
-	want := []string{"Vince Gilligan/Creator/", "Vince Gilligan/Executive Producer/Production", "Vince Gilligan/Writer/Production",
-		"Michelle MacLaren/Director/Directing"}
-	if !slices.Equal(crew, want) || show.Crew[0].PersonID != 66633 {
-		t.Errorf("the creators, then a credit for each job of each aggregate crew member: %v", crew)
+	if !slices.Equal(crew, []string{"Vince Gilligan/Creator/"}) || show.Crew[0].PersonID != 66633 {
+		t.Errorf("a show's crew is its creators: %v", crew)
 	}
 	eps, err := c.Season(context.Background(), 1396, 1)
 	if err != nil || len(eps) != 2 || eps[0].Runtime != 58 || eps[1].Title != "Cat's in the Bag..." {
@@ -147,9 +147,73 @@ func TestTVFlow(t *testing.T) {
 		ecrew = append(ecrew, c.Name+"/"+c.Job+"/"+c.Department)
 	}
 	if !slices.Equal(guests, []string{"Charles Baker/Skinny Pete", "Carmen Serano/Carmen"}) ||
-		!slices.Equal(ecrew, []string{"Vince Gilligan/Director/Directing", "Vince Gilligan/Writer/Writing", "Skip Macdonald/Editor/Editing"}) ||
+		!slices.Equal(ecrew, []string{"Vince Gilligan/Director/Directing", "Vince Gilligan/Writer/Writing"}) ||
 		len(eps[1].Crew) != 0 || len(eps[1].Guests) != 0 {
 		t.Errorf("an episode's guest stars and crew, in TMDB's order: %v %v", guests, ecrew)
+	}
+}
+
+// Of the crew TMDB lists, only the jobs kept for that kind of title are
+// stored, in TMDB's order; a movie's and a show's cast is cut to its top 20,
+// and an episode's guest stars are all kept.
+func TestCreditsKeepTheStoredJobs(t *testing.T) {
+	// Every job kept for a movie, in an order of TMDB's own, among jobs kept
+	// for none.
+	jobs := []string{"Executive Producer", "Original Music Composer", "Writer", "Stunts", "Author", "Editor", "Co-Producer", "Book", "Characters",
+		"Director of Photography", "Assistant Director", "Director", "Novel", "Producer", "director", "Teleplay", "Casting", "Story", "Screenplay", "",
+		"Writer"}
+	people := func(n int, field string) string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = fmt.Sprintf(`{"id":%d,"name":"P%d",%s}`, i, i, fmt.Sprintf(field, i))
+		}
+		return "[" + strings.Join(out, ",") + "]"
+	}
+	crew := make([]string, len(jobs))
+	for i, j := range jobs {
+		crew[i] = fmt.Sprintf(`{"id":%d,"name":"C%d","job":%q,"department":"D"}`, 100+i, i, j)
+	}
+	all := "[" + strings.Join(crew, ",") + "]"
+	answers := map[string]string{
+		"/movie/1": `{"id":1,"credits":{"cast":` + people(25, `"character":"R%d"`) + `,"crew":` + all + `}}`,
+		"/tv/2": `{"id":2,"created_by":[{"id":9,"name":"Nine"},{"id":8,"name":"Eight"}],"aggregate_credits":{"cast":` +
+			people(25, `"roles":[{"character":"R%d"}]`) + `,"crew":[{"id":7,"name":"Seven","department":"D","jobs":[{"job":"Director"},{"job":"Writer"}]}]}}`,
+		"/tv/2/season/1": `{"episodes":[{"episode_number":1,"guest_stars":` + people(25, `"character":"R%d"`) + `,"crew":` + all + `}]}`,
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, answers[r.URL.Path]) }))
+	t.Cleanup(srv.Close)
+	c := New(Config{Key: "k", BaseURL: srv.URL, CacheDir: t.TempDir()})
+	stored := func(cs []Credit) (out []string) {
+		for _, c := range cs {
+			out = append(out, c.Name+" "+c.Job)
+		}
+		return out
+	}
+	top := func(cs []Credit, n int) bool {
+		return len(cs) == n && cs[0].Character == "R0" && cs[n-1].Character == fmt.Sprintf("R%d", n-1)
+	}
+
+	m, err := c.Movie(context.Background(), 1)
+	if err != nil || !top(m.Cast, 20) {
+		t.Fatalf("a movie's cast %+v %v", m, err)
+	}
+	if got := stored(m.Crew); !slices.Equal(got, []string{"C1 Original Music Composer", "C2 Writer", "C4 Author", "C5 Editor", "C7 Book", "C8 Characters",
+		"C9 Director of Photography", "C11 Director", "C12 Novel", "C13 Producer", "C15 Teleplay", "C17 Story", "C18 Screenplay", "C20 Writer"}) {
+		t.Errorf("a movie's crew %q", got)
+	}
+	show, err := c.TV(context.Background(), 2)
+	if err != nil || !top(show.Cast, 20) {
+		t.Fatalf("a show's cast %+v %v", show, err)
+	}
+	if got := stored(show.Crew); !slices.Equal(got, []string{"Nine Creator", "Eight Creator"}) {
+		t.Errorf("a show's crew %q", got)
+	}
+	eps, err := c.Season(context.Background(), 2, 1)
+	if err != nil || len(eps) != 1 || !top(eps[0].Guests, 25) {
+		t.Fatalf("an episode's guest stars %+v %v", eps, err)
+	}
+	if got := stored(eps[0].Crew); !slices.Equal(got, []string{"C2 Writer", "C11 Director", "C15 Teleplay", "C17 Story", "C20 Writer"}) {
+		t.Errorf("an episode's crew %q", got)
 	}
 }
 

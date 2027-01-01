@@ -240,7 +240,7 @@ type Details struct {
 	Genres        []Genre
 	Keywords      []int64  // TMDB keyword ids
 	Cast          []Credit // top billed, in billing order
-	Crew          []Credit // every crew credit in TMDB's order; a show's creators first
+	Crew          []Credit // a movie's crew in movieJobs, in TMDB's order; a show's creators
 	// Collection is the franchise collection a movie belongs to, without
 	// its overview; nil when none.
 	Collection *CollectionRef
@@ -289,8 +289,16 @@ type Credit struct {
 	Department  string
 }
 
-// maxCast bounds how much of a cast is stored; the rest is rarely shown.
+// maxCast bounds how much of a movie's or show's cast is stored; the rest is
+// rarely shown.
 const maxCast = 20
+
+// The crew jobs stored, as TMDB names them; its many others are rarely shown.
+var (
+	movieJobs = []string{"Director", "Writer", "Screenplay", "Story", "Teleplay", "Novel", "Characters", "Book", "Author", "Producer", "Editor",
+		"Director of Photography", "Original Music Composer"}
+	episodeJobs = []string{"Director", "Writer", "Teleplay", "Story"}
+)
 
 type rawPerson struct {
 	ID          int64  `json:"id"`
@@ -302,6 +310,26 @@ func (p rawPerson) credit() Credit {
 	return Credit{PersonID: p.ID, Name: p.Name, ProfilePath: p.ProfilePath}
 }
 
+type rawCrew struct {
+	rawPerson
+	Job        string `json:"job"`
+	Department string `json:"department"`
+}
+
+// crewIn is the credits of raw for one of jobs, in TMDB's order.
+func crewIn(raw []rawCrew, jobs []string) []Credit {
+	var out []Credit
+	for _, c := range raw {
+		if !slices.Contains(jobs, c.Job) {
+			continue
+		}
+		cr := c.credit()
+		cr.Job, cr.Department = c.Job, c.Department
+		out = append(out, cr)
+	}
+	return out
+}
+
 // Episode is one episode of a season listing.
 type Episode struct {
 	Number   int
@@ -310,7 +338,7 @@ type Episode struct {
 	Runtime  int
 	StillURL string
 	Guests   []Credit // guest stars, in TMDB's order
-	Crew     []Credit // in TMDB's order
+	Crew     []Credit // crew in episodeJobs, in TMDB's order
 }
 
 type rawResult struct {
@@ -462,11 +490,7 @@ func (c *Client) Movie(ctx context.Context, id int64) (*Details, error) {
 				rawPerson
 				Character string `json:"character"`
 			} `json:"cast"`
-			Crew []struct {
-				rawPerson
-				Job        string `json:"job"`
-				Department string `json:"department"`
-			} `json:"crew"`
+			Crew []rawCrew `json:"crew"`
 		} `json:"credits"`
 		ReleaseDates struct {
 			Results []struct {
@@ -482,16 +506,12 @@ func (c *Client) Movie(ctx context.Context, id int64) (*Details, error) {
 		return nil, err
 	}
 	d := &Details{ID: r.ID, Title: r.result().Title, Overview: r.Overview, ReleaseDate: r.ReleaseDate, Runtime: r.Runtime, PosterPath: r.PosterPath,
-		BackdropPath: r.BackdropPath, Genres: r.Genres, Keywords: keywordIDs(r.Keywords.Keywords), Collection: r.Collection}
+		BackdropPath: r.BackdropPath, Genres: r.Genres, Keywords: keywordIDs(r.Keywords.Keywords), Crew: crewIn(r.Credits.Crew, movieJobs),
+		Collection: r.Collection}
 	for _, c := range r.Credits.Cast[:min(len(r.Credits.Cast), maxCast)] {
 		cr := c.credit()
 		cr.Character = c.Character
 		d.Cast = append(d.Cast, cr)
-	}
-	for _, c := range r.Credits.Crew {
-		cr := c.credit()
-		cr.Job, cr.Department = c.Job, c.Department
-		d.Crew = append(d.Crew, cr)
 	}
 	for _, c := range r.ReleaseDates.Results {
 		if c.Country != "US" {
@@ -527,13 +547,6 @@ func (c *Client) TV(ctx context.Context, id int64) (*Details, error) {
 					Character string `json:"character"`
 				} `json:"roles"`
 			} `json:"cast"`
-			Crew []struct {
-				rawPerson
-				Department string `json:"department"`
-				Jobs       []struct {
-					Job string `json:"job"`
-				} `json:"jobs"`
-			} `json:"crew"`
 		} `json:"aggregate_credits"`
 		Ratings struct {
 			Results []struct {
@@ -559,14 +572,6 @@ func (c *Client) TV(ctx context.Context, id int64) (*Details, error) {
 		cr.Job = "Creator"
 		d.Crew = append(d.Crew, cr)
 	}
-	// A person with several jobs on the show has one credit for each.
-	for _, c := range r.Credits.Crew {
-		for _, j := range c.Jobs {
-			cr := c.credit()
-			cr.Job, cr.Department = j.Job, c.Department
-			d.Crew = append(d.Crew, cr)
-		}
-	}
 	if len(r.RunTimes) > 0 {
 		d.Runtime = r.RunTimes[0]
 	}
@@ -591,11 +596,7 @@ func (c *Client) Season(ctx context.Context, tvID int64, season int) ([]Episode,
 				rawPerson
 				Character string `json:"character"`
 			} `json:"guest_stars"`
-			Crew []struct {
-				rawPerson
-				Job        string `json:"job"`
-				Department string `json:"department"`
-			} `json:"crew"`
+			Crew []rawCrew `json:"crew"`
 		} `json:"episodes"`
 	}
 	if err := c.get(ctx, fmt.Sprintf("/tv/%d/season/%d", tvID, season), nil, &r); err != nil {
@@ -603,16 +604,12 @@ func (c *Client) Season(ctx context.Context, tvID int64, season int) ([]Episode,
 	}
 	out := make([]Episode, len(r.Episodes))
 	for i, e := range r.Episodes {
-		out[i] = Episode{Number: e.Number, Title: e.Name, Overview: e.Overview, Runtime: e.Runtime, StillURL: e.StillPath}
+		out[i] = Episode{Number: e.Number, Title: e.Name, Overview: e.Overview, Runtime: e.Runtime, StillURL: e.StillPath,
+			Crew: crewIn(e.Crew, episodeJobs)}
 		for _, g := range e.Guests {
 			cr := g.credit()
 			cr.Character = g.Character
 			out[i].Guests = append(out[i].Guests, cr)
-		}
-		for _, c := range e.Crew {
-			cr := c.credit()
-			cr.Job, cr.Department = c.Job, c.Department
-			out[i].Crew = append(out[i].Crew, cr)
 		}
 	}
 	return out, nil

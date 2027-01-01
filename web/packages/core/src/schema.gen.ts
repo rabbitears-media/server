@@ -2021,6 +2021,7 @@ export interface paths {
         /** People by name. A kid sees only people credited on items visible to them. */
         get: operations["listPeople"];
         put?: never;
+        /** @description Credit them with replaceItemCredits: a person credited on nothing is deleted at night, a day or more after their last change. */
         post: operations["createPerson"];
         delete?: never;
         options?: never;
@@ -6794,7 +6795,18 @@ export interface components {
             headshotUrl?: string;
             /** @description Cast only. */
             character?: string;
-            /** @description Crew only: any TMDB job, such as Director, Writer, Producer or Editor, or Creator for a show's creator. */
+            /**
+             * @description Crew only. What an admin set by hand (replaceItemCredits) may be
+             *     any text. From TMDB it is:
+             *     - on a movie, Director, Writer, Screenplay, Story, Teleplay,
+             *       Novel, Characters, Book, Author, Producer, Editor, Director of
+             *       Photography or Original Music Composer;
+             *     - on a show, Creator;
+             *     - on an episode, Director, Writer, Teleplay or Story.
+             *
+             *     A title matched by a server before 0.64.0 may hold any other TMDB
+             *     job until its next metadata refresh.
+             */
             job?: string;
             department?: string;
         };
@@ -12626,7 +12638,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Cast in billing order and key crew (directors and writers of a movie, creators of a show). */
+            /** @description Cast in billing order, and crew. From TMDB a movie or a show keeps its first 20 cast and an episode every guest star; as crew, a movie keeps its directors, writers, source authors, producers, editors, directors of photography and composers, a show its creators, and an episode its directors and writers. */
             200: {
                 headers: {
                     [name: string]: unknown;
