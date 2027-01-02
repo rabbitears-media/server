@@ -5817,9 +5817,13 @@ export interface components {
              *        else none; otherwise it is forced.
              *
              *     A track the viewer named that the file lacks is no subtitle.
-             *     selectPlaybackTracks with no subtitleTrackId applies the rule
-             *     as if named were false and the mode foreign, except that never
-             *     stays never.
+             *     startPlayback and selectPlaybackTracks take a subtitleMode of
+             *     their own in place of the profile's, which the session keeps.
+             *     A player's menu of subtitles sends, with no subtitleTrackId,
+             *     never for Off and foreign for For foreign speech, and
+             *     subtitleTrackId for a track. selectPlaybackTracks with neither
+             *     applies the rule as if named were false and the mode foreign,
+             *     except that never stays never.
              */
             subtitleMode?: components["schemas"]["SubtitleMode"];
             /** Format: date-time */
@@ -8157,6 +8161,8 @@ export interface components {
             editionId?: components["schemas"]["Id"];
             audioTrackId?: components["schemas"]["Id"];
             subtitleTrackId?: components["schemas"]["Id"];
+            /** @description Only to a server whose Health.features lists subtitle-mode. Stands in for the profile's subtitleMode for this session: with no subtitleTrackId, the rule of Account.subtitleMode runs with it and the profile's audioLanguage and subtitleLanguage. An explicit subtitleTrackId wins over it. never is an explicit Off: no subtitle, a forced one included. foreign is For foreign speech, whatever the profile's mode. The session keeps it, so each later decision of the stream picks alike. Absent means the profile's. */
+            subtitleMode?: components["schemas"]["SubtitleMode"];
             /**
              * Format: int64
              * @description Absent resumes from watch state.
@@ -8176,8 +8182,10 @@ export interface components {
         };
         TrackSelection: {
             audioTrackId?: components["schemas"]["Id"];
-            /** @description Absent turns subtitles off, except a forced track, and none for a profile whose subtitleMode is never. */
+            /** @description The subtitle to show; it wins over subtitleMode. Absent, with no subtitleMode, turns subtitles off except a forced track, and off entirely while the session's subtitle mode is never. */
             subtitleTrackId?: components["schemas"]["Id"];
+            /** @description Only to a server whose Health.features lists subtitle-mode. With no subtitleTrackId, the rule of Account.subtitleMode runs with this mode and the profile's audioLanguage and subtitleLanguage, and the session keeps the mode, so each later decision of the stream picks alike. never is an explicit Off: no subtitle, a forced one included. foreign is For foreign speech, whatever the profile's mode, and always the full track. With audioTrackId absent too the audio is picked as startPlayback picks it. Ignored beside a subtitleTrackId. */
+            subtitleMode?: components["schemas"]["SubtitleMode"];
         };
         /**
          * @description `sync_jump`: the player seeked on its own to the shared position of the Watch together it is in, to correct its drift; `positionMs` is where it went.

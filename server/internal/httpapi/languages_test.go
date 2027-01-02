@@ -221,3 +221,129 @@ func TestListTrackLanguages(t *testing.T) {
 	}
 	e.expect(401, "GET", "/track-languages", "", nil, nil)
 }
+
+// sidecar names the subtitle a stream starts, as "eng", "eng forced" or "".
+func sidecar(st api.PlaybackStream) string {
+	if len(st.Sidecars) == 0 {
+		return ""
+	}
+	return *st.Sidecars[0].Language + map[bool]string{true: " forced", false: ""}[st.Sidecars[0].Forced]
+}
+
+// startPlayback's subtitleMode stands in for the profile's for that session,
+// and an explicit subtitleTrackId wins over it.
+func TestPlaybackRequestSubtitleMode(t *testing.T) {
+	e := newEnv(t)
+	m, _ := e.playable()
+	e.langTracks(m)
+	k := e.kid(e.plain, "Kid")
+	prefs := "/profiles/" + itoa(k.Id) + "/preferences"
+	start := func(body map[string]any, status int) api.PlaybackStream {
+		t.Helper()
+		body["profileId"], body["itemId"], body["snapshot"] = k.Id, m, snapshot()
+		var st api.PlaybackStream
+		e.expect(status, "POST", "/playback/sessions", e.plain.token, body, &st)
+		return st
+	}
+	for _, c := range []struct {
+		what    string
+		profile map[string]any
+		mode    any // nil leaves it out
+		want    string
+	}{
+		{"always, as it is", map[string]any{"subtitleMode": "always", "subtitleLanguage": "eng", "audioLanguage": ""}, nil, "eng"},
+		{"always, for foreign speech on English audio: the forced track", map[string]any{"subtitleMode": "always", "subtitleLanguage": "eng", "audioLanguage": ""}, "foreign", "eng forced"},
+		{"always, for foreign speech on French audio: the full track", map[string]any{"subtitleMode": "always", "subtitleLanguage": "eng", "audioLanguage": "fra"}, "foreign", "eng"},
+		{"always, for foreign speech on audio in the subtitle language without a forced track: none", map[string]any{"subtitleMode": "always", "subtitleLanguage": "fra", "audioLanguage": "fra"}, "foreign", ""},
+		{"always, never", map[string]any{"subtitleMode": "always", "subtitleLanguage": "eng", "audioLanguage": ""}, "never", ""},
+		{"never, as it is", map[string]any{"subtitleMode": "never", "subtitleLanguage": "eng", "audioLanguage": ""}, nil, ""},
+		{"never, for foreign speech on English audio: the forced track", map[string]any{"subtitleMode": "never", "subtitleLanguage": "eng", "audioLanguage": ""}, "foreign", "eng forced"},
+		{"never, for foreign speech on French audio: the full track", map[string]any{"subtitleMode": "never", "subtitleLanguage": "eng", "audioLanguage": "fra"}, "foreign", "eng"},
+		{"never, always", map[string]any{"subtitleMode": "never", "subtitleLanguage": "eng", "audioLanguage": ""}, "always", "eng"},
+		{"foreign, always on French audio", map[string]any{"subtitleMode": "foreign", "subtitleLanguage": "eng", "audioLanguage": "fra"}, "always", "eng"},
+	} {
+		e.expect(200, "PUT", prefs, e.plain.token, c.profile, nil)
+		body := map[string]any{}
+		if c.mode != nil {
+			body["subtitleMode"] = c.mode
+		}
+		if got := sidecar(start(body, 201)); got != c.want {
+			t.Errorf("%s: %q, want %q", c.what, got, c.want)
+		}
+	}
+
+	e.expect(200, "PUT", prefs, e.plain.token, map[string]any{"subtitleMode": "always", "subtitleLanguage": "eng", "audioLanguage": ""}, nil)
+	fs, err := e.svc.MediaFiles.Repo().FilesForItem(m)
+	must(t, err)
+	subs, err := e.svc.MediaFiles.Repo().Tracks(fs[0].ID, mediafile.Subtitle)
+	must(t, err)
+	var french uid.ID
+	for _, s := range subs {
+		if s.Language == "fra" {
+			french = s.ID
+		}
+	}
+	if got := sidecar(start(map[string]any{"subtitleMode": "never", "subtitleTrackId": french}, 201)); got != "fra" {
+		t.Errorf("an explicit track wins over never: %q", got)
+	}
+	start(map[string]any{"subtitleMode": "Foreign"}, 400)
+	start(map[string]any{"subtitleMode": ""}, 400)
+
+	// The session remembers it when the stream is decided again.
+	st := start(map[string]any{"subtitleMode": "foreign"}, 201)
+	var up api.PlaybackUpdate
+	e.expect(200, "PUT", "/playback/sessions/"+itoa(st.SessionId)+"/display", e.plain.token,
+		map[string]any{"width": 1920, "height": 1080, "refreshRate": 60, "hdrFormats": []string{}}, &up)
+	if got := sidecar(up.Stream); got != "eng forced" {
+		t.Errorf("after a change of display: %q", got)
+	}
+}
+
+// selectPlaybackTracks takes a subtitleMode the same way, with the profile's
+// languages; without one it leaves only a forced track, and none under never.
+func TestSelectingTracksTakesASubtitleMode(t *testing.T) {
+	e := newEnv(t)
+	m, _ := e.playable()
+	e.langTracks(m)
+	k := e.kid(e.plain, "Kid")
+	e.expect(200, "PUT", "/profiles/"+itoa(k.Id)+"/preferences", e.plain.token,
+		map[string]any{"subtitleMode": "always", "subtitleLanguage": "eng", "audioLanguage": ""}, nil)
+	var st api.PlaybackStream
+	e.expect(201, "POST", "/playback/sessions", e.plain.token, map[string]any{"profileId": k.Id, "itemId": m, "snapshot": snapshot()}, &st)
+	if got := sidecar(st); got != "eng" {
+		t.Fatalf("starts with %q", got)
+	}
+	tracks := "/playback/sessions/" + itoa(st.SessionId) + "/tracks"
+	pick := func(body map[string]any) api.PlaybackStream {
+		t.Helper()
+		var up api.PlaybackUpdate
+		e.expect(200, "PUT", tracks, e.plain.token, body, &up)
+		return up.Stream
+	}
+	for _, c := range []struct {
+		body map[string]any
+		want string
+	}{
+		{map[string]any{"subtitleMode": "foreign"}, "eng forced"},
+		{map[string]any{"subtitleMode": "never"}, ""},
+		{map[string]any{"subtitleMode": "always"}, "eng"},
+		{map[string]any{}, "eng forced"},
+	} {
+		if got := sidecar(pick(c.body)); got != c.want {
+			t.Errorf("%v: %q, want %q", c.body, got, c.want)
+		}
+	}
+	e.expect(400, "PUT", tracks, e.plain.token, map[string]any{"subtitleMode": "sometimes"}, nil)
+
+	pick(map[string]any{"subtitleMode": "never"})
+	var up api.PlaybackUpdate
+	e.expect(200, "PUT", "/playback/sessions/"+itoa(st.SessionId)+"/display", e.plain.token,
+		map[string]any{"width": 1920, "height": 1080, "refreshRate": 60, "hdrFormats": []string{}}, &up)
+	if got := sidecar(up.Stream); got != "" {
+		t.Errorf("remembered after a change of display: %q", got)
+	}
+	// The audio track and the subtitle mode go together; the mode alone keeps the profile's audio language.
+	if got := sidecar(pick(map[string]any{"subtitleMode": "foreign"})); got != "eng forced" {
+		t.Errorf("for foreign speech again: %q", got)
+	}
+}

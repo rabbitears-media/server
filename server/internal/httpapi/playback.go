@@ -136,6 +136,9 @@ func (s *Server) StartPlayback(ctx context.Context, r api.StartPlaybackRequestOb
 		}
 	}
 	snap, sel := onPlatform(toSnapshot(ctx, in.Snapshot, s.home(ctx)), in.Platform), languages(playback.Selection{AudioTrackID: in.AudioTrackId, SubtitleTrackID: in.SubtitleTrackId}, who)
+	if in.SubtitleMode != nil {
+		sel.SubtitleMode = string(*in.SubtitleMode)
+	}
 	ed, file, err := s.playFile(it.ID, in.EditionId, snap, sel)
 	if err != nil {
 		return nil, err
@@ -461,11 +464,25 @@ func (s *Server) ReportPlaybackThroughput(ctx context.Context, r api.ReportPlayb
 
 // SelectPlaybackTracks takes a new audio or subtitle choice.
 func (s *Server) SelectPlaybackTracks(ctx context.Context, r api.SelectPlaybackTracksRequestObject) (api.SelectPlaybackTracksResponseObject, error) {
+	var who *account.Account
+	if r.Body.SubtitleMode != nil {
+		v, err := s.owned(ctx, r.SessionId)
+		if err != nil {
+			return nil, err
+		}
+		if who, err = s.svc.Accounts.Repo().Get(v.AccountID); err != nil {
+			return nil, err
+		}
+	}
 	u, err := s.update(ctx, r.SessionId, func(_ *playback.Snapshot, sel *playback.Selection) {
-		// The languages go, so a subtitle left out leaves only a forced track; never stays.
+		// Without a mode the languages go, so a subtitle left out leaves only a forced track; never stays.
 		never := sel.SubtitleMode == account.SubtitlesNever
 		*sel = playback.Selection{AudioTrackID: r.Body.AudioTrackId, SubtitleTrackID: r.Body.SubtitleTrackId}
-		if never {
+		switch {
+		case r.Body.SubtitleMode != nil:
+			*sel = languages(*sel, who)
+			sel.SubtitleMode = string(*r.Body.SubtitleMode)
+		case never:
 			sel.SubtitleMode = account.SubtitlesNever
 		}
 	})
