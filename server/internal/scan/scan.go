@@ -237,16 +237,19 @@ type candidate struct {
 	root string
 	size int64
 	mod  time.Time
+	srts []string // a video's subtitle files
 }
 
 // walk lists the files with these extensions under root, a folder of a
-// library of this kind, that it can read. The error names each folder it
-// could not read, whose files it did not see.
+// library of this kind, that it can read, and the subtitle files beside
+// each video. The error names each folder it could not read, whose files
+// it did not see.
 func walk(root, kind string, exts map[string]bool) ([]candidate, error) {
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
 		return nil, fmt.Errorf("library folder %s unreadable", root)
 	}
 	var out []candidate
+	var srts []string
 	var unread []error
 	// The trailing separator makes WalkDir follow a root that is a symlink;
 	// children come back joined to the clean root.
@@ -265,17 +268,21 @@ func walk(root, kind string, exts map[string]bool) ([]candidate, error) {
 			}
 		case !skipFile(d.Name(), exts):
 			if info, err := os.Stat(p); err == nil {
-				out = append(out, candidate{p, root, info.Size(), db.Instant(info.ModTime())})
+				out = append(out, candidate{path: p, root: root, size: info.Size(), mod: db.Instant(info.ModTime())})
 			}
+		case kind != library.Music && isSubtitleFile(d):
+			srts = append(srts, p)
 		}
 		return nil
 	})
+	attachSubtitles(out, srts)
 	return out, errors.Join(unread...)
 }
 
 // Scan brings one library in line with its folders: new and changed files
-// are probed, and files it does not see are marked missing or, when gone
-// and spare, deleted (see markMissing). It calls no provider and makes no
+// are probed, the subtitle files beside a video become its tracks, and
+// files it does not see are marked missing or, when gone and spare,
+// deleted (see markMissing). It calls no provider and makes no
 // image: looking titles up, art and thumbnails are the Runner's later
 // tasks, which find their work in what Scan stored. It never deletes a
 // title for not being on disk; a volume that is not mounted looks the
@@ -316,8 +323,18 @@ func (s *Scanner) Scan(ctx context.Context, lib *library.Library, progress func(
 			return sum, err
 		}
 		seen[c.path] = true
+		before := sum.added() + sum.Updated[leaf]
 		if err := sync(ctx, lib, c, sum); err != nil {
 			logstore.Log("scan").Warn("File skipped", "path", c.path, "err", err)
+		}
+		if lib.Kind != library.Music {
+			changed, err := s.syncSubtitles(c)
+			if err != nil {
+				logstore.Log("scan").Warn("Subtitle files skipped", "path", c.path, "err", err)
+			}
+			if changed && sum.added()+sum.Updated[leaf] == before {
+				sum.Updated[leaf]++
+			}
 		}
 		if progress != nil {
 			progress(float64(i+1) / float64(len(cands)+1))
