@@ -1,6 +1,7 @@
 package watchstate
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 
@@ -21,28 +22,44 @@ func TestShowProgressUsesIndexes(t *testing.T) {
 		if i >= len(audiences) {
 			ids = `["` + kid.String() + `"]`
 		}
-		rows, err := d.Query(`EXPLAIN QUERY PLAN `+showProgress, append([]any{kid, nil, ids, 50, 0}, a.Args()...)...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var plan []string
-		for rows.Next() {
-			var id, parent, unused int
-			var detail string
-			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-				t.Fatal(err)
-			}
-			plan = append(plan, detail)
-		}
-		_ = rows.Close()
+		plan := planOf(t, d, showProgress, append([]any{kid, nil, ids, 50, 0}, a.Args()...)...)
 		if n := strings.Count(strings.Join(plan, "\n"), "INDEX item_kind_sort"); n != 1 {
 			t.Fatalf("only the page of shows walks the kind index; seasons and episodes come by parent:\n%s", strings.Join(plan, "\n"))
 		}
-		for _, step := range plan {
-			for _, table := range []string{"item", "watch_state", "item_metadata", "account_allow"} {
-				if strings.HasPrefix(step, "SCAN "+table) && (len(step) == len("SCAN "+table) || step[len("SCAN "+table)] == ' ') {
-					t.Fatalf("%+v scans %s:\n%s", a, table, strings.Join(plan, "\n"))
-				}
+		scansNothing(t, plan)
+		// The episodes behind the Play buttons beside it.
+		ids = `["` + kid.String() + `"]`
+		scansNothing(t, planOf(t, d, episodes, append([]any{kid, ids, nil, nil, nil}, a.Args()...)...))
+	}
+}
+
+func planOf(t *testing.T, d *sql.DB, q string, args ...any) []string {
+	t.Helper()
+	rows, err := d.Query(`EXPLAIN QUERY PLAN `+q, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	return plan
+}
+
+// scansNothing fails on a plan that walks a whole table, by its name or an
+// alias of it.
+func scansNothing(t *testing.T, plan []string) {
+	t.Helper()
+	for _, step := range plan {
+		for _, table := range []string{"item", "se", "w", "ux", "e", "ef", "uf", "watch_state", "item_metadata", "account_allow"} {
+			if step == "SCAN "+table || strings.HasPrefix(step, "SCAN "+table+" ") {
+				t.Fatalf("scans %s:\n%s", table, strings.Join(plan, "\n"))
 			}
 		}
 	}

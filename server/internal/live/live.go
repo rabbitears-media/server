@@ -23,7 +23,8 @@ const (
 	Playlist      = "playlist"
 	Library       = "library"
 	Household     = "household"
-	// Progress is a profile's progress through a playlist or collection.
+	// Progress is a profile's progress through a playlist, collection or
+	// show.
 	Progress = "progress"
 	// Session is any playback session's change, for admins following every
 	// session; no profile hears it.
@@ -67,6 +68,7 @@ type Event struct {
 	StationID       *uid.ID
 	PlaylistID      *uid.ID
 	CollectionID    *uid.ID
+	ShowID          *uid.ID
 	WatchTogetherID *uid.ID
 	LibraryID       *uid.ID
 	RequestID       *uid.ID

@@ -642,25 +642,32 @@ func (r *Repo) Neighbors(from, order string, id uid.ID, a Audience) (prev, next 
 	return prev, next, err
 }
 
-// episodes and playOrder are the candidates and order of Next and
+// episodes and PlayOrder are the candidates and order of Next and
 // Neighbors for an episode: its show's episodes, seasons by number with
 // specials (0 or none) last, then episodes by number.
 const (
 	episodes = `FROM item JOIN item se ON se.id = item.parent_id WHERE +item.kind = 'episode'
 		AND se.parent_id = (SELECT ps.parent_id FROM item pe JOIN item ps ON ps.id = pe.parent_id WHERE pe.id = ?1)`
-	playOrder = `COALESCE(se.season_number, 0) = 0, se.season_number, se.id, item.episode_number, item.id`
+	PlayOrder = `COALESCE(se.season_number, 0) = 0, se.season_number, se.id, item.episode_number, item.id`
 )
 
 // NextEpisode is, as Next finds it, the episode after id in its show's play
 // order.
 func (r *Repo) NextEpisode(id uid.ID, a Audience) (*uid.ID, error) {
-	return r.Next(episodes, playOrder, id, a)
+	return r.Next(episodes, PlayOrder, id, a)
 }
 
 // EpisodeNeighbors are, as Neighbors finds them, the episodes before and
 // after id in its show's play order.
 func (r *Repo) EpisodeNeighbors(id uid.ID, a Audience) (prev, next *uid.ID, err error) {
-	return r.Neighbors(episodes, playOrder, id, a)
+	return r.Neighbors(episodes, PlayOrder, id, a)
+}
+
+// ShowOf is the show of an episode, or db.ErrNotFound for any other item.
+func (r *Repo) ShowOf(id uid.ID) (uid.ID, error) {
+	var show uid.ID
+	return show, db.Wrap(r.d.QueryRow(`SELECT se.parent_id FROM item ep JOIN item se ON se.id = ep.parent_id
+		WHERE ep.id = ? AND ep.kind = 'episode'`, id).Scan(&show))
 }
 
 // Episodes lists every episode of a show in season then episode order.

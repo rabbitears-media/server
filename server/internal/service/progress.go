@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/rabbitears-media/server/server/internal/account"
 	"github.com/rabbitears-media/server/server/internal/collection"
 	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/item"
@@ -37,12 +38,15 @@ const (
 // nor a station's own.
 func KeepsProgress(p *playlist.Playlist) bool { return p.Kind != playlist.Music && !p.StationOwned }
 
-// ProgressService keeps profiles' progress through playlists and TMDB
-// collections, each read through the play order its audience sees.
+// ProgressService keeps profiles' progress through playlists, TMDB
+// collections and shows, each read through the play order its audience
+// sees.
 type ProgressService struct {
 	repos       map[string]*progress.Repo
 	playlists   *PlaylistService
 	collections *collection.Repo
+	items       *item.Repo
+	accounts    *account.Repo
 	files       *mediafile.Repo
 	watch       *watchstate.Repo
 	// Events hears of each move of a profile's progress.
@@ -51,14 +55,14 @@ type ProgressService struct {
 
 // NewProgressService returns a ProgressService over d.
 func NewProgressService(d db.DBTX, playlists *PlaylistService) *ProgressService {
-	return &ProgressService{map[string]*progress.Repo{progress.Playlist: progress.Playlists(d), progress.Collection: progress.Collections(d)},
-		playlists, collection.New(d), mediafile.New(d), watchstate.New(d), nil}
+	return &ProgressService{map[string]*progress.Repo{progress.Playlist: progress.Playlists(d), progress.Collection: progress.Collections(d),
+		progress.Show: progress.Shows(d)}, playlists, collection.New(d), item.New(d), account.New(d), mediafile.New(d), watchstate.New(d), nil}
 }
 
 // ProgressView is progress as read now: Row is the current row, at Index
 // of the Count rows, nil when the run is Complete; ActivityAt is the later
-// of its change and the anchor item's last play. A listed one carries its
-// Playlist or Collection.
+// of its change and the anchor item's last play. A listed one of a playlist
+// or collection carries it.
 type ProgressView struct {
 	*progress.Progress
 	Kind       string
@@ -81,9 +85,13 @@ type ProgressMove struct {
 	Skip    bool
 }
 
-// order is the container's play order for the audience.
-func (s *ProgressService) order(kind string, id uid.ID, a item.Audience) ([]progress.Row, error) {
-	if kind == progress.Collection {
+// order is the container's play order for the account's audience.
+func (s *ProgressService) order(kind string, accountID, id uid.ID, a item.Audience) ([]progress.Row, error) {
+	switch kind {
+	case progress.Show:
+		eps, err := s.watch.Episodes(accountID, []uid.ID{id}, a)
+		return runRows(eps), err
+	case progress.Collection:
 		ids, err := s.collections.Movies(id, a, -1, 0)
 		out := make([]progress.Row, len(ids))
 		for i, m := range ids {
@@ -100,9 +108,12 @@ func (s *ProgressService) order(kind string, id uid.ID, a item.Audience) ([]prog
 }
 
 func (s *ProgressService) current(kind string, p *progress.Progress, rows []progress.Row, past bool) (int, error) {
-	finished, err := s.repos[kind].Finished(p.AccountID, p.ContainerID)
-	if err != nil {
-		return 0, err
+	var finished map[uid.ID]time.Time
+	if kind != progress.Show {
+		var err error
+		if finished, err = s.repos[kind].Finished(p.AccountID, p.ContainerID); err != nil {
+			return 0, err
+		}
 	}
 	return progress.Current(p, rows, finished, past, s.files.Unavailable)
 }
@@ -142,7 +153,7 @@ func (s *ProgressService) Read(kind string, accountID, id uid.ID, a item.Audienc
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.order(kind, id, a)
+	rows, err := s.order(kind, accountID, id, a)
 	if err != nil {
 		return nil, err
 	}
@@ -156,15 +167,38 @@ func (s *ProgressService) List(kind string, accountID uid.ID, a item.Audience) (
 	if err != nil {
 		return nil, err
 	}
+	var shows map[uid.ID][]*watchstate.Episode
+	var seen map[uid.ID]bool
+	if kind == progress.Show {
+		ids := make([]uid.ID, len(all))
+		for i, p := range all {
+			ids[i] = p.ContainerID
+		}
+		if seen, err = s.items.VisibleIDs(ids, a); err != nil {
+			return nil, err
+		}
+		eps, err := s.watch.Episodes(accountID, ids, a)
+		if err != nil {
+			return nil, err
+		}
+		shows = byShow(eps)
+	}
 	out := []*ProgressView{}
 	for _, p := range all {
 		var pl *playlist.Playlist
 		var c *collection.View
-		if kind == progress.Collection {
+		switch kind {
+		case progress.Show:
+			if !seen[p.ContainerID] {
+				continue
+			}
+		case progress.Collection:
 			c, err = s.collections.Seen(p.ContainerID, a)
-		} else if pl, err = s.playlists.Repo().Get(p.ContainerID); err == nil {
-			if _, err = s.playlists.Access(pl, accountID); err == nil && !KeepsProgress(pl) {
-				err = ErrNoProgress
+		default:
+			if pl, err = s.playlists.Repo().Get(p.ContainerID); err == nil {
+				if _, err = s.playlists.Access(pl, accountID); err == nil && !KeepsProgress(pl) {
+					err = ErrNoProgress
+				}
 			}
 		}
 		if errors.Is(err, db.ErrNotFound) || errors.Is(err, ErrNotShared) || errors.Is(err, ErrNoProgress) {
@@ -173,9 +207,11 @@ func (s *ProgressService) List(kind string, accountID uid.ID, a item.Audience) (
 		if err != nil {
 			return nil, err
 		}
-		rows, err := s.order(kind, p.ContainerID, a)
-		if err != nil {
-			return nil, err
+		rows := runRows(shows[p.ContainerID])
+		if kind != progress.Show {
+			if rows, err = s.order(kind, accountID, p.ContainerID, a); err != nil {
+				return nil, err
+			}
 		}
 		v, err := s.view(kind, p, rows)
 		if err != nil {
@@ -193,7 +229,7 @@ func (s *ProgressService) List(kind string, accountID uid.ID, a item.Audience) (
 // answers the progress stored. A move continues the run unless it
 // restarts, there is none, or the stored one is complete.
 func (s *ProgressService) Move(kind string, accountID, id uid.ID, m ProgressMove, at time.Time, a item.Audience) (*ProgressView, bool, error) {
-	rows, err := s.order(kind, id, a)
+	rows, err := s.order(kind, accountID, id, a)
 	if err != nil {
 		return nil, false, err
 	}
@@ -215,6 +251,8 @@ func (s *ProgressService) Move(kind string, accountID, id uid.ID, m ProgressMove
 	p := &progress.Progress{AccountID: accountID, ContainerID: id, Seq: i, StartedAt: at}
 	if i < len(rows) {
 		p.EntryID, p.ItemID = rows[i].EntryID, &rows[i].ItemID
+	} else if kind == progress.Show {
+		p.Seq = progress.Ended
 	}
 	repo := s.repos[kind]
 	old, err := repo.Get(accountID, id)
@@ -255,9 +293,12 @@ func (s *ProgressService) MoveTold(kind string, accountID, id uid.ID, m Progress
 // container changed.
 func (s *ProgressService) Changed(kind string, accountID, id uid.ID) {
 	e := live.Event{Kind: live.Progress, AccountIDs: []uid.ID{accountID}}
-	if kind == progress.Collection {
+	switch kind {
+	case progress.Show:
+		e.ShowID = &id
+	case progress.Collection:
 		e.CollectionID = &id
-	} else {
+	default:
 		e.PlaylistID = &id
 	}
 	s.Events.Publish(e)
@@ -281,7 +322,7 @@ func (s *ProgressService) Next(kind string, accountID, id, itemID uid.ID, a item
 	if err != nil {
 		return row, 0, false, false, err
 	}
-	rows, err := s.order(kind, id, a)
+	rows, err := s.order(kind, accountID, id, a)
 	if err != nil {
 		return row, 0, false, true, err
 	}
