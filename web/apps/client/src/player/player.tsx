@@ -483,7 +483,7 @@ export function Player({
   video: RefObject<HTMLVideoElement | null>;
 }) {
   const session = useSession();
-  const { api, profile } = session;
+  const { api, profile, health } = session;
   const navigate = useNavigate();
   const location = useLocation();
   const { pb, live, item, clip, show, row, files, next } = p;
@@ -829,7 +829,12 @@ export function Player({
       if (isOff) out.textTrack(undefined, true);
       // The server replaces the whole selection, so the audio track goes with every pick.
       // A remote output's tracks come with its stream, so it shows the pick once the answer plays.
-      void adjust(() => pb.tracks({ audioTrackId: p.audioTrackId, subtitleTrackId: id }, here()))
+      // Off and For foreign speech name no track, so they go as the mode they are.
+      const subtitleMode =
+        id || !health.features?.includes("subtitle-mode") ? undefined : isOff ? "never" : "foreign";
+      void adjust(() =>
+        pb.tracks({ audioTrackId: p.audioTrackId, subtitleTrackId: id, subtitleMode }, here()),
+      )
         .then(() => remote && out.textTrack(subId, subOff))
         .then(closeMenus);
     };

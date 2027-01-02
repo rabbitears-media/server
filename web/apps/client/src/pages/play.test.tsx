@@ -10,6 +10,7 @@ import { qualityMenu } from "@rabbit-ears/core/quality";
 import {
   acct,
   calls,
+  health,
   item,
   json,
   me,
@@ -311,8 +312,14 @@ describe("controls", () => {
     title,
     forced: false,
   });
-  const subtitled = async (path: string, sidecars: unknown[] = [], who: unknown = me(1)) => {
+  const subtitled = async (
+    path: string,
+    sidecars: unknown[] = [],
+    who: unknown = me(1),
+    served: unknown = health,
+  ) => {
     play(path, {
+      "GET /health": served,
       "GET /me": who,
       "GET /media-files": page([
         { id: uid(8), durationMs: 200_000, chapters: [], tracks: [sub(30, "Commentary")] },
@@ -460,6 +467,32 @@ describe("controls", () => {
     ).toMatchObject({ subtitleTrackId: uid(31) });
     key("Escape");
     await until(() => location.pathname === "/movie/x");
+  });
+
+  const tracksBodies = () =>
+    calls.filter((c) => c.key === `PUT /playback/sessions/${uid(7)}/tracks`).map((c) => c.body);
+
+  it("asks for Off and For foreign speech by the subtitle mode, and for a track by its id", async () => {
+    await subtitled(`/play/${uid(5)}`);
+    key("c");
+    await until(() => tracksBodies().length === 1);
+    key("c");
+    await until(() => tracksBodies().length === 2);
+    key("c");
+    await until(() => tracksBodies().length === 3);
+    expect(tracksBodies()).toEqual([
+      { subtitleTrackId: uid(31) },
+      { subtitleMode: "never" },
+      { subtitleMode: "foreign" },
+    ]);
+  });
+
+  it("leaves the subtitle mode out for a server that does not list it", async () => {
+    await subtitled(`/play/${uid(5)}`, [], me(1), { ...health, features: [] });
+    key("c");
+    key("c");
+    await until(() => tracksBodies().length === 2);
+    expect(tracksBodies()).toEqual([{ subtitleTrackId: uid(31) }, {}]);
   });
 
   const skipping = async (profile: object) => {
