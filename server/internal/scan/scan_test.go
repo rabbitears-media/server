@@ -938,3 +938,56 @@ func TestExtrasFoldersAreSkippedOnlyWhereTheyAreExtras(t *testing.T) {
 		t.Errorf("movies %d, want the extras of a movie left out at any depth", n)
 	}
 }
+
+// A TV library's run reports the episodes its scan added with a file it did
+// not know, and nothing for a volume unmounted and back, or an episode's
+// file replaced, renamed, renumbered or joined by another.
+func TestScansReportNewEpisodes(t *testing.T) {
+	e := newEnv(t, library.TV, "")
+	r, _ := newRunner(t, e)
+	r.Requests = nil
+	var got []uid.ID
+	r.Episodes = func(ids []uid.ID) error { got = append(got, ids...); return errors.New("its failure fails no scan") }
+	show := filepath.Join(e.root, "Dexter")
+	file := func(se, ep string) string { return filepath.Join(show, "Season "+se, "Dexter - S"+se+"E"+ep+".mkv") }
+	scanned := func(what string, want ...string) {
+		t.Helper()
+		got = nil
+		must(t, r.Sync())
+		must(t, r.Trigger(e.lib.ID))
+		must(t, r.Tick(context.Background()))
+		var titles []string
+		for _, id := range got {
+			it, err := e.items.Get(id)
+			must(t, err)
+			titles = append(titles, it.ParsedTitle)
+		}
+		if !slices.Equal(titles, want) {
+			t.Fatalf("%s: new %v, want %v", what, titles, want)
+		}
+	}
+	fixtureCopy(t, "chapters.mkv", file("01", "01"))
+	fixtureCopy(t, "h264-high41.mp4", file("01", "02"))
+	scanned("the first import", "S01E01", "S01E02")
+	scanned("nothing new")
+
+	away := e.root + "-away"
+	must(t, os.Rename(e.root, away))
+	scanned("unmounted")
+	must(t, os.Mkdir(e.root, 0o750))
+	scanned("an empty mount point")
+	must(t, os.Remove(e.root))
+	must(t, os.Rename(away, e.root))
+	scanned("mounted again")
+
+	retag(t, file("01", "01"), filepath.Join(show, "Season 01", "Dexter - S01E01 - Pilot.mkv"))
+	scanned("retagged under another name")
+	must(t, os.Remove(file("01", "02")))
+	scanned("a file gone")
+	fixtureCopy(t, "h264-high41.mp4", file("01", "02"))
+	scanned("and added again")
+	rename(t, file("01", "02"), file("01", "03"))
+	scanned("renumbered")
+	fixtureCopy(t, "chapters.mkv", file("01", "04"))
+	scanned("a new one", "S01E04")
+}

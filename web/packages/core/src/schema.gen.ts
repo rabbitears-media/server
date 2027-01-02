@@ -7475,7 +7475,12 @@ export interface components {
          *     resume position and leaves the run at it. No mark starts a run, and
          *     a change made before the run last moved leaves it.
          *
-         *     After the last episode the run is complete.
+         *     After the last episode the run is complete. An episode added later
+         *     does not reopen it, but when a library scan adds an episode after
+         *     the last one in the play order that the profile has watched, and
+         *     the profile has no run going (it has none, or a complete one), a run
+         *     starts at its first unwatched episode with a file on disk. A new,
+         *     replaced or renamed file of an episode the library has adds none.
          */
         ShowRun: {
             showId: components["schemas"]["Id"];

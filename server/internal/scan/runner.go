@@ -98,6 +98,9 @@ type Runner struct {
 	// metadata run, to mark the requests the library now answers. Its
 	// failure is logged and never fails the run.
 	Requests func(context.Context) (string, error)
+	// Episodes, when set, hears of the episodes each library scan added. Its
+	// failure is logged and never fails the run.
+	Episodes func([]uid.ID) error
 	// Events, when set, hears of each scan that changed its library.
 	Events *live.Hub
 	// Paces follows each running run's progress for its estimate of the
@@ -477,6 +480,11 @@ func (r *Runner) work(ctx context.Context, t *task.Task, progress func(float64))
 		logstore.Msg("Scan started: ", logstore.Library.Of(lib.ID, lib.Name)).Info(log)
 		sum, err := r.S.Scan(ctx, lib, progress)
 		// A scan that fails partway may still have changed the library.
+		if r.Episodes != nil && len(sum.episodes) > 0 {
+			if err := r.Episodes(sum.episodes); err != nil {
+				log.Error("New episodes not put in Next up", "err", err)
+			}
+		}
 		if sum.changed() {
 			r.Events.Publish(live.Event{Kind: live.Library, LibraryID: &id})
 		}

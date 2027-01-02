@@ -17,6 +17,7 @@ type Summary struct {
 	ProbeFailed             int
 	leaf                    string   // the kind a file stands for: movie, episode, song or video
 	created                 []uid.ID // movies and songs made in this scan
+	episodes                []uid.ID // episodes made in this scan, each for a file it did not know
 	// moved are the paths this scan found a known file moved to; loose
 	// are the files it could file under no title.
 	moved map[string]bool

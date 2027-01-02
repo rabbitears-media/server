@@ -121,7 +121,7 @@ func publicURL() (string, error) {
 // runs skip TMDB, and while the metadata settings use no remote data they
 // call no provider.
 func startScanning(ctx context.Context, wg *sync.WaitGroup, d *sql.DB, client *tmdb.Client, data string, stations, smart, discover, requests func(context.Context) (string, error),
-	events *live.Hub, engine *transcode.Manager, paces *task.Paces) (*scan.Watcher, error) {
+	episodes func([]uid.ID) error, events *live.Hub, engine *transcode.Manager, paces *task.Paces) (*scan.Watcher, error) {
 	if !client.Enabled() {
 		logstore.Log("server").Info("No TMDB key is set; no metadata will be fetched from TMDB until one is saved in Settings")
 	}
@@ -137,7 +137,7 @@ func startScanning(ctx context.Context, wg *sync.WaitGroup, d *sql.DB, client *t
 			return err
 		}})
 	runner := scan.NewRunner(sc, task.New(d))
-	runner.Stations, runner.Smart, runner.Discover, runner.Requests, runner.Events, runner.Paces = stations, smart, discover, requests, events, paces
+	runner.Stations, runner.Smart, runner.Discover, runner.Requests, runner.Episodes, runner.Events, runner.Paces = stations, smart, discover, requests, episodes, events, paces
 	runner.Purge = func(context.Context) (string, error) { return replica.Purge(d, time.Now()) }
 	runner.PurgePeople = func(context.Context) (string, error) { return person.New(d).PurgeUncredited(time.Now()) }
 	runner.Paused = func() bool {
@@ -581,7 +581,7 @@ func run() error {
 	go func() { defer bg.Done(); air(ctx, svc.Stations) }()
 	go func() { defer bg.Done(); svc.Downloads.Run(ctx) }()
 	go func() { defer bg.Done(); svc.Webhooks.Run(ctx) }()
-	w, err := startScanning(ctx, &bg, d, client, data, svc.Channels.Schedule, svc.Smart.Run, svc.Discover.Refresh, svc.Requests.Reconcile, svc.Events, svc.Playback.Engine, svc.Tasks.Paces)
+	w, err := startScanning(ctx, &bg, d, client, data, svc.Channels.Schedule, svc.Smart.Run, svc.Discover.Refresh, svc.Requests.Reconcile, svc.Progress.EpisodesAdded, svc.Events, svc.Playback.Engine, svc.Tasks.Paces)
 	if err != nil {
 		stop()
 		bg.Wait()

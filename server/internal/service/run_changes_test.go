@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rabbitears-media/server/server/internal/account"
 	"github.com/rabbitears-media/server/server/internal/collection"
 	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/db/seed"
@@ -250,7 +251,7 @@ func TestFinishesAndMarksMovePlaylistsAndCollectionsOn(t *testing.T) {
 		_, err := g.s.WatchStates.Save(g.who, g.films[i], nil, play, service.RunChange{Starts: true, Passes: true}, func(w *watchstate.State) { w.PlayCount++ })
 		g.must(err)
 	}
-	finish(1, watchstate.Play{})
+	finish(2, watchstate.Play{})
 	g.at("another film", 0, 0)
 	if l, c := g.moved(); l != 0 || c != 0 {
 		t.Errorf("nothing moved, told %d, %d", l, c)
@@ -277,6 +278,20 @@ func TestFinishesAndMarksMovePlaylistsAndCollectionsOn(t *testing.T) {
 	if l, c := g.moved(); l != 1 || c != 1 {
 		t.Errorf("both ended, told %d, %d", l, c)
 	}
+
+	for _, again := range []bool{false, true} {
+		g = newSaga(t)
+		finish(1, watchstate.Play{PlaylistID: &g.list})
+		want := 2
+		if again {
+			time.Sleep(2 * time.Millisecond)
+			_, _, err := g.s.Progress.Move(progress.Playlist, g.who, g.list, service.ProgressMove{ItemID: g.films[0], Restart: true}, db.Now(), item.Audience{})
+			g.must(err)
+			want = 1
+		}
+		g.must(g.s.WatchStates.Mark(g.who, g.films[:1], true, nil))
+		g.at("past one finished there in this run alone", want, 1)
+	}
 }
 
 // A run that cannot move takes the watch state's change down with it, and
@@ -294,5 +309,80 @@ func TestAWatchStateAndItsRunsCommitTogether(t *testing.T) {
 	}
 	if _, next, _, _ := x.s.Events.Since(x.cursor); next != x.cursor {
 		t.Error("told of what did not commit")
+	}
+}
+
+// Episodes a scan adds after the last one a profile has watched, in the
+// order its run passes them, put the show in a run at its first unwatched
+// one, unless the profile has a run going.
+func TestAddedEpisodesStartAShowsRun(t *testing.T) {
+	for name, c := range map[string]struct {
+		has, watched []int
+		do           func(x *series)
+		adds         []int
+		n, i         int // 0 for no run
+		told         int
+	}{
+		"after the last, all marked in bulk": {has: []int{101, 102, 103}, watched: []int{101, 102, 103}, adds: []int{104}, n: 104, i: 3, told: 1},
+		"a season at once":                   {has: []int{101}, watched: []int{101}, adds: []int{202, 201}, n: 201, i: 1, told: 1},
+		"one skipped before":                 {has: []int{101, 102, 103}, watched: []int{101, 103}, adds: []int{201}, n: 102, i: 1, told: 1},
+		"the one skipped is missing":         {has: []int{101, 102, 103}, watched: []int{101, 103}, do: func(x *series) { x.gone(102) }, adds: []int{201}, n: 201, i: 3, told: 1},
+		"before the last watched":            {has: []int{101, 103}, watched: []int{101, 103}, adds: []int{102}},
+		"nothing watched":                    {has: []int{101}, adds: []int{102}},
+		"a special":                          {has: []int{101}, watched: []int{101}, adds: []int{1}},
+		"only a special watched":             {has: []int{1, 101}, watched: []int{1}, adds: []int{102}},
+		"a special of a show of them":        {has: []int{1}, watched: []int{1}, adds: []int{2}, n: 2, i: 1, told: 1},
+		"a run going": {has: []int{101, 102, 103}, watched: []int{101, 102}, do: func(x *series) { x.run(102, 1) },
+			adds: []int{104}, n: 102, i: 1},
+		"a complete run": {has: []int{101, 102}, watched: []int{101, 102}, do: func(x *series) { x.run(0, progress.Ended) },
+			adds: []int{103}, n: 103, i: 2, told: 1},
+		"a dismissed run": {has: []int{101, 102}, watched: []int{101, 102},
+			do: func(x *series) {
+				x.run(102, 1)
+				seed.Must(x.t, x.s.Progress.Delete(progress.Show, x.who.ID, x.show, db.Now()))
+			},
+			adds: []int{103}, n: 103, i: 2, told: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := newSeries(t, c.has...)
+			x.watched(c.watched...)
+			if c.do != nil {
+				c.do(x)
+			}
+			x.told()
+			var ids []uid.ID
+			for _, n := range c.adds {
+				x.add(n)
+				ids = append(ids, x.ep[n])
+			}
+			seed.Must(t, x.s.Progress.EpisodesAdded(ids))
+			if n := x.told(); n != c.told {
+				t.Errorf("told %d times, want %d", n, c.told)
+			}
+			if c.n == 0 {
+				x.none(name)
+				return
+			}
+			x.stands(name, x.read(), service.ProgressNext, c.n, c.i)
+		})
+	}
+}
+
+// Each profile that watched some of the show and may see it gets a run of
+// its own.
+func TestAddedEpisodesAreForThoseWatching(t *testing.T) {
+	x := newSeries(t, 101)
+	x.watched(101)
+	other := seed.Adult(t, x.d, "b@example.test")
+	kid := &account.Account{Kind: account.Kid, Name: "k", HouseholdID: new(seed.Household(t, x.d, x.who.ID).ID), FilterMode: account.FilterAllowList}
+	seed.Must(t, x.s.Accounts.Repo().Create(kid, nil))
+	seed.Must(t, x.s.WatchStates.Mark(kid.ID, []uid.ID{x.ep[101]}, true, nil))
+	x.add(102)
+	seed.Must(t, x.s.Progress.EpisodesAdded([]uid.ID{x.ep[102]}))
+	x.stands("the one watching", x.read(), service.ProgressNext, 102, 1)
+	for what, id := range map[string]uid.ID{"one who never did": other.ID, "a kid who may no longer see it": kid.ID} {
+		if _, err := progress.Shows(x.d).Get(id, x.show); !errors.Is(err, db.ErrNotFound) {
+			t.Errorf("%s: %v, want no run", what, err)
+		}
 	}
 }

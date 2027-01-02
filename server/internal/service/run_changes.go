@@ -166,3 +166,63 @@ func (s *ProgressService) passIn(kind string, p *progress.Progress, rows []progr
 	}
 	return err
 }
+
+// EpisodesAdded puts each show with an episode of ids, new to the library,
+// in a run at its first unwatched episode, for each profile that may see it
+// and has none going, where one of ids comes after the last episode the
+// profile has watched.
+func (s *ProgressService) EpisodesAdded(ids []uid.ID) error {
+	shows, err := s.showsOf(ids)
+	if err != nil {
+		return err
+	}
+	added := map[uid.ID]bool{}
+	for _, id := range ids {
+		added[id] = true
+	}
+	var errs []error
+	for show := range shows {
+		watchers, err := s.watch.Watchers(show)
+		errs = append(errs, err)
+		for _, accountID := range watchers {
+			errs = append(errs, s.inTx(func(tx *ProgressService) error { return tx.goOn(accountID, show, added) }))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// goOn is EpisodesAdded for one profile and show.
+func (s *ProgressService) goOn(accountID, show uid.ID, added map[uid.ID]bool) error {
+	who, err := s.accounts.Get(accountID)
+	if err != nil {
+		return err
+	}
+	a := AudienceFor(who)
+	v, err := s.Read(progress.Show, accountID, show, a)
+	if err != nil && !errors.Is(err, db.ErrNotFound) || err == nil && v.Row != nil {
+		return err
+	}
+	eps, err := s.watch.Episodes(accountID, []uid.ID{show}, a)
+	if err != nil {
+		return err
+	}
+	var first *uid.ID
+	watched, more := false, false
+	for _, e := range eps {
+		switch {
+		case !e.InRun:
+		case e.Watched:
+			watched, more = true, false
+		default:
+			more = more || watched && added[e.ID]
+			if first == nil && e.OnDisk {
+				first = &e.ID
+			}
+		}
+	}
+	if !more || first == nil {
+		return nil
+	}
+	_, err = s.MoveTold(progress.Show, accountID, show, ProgressMove{ItemID: *first}, db.Now(), a)
+	return err
+}

@@ -444,7 +444,7 @@ func (s *Scanner) foldSongs(lib *library.Library, folders []*library.Folder, sum
 }
 
 func (s *Scanner) syncFile(ctx context.Context, lib *library.Library, c candidate, sum *Summary) error {
-	before := sum.added()
+	before, had := sum.added(), len(sum.episodes)
 	itemIDs, err := s.resolve(lib, c, sum)
 	if err != nil || len(itemIDs) == 0 {
 		if err == nil {
@@ -453,6 +453,9 @@ func (s *Scanner) syncFile(ctx context.Context, lib *library.Library, c candidat
 		return err
 	}
 	f, err := s.Files.FileByPath(c.path)
+	if err == nil {
+		sum.episodes = sum.episodes[:had] // a known file under a new number is nothing new to watch
+	}
 	switch {
 	case errors.Is(err, db.ErrNotFound):
 		f = &mediafile.File{Path: c.path, SizeBytes: c.size, FileModifiedAt: c.mod}

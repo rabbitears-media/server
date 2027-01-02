@@ -274,6 +274,7 @@ func (s *Scanner) resolveEpisode(lib *library.Library, c candidate, sum *Summary
 				SeasonNumber: &sn, EpisodeNumber: &en}
 			err = s.Items.Create(ep)
 			sum.Added[item.Episode]++
+			sum.episodes = append(sum.episodes, ep.ID)
 		}
 		if err != nil {
 			return nil, err
