@@ -414,7 +414,7 @@ func (h *streams) subtitle(w http.ResponseWriter, r *http.Request, s *streamReq)
 			int(math.Ceil(secs)), secs, t.ID)
 		return
 	}
-	path, err := h.svc.Playback.Engine.Sidecar(r.Context(), s.file.ID, s.file.Path, t.StreamIndex, s.media.Tracks)
+	path, err := h.svc.Playback.Engine.Subtitle(r.Context(), s.file, t, s.media.Tracks)
 	if err != nil {
 		http.Error(w, "subtitle unavailable", http.StatusServiceUnavailable)
 		return

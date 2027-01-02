@@ -398,10 +398,10 @@ func videoEncoder(e *session.PlanEntry) []string {
 	return []string{"-c:v", "libx264", "-preset", "veryfast", "-bf", "0", "-profile:v", "high"}
 }
 
-// SidecarArgs extracts text subtitle tracks as WebVTT in one read of input:
-// the track at each stream index of outs to its file.
-func SidecarArgs(input string, outs map[int]string) []string {
-	a := []string{"-hide_banner", "-nostdin", "-v", "error", "-y", "-i", input}
+// SidecarArgs extracts text subtitle tracks as WebVTT in one read of input,
+// its options and -i: the track at each stream index of outs to its file.
+func SidecarArgs(outs map[int]string, input ...string) []string {
+	a := append([]string{"-hide_banner", "-nostdin", "-v", "error", "-y"}, input...)
 	for _, i := range slices.Sorted(maps.Keys(outs)) {
 		a = append(a, "-map", "0:"+strconv.Itoa(i), "-c:s", "webvtt", "-f", "webvtt", outs[i])
 	}

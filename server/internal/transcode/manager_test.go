@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/rabbitears-media/server/server/internal/mediafile"
 	"github.com/rabbitears-media/server/server/internal/playback"
@@ -756,6 +757,123 @@ func TestSidecarFollowsAReplacedFile(t *testing.T) {
 		must(t, err)
 		if b, _ := os.ReadFile(p); !strings.Contains(string(b), text) { //nolint:gosec // test temp path
 			t.Fatalf("got %q, want %q", b, text)
+		}
+	}
+}
+
+// cue is a .srt of one cue.
+func cue(text string) string { return "1\r\n00:00:00,500 --> 00:00:02,000\r\n" + text + "\r\n" }
+
+func utf16Of(s string, bom bool, order binary.AppendByteOrder) []byte {
+	var b []byte
+	if bom {
+		b = order.AppendUint16(b, 0xfeff)
+	}
+	for _, u := range utf16.Encode([]rune(s)) {
+		b = order.AppendUint16(b, u)
+	}
+	return b
+}
+
+// A subtitle file beside the video serves readable text whatever encoding
+// it was written in.
+func TestExternalSubtitleEncodings(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil || testing.Short() {
+		t.Skip("ffmpeg not installed")
+	}
+	const want = "Café – naïve"
+	dir, m := t.TempDir(), New(Config{Root: t.TempDir()})
+	for name, b := range map[string][]byte{
+		"utf-8":                       []byte(cue(want)),
+		"utf-8 with a BOM":            []byte("\ufeff" + cue(want)),
+		"utf-8 with a BOM and a flaw": []byte("\ufeff" + cue(want+"\xff")),
+		"windows-1252":                []byte(strings.NewReplacer("é", "\xe9", "–", "\x96", "ï", "\xef").Replace(cue(want))),
+		"utf-16le":                    utf16Of(cue(want), true, binary.LittleEndian),
+		"utf-16be":                    utf16Of(cue(want), true, binary.BigEndian),
+		"utf-16le without a BOM":      utf16Of(cue(want), false, binary.LittleEndian),
+		"utf-16be without a BOM":      utf16Of(cue(want), false, binary.BigEndian),
+		"no counter":                  []byte(strings.TrimPrefix(cue(want), "1\r\n")),
+	} {
+		file := filepath.Join(dir, name+".srt")
+		must(t, os.WriteFile(file, b, 0o600))
+		p, err := m.Subtitle(context.Background(), &mediafile.File{ID: uid.N(5), Path: "/no/video.mkv"}, &mediafile.Track{StreamIndex: mediafile.ExternalBase, ExternalPath: file}, nil)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		vtt, err := os.ReadFile(p) //nolint:gosec // test temp path
+		must(t, err)
+		if !strings.HasPrefix(string(vtt), "WEBVTT") || !strings.Contains(string(vtt), "00:00.500 --> 00:02.000\n"+want) {
+			t.Errorf("%s: %q", name, vtt)
+		}
+		if after, _ := os.ReadFile(file); !bytes.Equal(after, b) { //nolint:gosec // test temp path
+			t.Errorf("%s: the file was written to", name)
+		}
+	}
+}
+
+// The cache knows an external subtitle by its own path and modification
+// time: one changed, or another of the same time at the same index, is read
+// for itself. Neither its sidecars nor the video's remove the other's.
+func TestExternalSubtitleCache(t *testing.T) {
+	video := fixture(t, "hdr10-main10.mkv")
+	count := slowTool(t, "ffmpeg", "0")
+	dir, root := t.TempDir(), t.TempDir()
+	m := New(Config{Root: root})
+	f, yes := &mediafile.File{ID: uid.N(5), Path: video}, true
+	at := time.Now().Truncate(time.Second)
+	srt := func(name, text string, mod time.Time) *mediafile.Track {
+		p := filepath.Join(dir, name)
+		must(t, os.WriteFile(p, []byte(cue(text)), 0o600))
+		must(t, os.Chtimes(p, mod, mod))
+		return &mediafile.Track{StreamIndex: mediafile.ExternalBase, Kind: mediafile.Subtitle, SubtitleIsText: &yes, ExternalPath: p}
+	}
+	read := func(tr *mediafile.Track, tracks []*mediafile.Track, want string, reads int) string {
+		t.Helper()
+		p, err := m.Subtitle(context.Background(), f, tr, tracks)
+		must(t, err)
+		if b, _ := os.ReadFile(p); !strings.Contains(string(b), want) { //nolint:gosec // test temp path
+			t.Fatalf("got %q, want %q", b, want)
+		}
+		if n := runs(t, count); n != reads {
+			t.Fatalf("%d reads, want %d", n, reads)
+		}
+		return p
+	}
+	plain := srt("a.en.srt", "Before.", at)
+	first := read(plain, nil, "Before.", 1)
+	read(plain, nil, "Before.", 1)
+	forced := read(srt("a.en.forced.srt", "Forced.", at), nil, "Forced.", 2)
+	plain = srt("a.en.srt", "After.", at.Add(time.Hour))
+	second := read(plain, nil, "After.", 3)
+
+	// The video's text tracks come out of one read of the video, which does
+	// not hold the external one.
+	embedded := &mediafile.Track{StreamIndex: 4, Kind: mediafile.Subtitle, SubtitleIsText: &yes}
+	of := read(embedded, []*mediafile.Track{embedded, plain}, "Second line.", 4)
+	plain = srt("a.en.srt", "Last.", at.Add(2*time.Hour))
+	read(plain, nil, "Last.", 5)
+	for p, want := range map[string]bool{first: false, second: false, forced: true, of: true} {
+		if exists(p) != want {
+			t.Errorf("%s is there: %v, want %v", filepath.Base(p), !want, want)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(root, "sidecars", "*")); len(left) != 3 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+// A file that is gone, or is no subtitle, fails by itself and at once.
+func TestExternalSubtitleThatCannotBeRead(t *testing.T) {
+	dir, m := t.TempDir(), New(Config{Root: t.TempDir()})
+	big := filepath.Join(dir, "big.srt")
+	must(t, os.WriteFile(big, nil, 0o600))
+	must(t, os.Truncate(big, maxSRT+1))
+	pipe := filepath.Join(dir, "pipe.srt")
+	must(t, syscall.Mkfifo(pipe, 0o600))
+	for _, p := range []string{filepath.Join(dir, "gone.srt"), dir, big, pipe} {
+		if got, err := m.Subtitle(context.Background(), &mediafile.File{ID: uid.N(5)}, &mediafile.Track{ExternalPath: p}, nil); err == nil {
+			t.Errorf("%s served as %s", p, got)
 		}
 	}
 }

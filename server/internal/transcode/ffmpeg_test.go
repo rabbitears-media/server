@@ -349,7 +349,7 @@ func TestSidecar(t *testing.T) {
 	file := fixture(t, "hdr10-main10.mkv")
 	_, _, subs := tracks(t, file)
 	out := filepath.Join(t.TempDir(), "s.vtt")
-	if b, err := exec.Command("ffmpeg", SidecarArgs(file, map[int]string{subs[1].StreamIndex: out})...).CombinedOutput(); err != nil { //nolint:gosec // test inputs are fixtures and temp paths
+	if b, err := exec.Command("ffmpeg", SidecarArgs(map[int]string{subs[1].StreamIndex: out}, "-i", file)...).CombinedOutput(); err != nil { //nolint:gosec // test inputs are fixtures and temp paths
 		t.Fatalf("%v %s", err, b)
 	}
 	b, _ := os.ReadFile(out) //nolint:gosec // test inputs are fixtures and temp paths

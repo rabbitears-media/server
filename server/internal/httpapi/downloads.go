@@ -610,7 +610,7 @@ func (h *downloadFiles) subtitle(w http.ResponseWriter, r *http.Request, d *down
 		responseError(w, r, db.ErrNotFound)
 		return
 	}
-	path, err := h.svc.Playback.Engine.Sidecar(r.Context(), f.ID, f.Path, t.StreamIndex, m.Tracks)
+	path, err := h.svc.Playback.Engine.Subtitle(r.Context(), f, t, m.Tracks)
 	if err != nil {
 		responseError(w, r, fail(http.StatusServiceUnavailable, api.ErrorCodeInternal, "subtitle unavailable"))
 		return
