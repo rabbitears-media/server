@@ -2056,7 +2056,7 @@
     left: 0;
     right: auto;
   }
-  /* A Home tile's More button sits over its top-right, shown on hover or focus where there is hover. */
+  /* A Home tile's More button sits over a top corner, shown on hover or focus where there is hover. */
   .tilewrap {
     position: relative;
     flex: none;
@@ -2066,6 +2066,15 @@
     position: absolute;
     top: 6px;
     right: 6px;
+  }
+  /* A wide tile's watched dot has its top-right corner. */
+  .wide + .tilemore,
+  .wide + .tilemore .menu.drop {
+    left: 0;
+    right: auto;
+  }
+  .wide + .tilemore {
+    left: 6px;
   }
   .tilemore .btn {
     height: 32px;
