@@ -870,6 +870,48 @@ describe("what comes next", () => {
   });
 });
 
+describe("a show's run", () => {
+  const episodeRoutes = (extra: Record<string, unknown> = {}) => ({
+    [`GET /items/${uid(22)}`]: item(22, "episode", {
+      parentId: uid(11),
+      showId: uid(10),
+      seasonNumber: 1,
+      episodeNumber: 2,
+    }),
+    [`GET /items/${uid(11)}`]: item(11, "season", { parentId: uid(10) }),
+    [`GET /items/${uid(10)}`]: item(10, "show", { metadata: { status: "matched" } }),
+    ...extra,
+  });
+  const sessionBody = () => calls.find((c) => c.key === "POST /playback/sessions")!.body;
+
+  it("moves with an episode played on its own, and with the next one", async () => {
+    play(`/play/${uid(22)}`, episodeRoutes());
+    await started();
+    expect(sessionBody()).toMatchObject({ itemId: uid(22), showId: uid(10) });
+  });
+
+  it("stays out of a playlist's play, a shuffle and a movie", async () => {
+    play(
+      `/play/${uid(22)}?playlist=${uid(9)}&n=0`,
+      episodeRoutes({
+        [`GET /profiles/${uid(1)}/playlists/${uid(9)}/play-order`]: page([]),
+      }),
+    );
+    await started();
+    expect(sessionBody()).not.toHaveProperty("showId");
+    cleanup();
+    calls.length = 0;
+    play(`/play/${uid(22)}?shuffle=0&pos=0`, episodeRoutes());
+    await started();
+    expect(sessionBody()).not.toHaveProperty("showId");
+    cleanup();
+    calls.length = 0;
+    play(`/play/${uid(5)}`);
+    await started();
+    expect(sessionBody()).not.toHaveProperty("showId");
+  });
+});
+
 describe("skip segments", () => {
   // The file in play runs 1000 s: its intro from 5 s to 60 s, its credits from 900 s to 940 s.
   const both = [segment(0, "intro", 5_000, 60_000), segment(1, "credits", 900_000, 940_000)];

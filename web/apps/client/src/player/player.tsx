@@ -100,6 +100,8 @@ export interface Prepared {
   playlistId?: string;
   index?: number;
   collectionId?: string;
+  /** The show of an episode played outside a container, whose run it moves. */
+  showId?: string;
   /** Set once the player owns the session's end. */
   claimed?: boolean;
 }
@@ -1303,6 +1305,7 @@ export function Player({
               playlistId: p.playlistId,
               index: p.index,
               collectionId: p.collectionId,
+              showId: p.showId,
             },
         title: titleText,
         subtitle: sublineText(onAir),

@@ -126,6 +126,9 @@ function PlayScreen({ itemId, query }: { itemId: string; query: URLSearchParams 
               line:
                 container && (await containerLine(session, container, up).catch(() => undefined)),
             };
+      // An episode played on its own, or on to the next of its show, moves the show's run; a
+      // container's or a shuffle's play moves that one's.
+      const showId = !container && fromRun === null ? item?.showId : undefined;
       const audioTrackId = query.get("audio") ?? undefined;
       // A Watch together always plays the default edition.
       const editionId = tg ? undefined : (row?.editionId ?? (query.get("edition") || undefined));
@@ -138,6 +141,7 @@ function PlayScreen({ itemId, query }: { itemId: string; query: URLSearchParams 
         playlistId,
         index: playlistId ? n : undefined,
         collectionId,
+        showId,
         snapshot: () => playerSnapshot(pb, video),
       });
       try {
@@ -163,6 +167,7 @@ function PlayScreen({ itemId, query }: { itemId: string; query: URLSearchParams 
         playlistId,
         index: playlistId ? n : undefined,
         collectionId,
+        showId,
       };
       setState({ ready: prepared });
     };

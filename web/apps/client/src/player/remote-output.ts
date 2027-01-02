@@ -25,6 +25,7 @@ export type OutputStart =
       playlistId?: string;
       index?: number;
       collectionId?: string;
+      showId?: string;
     }
   | {
       kind: "station";

@@ -27,6 +27,8 @@ interface ItemOptions extends Common {
   index?: number;
   /** A TMDB collection the movie plays in, which moves the profile's progress through it. */
   collectionId?: string;
+  /** The show an episode plays in, which moves the profile's run of it. */
+  showId?: string;
 }
 /** Tunes in: the server picks the program and the live position. */
 interface StationOptions extends Common {
@@ -94,6 +96,7 @@ export class Playback {
             playlistId: o.playlistId,
             index: o.playlistId ? o.index : undefined,
             collectionId: o.collectionId,
+            showId: o.showId,
             snapshot: await o.snapshot(),
           },
         }),
