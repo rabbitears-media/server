@@ -13,7 +13,7 @@ import { ok, paged, type Api, type Schemas } from "@rabbit-ears/core";
 import { artOf } from "@rabbit-ears/core/artwork";
 import { resumeFraction } from "@rabbit-ears/core/data";
 import { plural, videoSub } from "@rabbit-ears/core/format";
-import type { WatchStep } from "@rabbit-ears/core/watched";
+import { offersWatched, type WatchStep } from "@rabbit-ears/core/watched";
 import { Art, messageOf, toast } from "@rabbit-ears/web-ui";
 import { WATCHING_QUERIES, type WatchScope } from "../live";
 import { useSession } from "../session";
@@ -38,28 +38,31 @@ const PAGE = 60;
 const videosWatch = (query: VideoQuery, shown: Video[]): WatchScope =>
   query.unwatched || query.sort === "played" ? "aggregate" : shown.map((v) => v.id);
 /**
- * The icon-only button that marks a page's item watched below step 100, or unwatched at 100;
- * onToggle gets the target. Its watched ring takes the text color, as an unset star does.
+ * The icon-only button that marks a page's item watched below step 100 or with a resume
+ * position, else unwatched; onToggle gets the target. Its watched ring takes the text color, as
+ * an unset star does.
  */
 export function WatchToggle({
   step,
+  positionMs,
   onToggle,
 }: {
   step: WatchStep;
+  positionMs?: number;
   onToggle: (watched: boolean) => Promise<unknown>;
 }) {
   const qc = useQueryClient();
-  const watched = step >= 100;
-  const label = watched ? MARK_UNWATCHED : MARK_WATCHED;
+  const mark = offersWatched(step, positionMs);
+  const label = mark ? MARK_WATCHED : MARK_UNWATCHED;
   return (
     <button
       type="button"
-      className={watched ? "btn s mark watched" : "btn s mark"}
+      className={step >= 100 ? "btn s mark watched" : "btn s mark"}
       aria-label={label}
       title={label}
       onClick={async () => {
         try {
-          await onToggle(!watched);
+          await onToggle(mark);
           await qc.invalidateQueries(WATCHING_QUERIES);
         } catch (x) {
           toast(messageOf(x));

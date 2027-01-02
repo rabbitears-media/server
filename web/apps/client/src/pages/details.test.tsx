@@ -194,6 +194,30 @@ describe("movie page", () => {
     );
   });
 
+  it("offers Mark as watched to a title watched before with a resume position, and clears the position", async () => {
+    const u = userEvent.setup();
+    const state = (extra: object) => ({
+      [`GET ${P}/watch-state/${uid(10)}`]: {
+        itemId: uid(10),
+        profileId: uid(1),
+        watched: true,
+        watchStep: 100,
+        positionMs: 0,
+        ...extra,
+      },
+      [`PUT ${P}/watch-state/${uid(10)}`]: {},
+    });
+    movie(dune(), state({ positionMs: 31 * 60_000 }));
+    await u.click(await screen.findByRole("button", { name: "Mark as watched" }));
+    await waitFor(() =>
+      expect(sent(`PUT ${P}/watch-state/${uid(10)}`)).toEqual([{ watched: true, positionMs: 0 }]),
+    );
+    expect(screen.queryByRole("button", { name: "Mark as unwatched" })).toBeNull();
+    cleanup();
+    movie(dune(), state({}));
+    expect(await screen.findByRole("button", { name: "Mark as unwatched" })).toBeTruthy();
+  });
+
   it("marks watched by reading only the queries that show watching", async () => {
     const u = userEvent.setup();
     movie(dune(), { [`PUT ${P}/watch-state/${uid(10)}`]: {} });

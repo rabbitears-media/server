@@ -97,7 +97,9 @@ export default function VideoPage() {
             play={
               <PlayLink to={`/play/${v.id}`} label={resumed ? "Resume" : "Play"} together={tg} />
             }
-            watch={<ItemWatchToggle itemId={v.id} step={v.watchStep ?? 0} />}
+            watch={
+              <ItemWatchToggle itemId={v.id} step={v.watchStep ?? 0} positionMs={v.positionMs} />
+            }
             fav={<FavoriteStar kind="video" id={v.id} />}
             more={
               <MoreMenu

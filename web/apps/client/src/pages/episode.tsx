@@ -124,7 +124,9 @@ export default function EpisodePage() {
                 together={tg}
               />
             }
-            watch={<ItemWatchToggle itemId={e.id} step={w?.watchStep ?? 0} />}
+            watch={
+              <ItemWatchToggle itemId={e.id} step={w?.watchStep ?? 0} positionMs={w?.positionMs} />
+            }
             fav={<FavoriteStar kind="episode" id={e.id} />}
             more={
               <MoreMenu

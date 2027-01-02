@@ -131,7 +131,9 @@ export default function MoviePage() {
                 together={tg}
               />
             }
-            watch={<ItemWatchToggle itemId={m.id} step={w?.watchStep ?? 0} />}
+            watch={
+              <ItemWatchToggle itemId={m.id} step={w?.watchStep ?? 0} positionMs={w?.positionMs} />
+            }
             fav={<FavoriteStar kind="movie" id={m.id} />}
             more={
               <MoreMenu
