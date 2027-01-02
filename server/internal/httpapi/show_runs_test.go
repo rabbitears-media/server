@@ -223,9 +223,7 @@ func TestShowRunFollowsPlayback(t *testing.T) {
 		runsAt(t, what, r, status, index, ep)
 	}
 	e.finish(eps[0], nil)
-	if _, code := e.showRun(show); code != 404 {
-		t.Fatalf("a play outside the show starts no run: %d", code)
-	}
+	at("an unwatched episode played on its own, to the end", api.Next, 1, &eps[1])
 
 	cursor := e.cursor(e.plain.token)
 	sid := e.playIn(eps[1], in)
@@ -289,4 +287,145 @@ func TestShowRunFollowsPlayback(t *testing.T) {
 	if _, code := e.showRun(other); code != 404 {
 		t.Fatalf("a refused start moves nothing: %d", code)
 	}
+}
+
+// stream starts item on its own and reports its positions.
+func (e *env) stream(item uid.ID, ms ...int64) (sid string) {
+	e.t.Helper()
+	sid = e.playIn(item, nil)
+	for _, v := range ms {
+		e.report(sid, v)
+	}
+	return sid
+}
+
+// An unwatched episode played on its own starts or moves the show's run
+// once it gets to MinResumeMs, and only once; whether it was watched is as
+// of the session's start. A watched one is a one-off, unless the run is at
+// it, and the next episode still follows it.
+func TestPlayingOnItsOwnStartsAShowRun(t *testing.T) {
+	e := newEnv(t)
+	show, eps := e.serial(e.library("tv"), "Dexter", "TV-MA")
+	path := runPath(e.plain.account.ID, show)
+	none := func(what string) {
+		t.Helper()
+		if r, code := e.showRun(show); code != 404 {
+			t.Fatalf("%s: %d %+v, want no run", what, code, r)
+		}
+	}
+	at := func(what string, status api.ContainerProgressStatus, index int, ep *uid.ID) {
+		t.Helper()
+		r, _ := e.showRun(show)
+		runsAt(t, what, r, status, index, ep)
+	}
+	sid := e.stream(eps[1], 0, 4_999)
+	none("opened by mistake")
+	e.report(sid, 5_000)
+	at("at 5 s", api.Resuming, 1, &eps[1])
+	e.expect(204, "DELETE", path, e.plain.token, nil, nil)
+	e.report(sid, 20_000)
+	none("ended while it plays")
+	e.stream(eps[1], 20_000)
+	at("resumed from elsewhere", api.Resuming, 1, &eps[1])
+	e.expect(204, "DELETE", e.stream(eps[2])+"?positionMs=30000", e.plain.token, nil, nil)
+	at("told by its end alone", api.Resuming, 2, &eps[2])
+
+	sid = e.stream(eps[3], 0)
+	e.mark(eps[3], true, 0)
+	e.report(sid, 30_000)
+	at("marked watched since it started", api.Resuming, 3, &eps[3])
+	e.expect(200, "PUT", path, e.plain.token, map[string]any{"episodeId": eps[1]}, nil)
+	e.stream(eps[3], 30_000)
+	at("a watched one", api.Resuming, 1, &eps[1])
+	e.stream(eps[4], 30_000)
+	at("a special", api.Resuming, 1, &eps[1])
+
+	e.mark(eps[1], true, 0)
+	at("marked by hand", api.Resuming, 2, &eps[2])
+	e.expect(204, "DELETE", path, e.plain.token, nil, nil)
+	e.finish(eps[1], nil)
+	none("a one-off to its end")
+	if got := e.upNext(e.plain.token, e.plain.account.ID, eps[1], ""); got.ItemId != eps[2] {
+		t.Fatalf("up next of a one-off: %+v", got)
+	}
+	none("up next moves nothing")
+}
+
+// A device playing its own copy reports the edition it plays, which starts
+// a run as a stream does, and its finished play moves the run on, both as
+// of the device's instants; a mark by hand or a bare position names no
+// edition and starts none.
+func TestDownloadsMoveShowRuns(t *testing.T) {
+	e := newEnv(t)
+	show, eps := e.serial(e.library("tv"), "Dexter", "TV-MA")
+	me := e.plain.account.ID
+	path := func(i int) string { return "/profiles/" + itoa(me) + "/watch-state/" + itoa(eps[i]) }
+	begun := time.Now().UTC().Add(-time.Hour)
+	put := func(i, minute int, watched bool, ms int64) map[string]any {
+		eds, err := e.svc.Editions.Repo().Default(eps[i])
+		must(t, err)
+		return action("putWatchState", "PUT", path(i), me, map[string]any{"watched": watched, "positionMs": ms, "editionId": eds.ID,
+			"at": begun.Add(time.Duration(minute) * time.Minute)})
+	}
+	play := func(i, minute int) map[string]any {
+		return action("recordPlay", "POST", path(i)+"/plays", me, map[string]any{"at": begun.Add(time.Duration(minute) * time.Minute)})
+	}
+	at := func(what string, status api.ContainerProgressStatus, index int, ep *uid.ID) {
+		t.Helper()
+		r, _ := e.showRun(show)
+		runsAt(t, what, r, status, index, ep)
+	}
+	e.mark(eps[3], false, 30_000)
+	e.accepted(e.plain, put(1, 0, false, 0), put(0, 0, true, 30_000))
+	if _, code := e.showRun(show); code != 404 {
+		t.Fatalf("a bare position, one under 5 s and a watched one start no run: %d", code)
+	}
+	e.accepted(e.plain, put(1, 1, false, 30_000))
+	at("playing its copy", api.Resuming, 1, &eps[1])
+	e.accepted(e.plain, play(1, 2))
+	at("played to the end", api.Next, 2, &eps[2])
+	e.accepted(e.plain, play(1, 3), put(2, 4, true, 0))
+	at("another's play, and the current one from its start, watched", api.Next, 2, &eps[2])
+	e.accepted(e.plain, play(2, 6), play(0, 5))
+	at("the current one's play", api.Resuming, 3, &eps[3])
+	if r, _ := e.showRun(show); !r.ChangedAt.Equal(begun.Add(6 * time.Minute).Truncate(time.Millisecond)) {
+		t.Fatalf("as of the play's instant: %+v", r)
+	}
+}
+
+// Marks by hand move a run at the marked episode on, in one call each: the
+// episode, watched already or not, its season and its show; none starts a
+// run, and unmarking leaves it where it is, from the start.
+func TestMarksMoveShowRuns(t *testing.T) {
+	e := newEnv(t)
+	show, eps := e.serial(e.library("tv"), "Dexter", "TV-MA")
+	path := runPath(e.plain.account.ID, show)
+	batch := func(watched bool, ids ...uid.ID) {
+		t.Helper()
+		e.expect(204, "PUT", "/profiles/"+itoa(e.plain.account.ID)+"/watch-state/batch", e.plain.token, map[string]any{"itemIds": ids, "watched": watched}, nil)
+	}
+	at := func(what string, status api.ContainerProgressStatus, index int, ep *uid.ID) {
+		t.Helper()
+		r, _ := e.showRun(show)
+		runsAt(t, what, r, status, index, ep)
+	}
+	batch(true, show)
+	if _, code := e.showRun(show); code != 404 {
+		t.Fatalf("marks start no run: %d", code)
+	}
+	to := func(ep uid.ID) {
+		e.expect(200, "PUT", path, e.plain.token, map[string]any{"episodeId": ep}, nil)
+	}
+	to(eps[0])
+	e.mark(eps[0], true, 0)
+	at("watched already", api.Next, 1, &eps[1])
+	e.mark(eps[1], true, 30_000)
+	at("a position in a watched one is no mark", api.Resuming, 1, &eps[1])
+	e.mark(eps[1], false, 0)
+	at("unwatched", api.Next, 1, &eps[1])
+	to(eps[0])
+	batch(true, parentOf(t, e, eps[0]))
+	at("its season", api.Next, 2, &eps[2])
+	batch(true, show)
+	at("its show", api.Complete, 4, nil)
 }

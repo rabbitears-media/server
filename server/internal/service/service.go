@@ -214,6 +214,7 @@ func New(d *sql.DB) *Services {
 	s.Progress = NewProgressService(d, s.Playlists)
 	s.Progress.Events = events
 	s.Dismiss = NewDismissService(d, s.Progress, s.WatchStates)
+	watchStates.progress = s.Progress
 	playback.progress, playback.together, playback.playlists, playback.watch = s.Progress, watching, playlist.New(d), watchstate.New(d)
 	s.UpNext = NewUpNextService(item.New(d), collection.New(d), youtube.New(d), playlist.New(d), mediafile.New(d), s.Progress)
 	s.Home = NewHomeService(item.New(d), watchstate.New(d), youtube.New(d), mediafile.New(d), homerow.New(d), s.Occasions, s.Stations, s.Progress)
@@ -584,6 +585,8 @@ func (s *SessionService) Repo() *session.Repo { return s.repo }
 // WatchStateService manages per-account watch progress.
 type WatchStateService struct {
 	repo *watchstate.Repo
+	// progress is set by New; a change moves the profile's runs with it.
+	progress *ProgressService
 	// Events hears of each state change that moves what a profile sees.
 	Events *live.Hub
 }

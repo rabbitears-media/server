@@ -98,7 +98,7 @@ func (o *opening) playlistOf(owner uid.ID) *playlist.Playlist {
 
 func TestOpenResumesTheEditionWhereTheProfileLeftIt(t *testing.T) {
 	o := newOpening(t)
-	_, err := o.s.WatchStates.Save(o.who.ID, o.it.ID, nil, watchstate.Play{}, func(w *watchstate.State) {
+	_, err := o.s.WatchStates.Save(o.who.ID, o.it.ID, nil, watchstate.Play{}, service.RunChange{}, func(w *watchstate.State) {
 		w.PositionMs, w.EditionID = 120_000, &o.edition
 	})
 	o.must(err)

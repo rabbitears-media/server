@@ -1,0 +1,168 @@
+package service
+
+import (
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/rabbitears-media/server/server/internal/db"
+	"github.com/rabbitears-media/server/server/internal/progress"
+	"github.com/rabbitears-media/server/server/internal/uid"
+	"github.com/rabbitears-media/server/server/internal/watchstate"
+)
+
+// RunChange is what a change of an item's watch state does to the profile's
+// runs. Starts is playing it, an episode unwatched when that began: its
+// show's run goes to it. Passes is finishing it or marking it watched:
+// every run at it moves on.
+type RunChange struct{ Starts, Passes bool }
+
+// change does to the profile's runs what c says of the item, started before
+// it is finished.
+func (s *ProgressService) change(accountID, itemID uid.ID, c RunChange, play watchstate.Play, at time.Time) error {
+	if c.Starts {
+		if err := s.start(accountID, itemID, at); err != nil {
+			return err
+		}
+	}
+	if c.Passes {
+		return s.pass(accountID, []uid.ID{itemID}, play, at)
+	}
+	return nil
+}
+
+// start puts the run of the episode's show at it as of instant at; an item
+// that no show's run passes starts nothing.
+func (s *ProgressService) start(accountID, itemID uid.ID, at time.Time) error {
+	show, err := s.items.ShowOf(itemID)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	p, err := s.repos[progress.Show].Get(accountID, show)
+	if err != nil && !errors.Is(err, db.ErrNotFound) || err == nil && p.ItemID != nil && *p.ItemID == itemID {
+		return err
+	}
+	who, err := s.accounts.Get(accountID)
+	if err != nil {
+		return err
+	}
+	if _, err = s.MoveTold(progress.Show, accountID, show, ProgressMove{ItemID: itemID}, at, AudienceFor(who)); errors.Is(err, ErrNotInOrder) {
+		return nil
+	}
+	return err
+}
+
+// showsOf is the set of the shows of the episodes among ids.
+func (s *ProgressService) showsOf(ids []uid.ID) (map[uid.ID]bool, error) {
+	out := map[uid.ID]bool{}
+	// Chunks keep each lookup under SQLite's bound-variable limit.
+	for some := range slices.Chunk(ids, 500) {
+		refs, err := s.items.ShowsOf(some)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range refs {
+			out[r.ID] = true
+		}
+	}
+	return out, nil
+}
+
+// pass moves each run of the profile at an item of ids, finished by play or
+// marked watched as of instant at, to the first later row that is none of
+// them, or completes it.
+func (s *ProgressService) pass(accountID uid.ID, ids []uid.ID, play watchstate.Play, at time.Time) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	who, err := s.accounts.Get(accountID)
+	if err != nil {
+		return err
+	}
+	shows, err := s.showsOf(ids)
+	if err != nil {
+		return err
+	}
+	done := map[uid.ID]bool{}
+	for _, id := range ids {
+		done[id] = true
+	}
+	for _, kind := range []string{progress.Show, progress.Playlist, progress.Collection} {
+		runs, err := s.repos[kind].List(accountID)
+		if err != nil {
+			return err
+		}
+		a, in := BrowseAudienceFor(who), play.PlaylistID
+		switch kind {
+		case progress.Show:
+			a, in = AudienceFor(who), nil
+		case progress.Collection:
+			in = play.CollectionID
+		}
+		for _, p := range runs {
+			switch {
+			case kind == progress.Show && !shows[p.ContainerID]:
+			case in != nil && *in == p.ContainerID:
+				// Its finished play moves it on from its anchor, which up next follows.
+				if p.ItemID != nil && done[*p.ItemID] {
+					s.Changed(kind, accountID, p.ContainerID)
+				}
+			default:
+				rows, err := s.order(kind, accountID, p.ContainerID, a)
+				if err != nil {
+					return err
+				}
+				if err := s.passIn(kind, p, rows, done, at); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// passIn is pass for the run p through rows.
+func (s *ProgressService) passIn(kind string, p *progress.Progress, rows []progress.Row, done map[uid.ID]bool, at time.Time) error {
+	var finished map[uid.ID]time.Time
+	var err error
+	if kind != progress.Show {
+		if finished, err = s.repos[kind].Finished(p.AccountID, p.ContainerID); err != nil {
+			return err
+		}
+	}
+	// What plays finished moved on is where it is only since then.
+	if p.ItemID != nil && finished[*p.ItemID].After(at) {
+		return nil
+	}
+	// A run is at its own row while that row's file is missing too, or
+	// marking it would count for nothing once the file is back.
+	i := len(rows)
+	for _, gone := range []func([]uid.ID) (map[uid.ID]bool, error){func([]uid.ID) (map[uid.ID]bool, error) { return nil, nil }, s.files.Unavailable} {
+		j, err := progress.Current(p, rows, finished, false, gone)
+		if err != nil {
+			return err
+		}
+		if j < len(rows) && done[rows[j].ItemID] {
+			i = j
+			break
+		}
+	}
+	if i == len(rows) {
+		return nil
+	}
+	for i < len(rows) {
+		last, ok := finished[rows[i].ItemID]
+		if !done[rows[i].ItemID] && (!ok || last.Before(p.StartedAt)) {
+			break
+		}
+		i++
+	}
+	saved, err := s.repos[kind].SaveAt(placed(kind, p.AccountID, p.ContainerID, rows, i, p.StartedAt), at)
+	if saved {
+		s.Changed(kind, p.AccountID, p.ContainerID)
+	}
+	return err
+}

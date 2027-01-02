@@ -1,10 +1,8 @@
 package service
 
 import (
-	"errors"
 	"time"
 
-	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/progress"
 	"github.com/rabbitears-media/server/server/internal/uid"
@@ -137,31 +135,4 @@ func (s *ProgressService) MoveShow(accountID, showID uid.ID, m ShowMove, at time
 		return nil, ErrNotInOrder
 	}
 	return s.MoveTold(progress.Show, accountID, showID, ProgressMove{ItemID: *to, Restart: m.Restart}, at, a)
-}
-
-// FinishEpisode moves the profile's run of the episode's show on to the
-// next episode as of instant at, when the run is at that one; any other
-// item moves nothing.
-func (s *ProgressService) FinishEpisode(accountID, itemID uid.ID, at time.Time) error {
-	show, err := s.items.ShowOf(itemID)
-	if errors.Is(err, db.ErrNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	who, err := s.accounts.Get(accountID)
-	if err != nil {
-		return err
-	}
-	a := AudienceFor(who)
-	v, err := s.Read(progress.Show, accountID, show, a)
-	if errors.Is(err, db.ErrNotFound) || err == nil && (v.Row == nil || v.Row.ItemID != itemID) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	_, err = s.MoveTold(progress.Show, accountID, show, ProgressMove{Index: v.Index, ItemID: itemID, Skip: true}, at, a)
-	return err
 }

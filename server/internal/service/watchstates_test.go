@@ -80,7 +80,7 @@ func sameIDs(got []uid.ID, want ...uid.ID) bool { return slices.Equal(got, want)
 
 func TestSaveTellsANewStateAndLogsAPlayItCounts(t *testing.T) {
 	w, a, _ := newWatching(t)
-	st, err := w.s.WatchStates.Save(w.who, a, nil, watchstate.Play{Finished: true}, func(s *watchstate.State) { s.PlayCount++ })
+	st, err := w.s.WatchStates.Save(w.who, a, nil, watchstate.Play{Finished: true}, service.RunChange{}, func(s *watchstate.State) { s.PlayCount++ })
 	w.must(err)
 	if st.PlayCount != 1 || st.LastPlayedAt == nil {
 		t.Fatalf("state %+v, want one play stamped now", st)
@@ -106,7 +106,7 @@ func TestSaveTellsOnlyAPositionThatJumpsOrLeavesOrReachesTheStart(t *testing.T) 
 		{69_999, true},  // jumps 30 s
 		{0, true},       // reaches the start
 	} {
-		_, err := w.s.WatchStates.Save(w.who, a, nil, watchstate.Play{}, at(c.ms))
+		_, err := w.s.WatchStates.Save(w.who, a, nil, watchstate.Play{}, service.RunChange{}, at(c.ms))
 		w.must(err)
 		if got := w.told(); len(got) > 0 != c.told {
 			t.Fatalf("position %d told %v, want told %v", c.ms, got, c.told)
@@ -123,10 +123,10 @@ func TestSaveDropsAChangeOlderThanTheStoredState(t *testing.T) {
 	w, a, _ := newWatching(t)
 	later := time.Now().UTC().Truncate(time.Millisecond)
 	earlier := later.Add(-time.Minute)
-	_, err := w.s.WatchStates.Save(w.who, a, &later, watchstate.Play{}, func(s *watchstate.State) { s.Mark(true, 0) })
+	_, err := w.s.WatchStates.Save(w.who, a, &later, watchstate.Play{}, service.RunChange{}, func(s *watchstate.State) { s.Mark(true, 0) })
 	w.must(err)
 	w.told()
-	st, err := w.s.WatchStates.Save(w.who, a, &earlier, watchstate.Play{}, func(s *watchstate.State) { s.Mark(false, 0); s.PlayCount++ })
+	st, err := w.s.WatchStates.Save(w.who, a, &earlier, watchstate.Play{}, service.RunChange{}, func(s *watchstate.State) { s.Mark(false, 0); s.PlayCount++ })
 	w.must(err)
 	if !st.Watched || !st.ChangedAt.Equal(later) || st.PlayCount != 1 {
 		t.Fatalf("state %+v, want the stored one watched as of %s", st, later)
@@ -163,9 +163,9 @@ func TestSaveAsOfAnInstantKeepsAnUnchangedStatesInstant(t *testing.T) {
 	earlier := time.Now().UTC().Truncate(time.Millisecond).Add(-time.Minute)
 	later := earlier.Add(30 * time.Second)
 	mark := func(s *watchstate.State) { s.Mark(true, 0) }
-	_, err := w.s.WatchStates.Save(w.who, a, &earlier, watchstate.Play{}, mark)
+	_, err := w.s.WatchStates.Save(w.who, a, &earlier, watchstate.Play{}, service.RunChange{}, mark)
 	w.must(err)
-	st, err := w.s.WatchStates.Save(w.who, a, &later, watchstate.Play{}, mark)
+	st, err := w.s.WatchStates.Save(w.who, a, &later, watchstate.Play{}, service.RunChange{}, mark)
 	w.must(err)
 	// A client's instant decides which change wins, so it is kept even when nothing else changed.
 	if !st.ChangedAt.Equal(later) {
@@ -224,7 +224,7 @@ func TestWatchStateChangesDoNotLoseEachOther(t *testing.T) {
 	entered := make(chan struct{})
 	first := make(chan error, 1)
 	go func() {
-		_, err := w.s.WatchStates.Save(w.who, a, nil, watchstate.Play{}, func(s *watchstate.State) {
+		_, err := w.s.WatchStates.Save(w.who, a, nil, watchstate.Play{}, service.RunChange{}, func(s *watchstate.State) {
 			close(entered)
 			time.Sleep(200 * time.Millisecond) // long enough for the second to save, were it let through
 			s.PlayCount++
@@ -232,7 +232,7 @@ func TestWatchStateChangesDoNotLoseEachOther(t *testing.T) {
 		first <- err
 	}()
 	<-entered
-	if _, err := w.s.WatchStates.Save(w.who, a, nil, watchstate.Play{}, func(s *watchstate.State) { s.PlayCount++ }); err != nil {
+	if _, err := w.s.WatchStates.Save(w.who, a, nil, watchstate.Play{}, service.RunChange{}, func(s *watchstate.State) { s.PlayCount++ }); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-first; err != nil {

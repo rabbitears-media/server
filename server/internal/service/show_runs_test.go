@@ -282,51 +282,44 @@ func TestMoveShow(t *testing.T) {
 func TestFinishingMovesAShowsRunOn(t *testing.T) {
 	x := dexter(t)
 	x.watched(101, 102, 103, 201, 202)
-	finish := func(s, n int) {
+	finish := func(n int) {
 		t.Helper()
-		seed.Must(t, x.s.Progress.FinishEpisode(x.who.ID, x.ep[n], at(s)))
+		x.report(n, false, true)
 	}
-	read := func() *service.ProgressView {
-		t.Helper()
-		v, err := x.s.Progress.Read(progress.Show, x.who.ID, x.show, item.Audience{})
-		seed.Must(t, err)
-		return v
-	}
-	finish(1, 101)
-	if _, err := x.s.Progress.Read(progress.Show, x.who.ID, x.show, item.Audience{}); !errors.Is(err, db.ErrNotFound) {
-		t.Fatalf("finishing starts no run: %v", err)
-	}
+	finish(101)
+	x.none("finishing starts no run")
 	x.run(102, 1)
 	x.told()
-	finish(10, 202)
-	x.stands("another episode finished", read(), service.ProgressNext, 102, 1)
+	finish(202)
+	x.stands("another episode finished", x.read(), service.ProgressNext, 102, 1)
 	if x.told() != 0 {
 		t.Error("nothing moved, nothing told")
 	}
-	finish(20, 102)
-	x.stands("the run's episode finished", read(), service.ProgressNext, 103, 2)
+	finish(102)
+	x.stands("the run's episode finished", x.read(), service.ProgressNext, 103, 2)
 	if x.told() != 1 {
 		t.Error("a finish that moves the run is told")
 	}
-	finish(30, 102)
-	x.stands("the one before finished again", read(), service.ProgressNext, 103, 2)
+	finish(102)
+	x.stands("the one before finished again", x.read(), service.ProgressNext, 103, 2)
 	x.gone(201)
-	finish(40, 103)
-	x.stands("into the next season, past a missing episode", read(), service.ProgressNext, 202, 4)
-	finish(50, 202)
-	x.stands("the last finished", read(), service.ProgressComplete, 0, 5)
+	finish(103)
+	x.stands("into the next season, past a missing episode", x.read(), service.ProgressNext, 202, 4)
+	finish(202)
+	x.stands("the last finished", x.read(), service.ProgressComplete, 0, 5)
 	x.add(203)
 	x.add(104)
-	x.stands("episodes added since", read(), service.ProgressComplete, 0, 7)
-	v, err := x.s.Progress.MoveShow(x.who.ID, x.show, service.ShowMove{EpisodeID: new(x.ep[203])}, at(60), item.Audience{})
+	x.stands("episodes added since", x.read(), service.ProgressComplete, 0, 7)
+	now := db.Now()
+	v, err := x.s.Progress.MoveShow(x.who.ID, x.show, service.ShowMove{EpisodeID: new(x.ep[203])}, now, item.Audience{})
 	seed.Must(t, err)
 	x.stands("moved after completing", v, service.ProgressNext, 203, 6)
-	if !v.StartedAt.Equal(at(60)) {
+	if !v.StartedAt.Equal(now) {
 		t.Errorf("a new run: %+v", v.Progress)
 	}
 
 	movie := seed.Movie(t, x.d, x.lib, "Heat")
-	if err := x.s.Progress.FinishEpisode(x.who.ID, movie.ID, at(70)); err != nil {
+	if err := x.s.WatchStates.Mark(x.who.ID, []uid.ID{movie.ID}, true, nil); err != nil {
 		t.Errorf("a movie moves no show's run: %v", err)
 	}
 }

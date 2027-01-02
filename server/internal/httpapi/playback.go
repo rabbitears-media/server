@@ -537,7 +537,9 @@ func (s *Server) ReportPlaybackPosition(ctx context.Context, r api.ReportPlaybac
 // its encoder; a song's encoder paces from its requests alone. A report
 // that reaches the end from short of it finishes a play, counted and
 // logged with the session's container even when the item was already
-// watched.
+// watched, and moves every run at the item on. The first report from
+// MinResumeMs of an episode unwatched when the session opened puts its
+// show's run at it.
 func (s *Server) recordPosition(v *session.Session, positionMs int64) error {
 	if err := s.svc.Sessions.Repo().SetPosition(v.ID, positionMs, time.Now().UTC()); err != nil {
 		return err
@@ -575,10 +577,11 @@ func (s *Server) recordPosition(v *session.Session, positionMs int64) error {
 		// A song's play reloads no screen anywhere, so its state is saved untold.
 		return s.svc.WatchStates.SaveUntold(v.AccountID, v.ItemID, play, change)
 	}
-	if _, err = s.svc.WatchStates.Save(v.AccountID, v.ItemID, nil, play, change); err != nil || !finished {
-		return err
+	runs := service.RunChange{Starts: positionMs >= watchstate.MinResumeMs && s.svc.Playback.StartsRun(v.ID), Passes: finished}
+	if _, err = s.svc.WatchStates.Save(v.AccountID, v.ItemID, nil, play, runs, change); err == nil && runs.Starts {
+		s.svc.Playback.RunStarted(v.ID)
 	}
-	return s.svc.Progress.FinishEpisode(v.AccountID, v.ItemID, db.Now())
+	return err
 }
 
 // profileSession is a session of the active profile, open or ended, on any

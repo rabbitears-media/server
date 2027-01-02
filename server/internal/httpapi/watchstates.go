@@ -41,6 +41,8 @@ func (s *Server) GetWatchState(ctx context.Context, r api.GetWatchStateRequestOb
 }
 
 // PutWatchState marks an item watched or unwatched, or sets where to resume.
+// A client playing a file it holds reports its position here, naming the
+// edition it plays, which no mark by hand does.
 func (s *Server) PutWatchState(ctx context.Context, r api.PutWatchStateRequestObject) (api.PutWatchStateResponseObject, error) {
 	if err := s.watchable(ctx, r.ProfileId, r.ItemId); err != nil {
 		return nil, err
@@ -49,8 +51,12 @@ func (s *Server) PutWatchState(ctx context.Context, r api.PutWatchStateRequestOb
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.svc.WatchStates.Save(r.ProfileId, r.ItemId, watchedAt(ctx, r.Body.At), watchstate.Play{}, func(w *watchstate.State) {
-		w.Mark(r.Body.Watched, or(r.Body.PositionMs, 0))
+	pos := or(r.Body.PositionMs, 0)
+	playing := r.Body.EditionId != nil && r.Body.PositionMs != nil
+	runs := service.RunChange{Starts: playing && !r.Body.Watched && pos >= watchstate.MinResumeMs,
+		Passes: !playing && r.Body.Watched && pos < watchstate.MinResumeMs}
+	if _, err := s.svc.WatchStates.Save(r.ProfileId, r.ItemId, watchedAt(ctx, r.Body.At), watchstate.Play{}, runs, func(w *watchstate.State) {
+		w.Mark(r.Body.Watched, pos)
 		w.EditionID = def
 	}); err != nil {
 		return nil, err
@@ -72,11 +78,10 @@ func (s *Server) RecordPlay(ctx context.Context, r api.RecordPlayRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	w, err := s.svc.WatchStates.Repo().RecordPlay(r.ProfileId, r.ItemId, ed, *watchedAt(ctx, &r.Body.At))
+	w, err := s.svc.WatchStates.RecordPlay(r.ProfileId, r.ItemId, ed, *watchedAt(ctx, &r.Body.At))
 	if err != nil {
 		return nil, err
 	}
-	s.svc.WatchStates.Changed(r.ProfileId, r.ItemId)
 	return api.RecordPlay200JSONResponse(toWatchState(w)), nil
 }
 

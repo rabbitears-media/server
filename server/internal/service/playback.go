@@ -87,6 +87,9 @@ type liveSession struct {
 	movedFrom   int
 	// jumped is the latest Watch together sync jump the player reported.
 	jumped time.Time
+	// startsRun is whether playing it is yet to start its show's run: an
+	// episode the profile had not watched when the session opened.
+	startsRun bool
 }
 
 // NewPlaybackService returns a PlaybackService over the repositories and engine.
@@ -125,6 +128,25 @@ func (p *PlaybackService) Live(id uid.ID) (playback.Snapshot, playback.Selection
 		return playback.Snapshot{}, playback.Selection{}, false
 	}
 	return l.snap, l.sel, true
+}
+
+// StartsRun reports whether the session plays an episode its profile had not
+// watched when it opened and has yet to start the show's run.
+func (p *PlaybackService) StartsRun(id uid.ID) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	l, ok := p.live[id]
+	return ok && l.startsRun
+}
+
+// RunStarted has the session start no run again, so one ended since stays
+// ended.
+func (p *PlaybackService) RunStarted(id uid.ID) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if l, ok := p.live[id]; ok {
+		l.startsRun = false
+	}
 }
 
 // Plan decides how a client would play a file now; it opens nothing and
@@ -294,13 +316,17 @@ func (p *PlaybackService) Open(o PlaybackStart) (*session.Session, error) {
 			return nil, err
 		}
 	}
+	w, err := p.watch.Get(o.Profile.ID, o.Item.ID)
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
+		return nil, err
+	}
 	pos := int64(-1)
 	if o.PositionMs != nil {
 		pos = *o.PositionMs
 	}
 	if pos < 0 {
 		pos = 0
-		if w, err := p.watch.Get(o.Profile.ID, o.Item.ID); err == nil && w.EditionID != nil && *w.EditionID == o.EditionID {
+		if w != nil && w.EditionID != nil && *w.EditionID == o.EditionID {
 			pos = w.PositionMs
 		}
 	}
@@ -308,6 +334,13 @@ func (p *PlaybackService) Open(o PlaybackStart) (*session.Session, error) {
 		ClientIP: o.ClientIP, PlaylistID: inPlaylist, CollectionID: inCollection}
 	if err := p.Start(s, o.Snapshot, o.Selection); err != nil {
 		return nil, err
+	}
+	if o.Item.Kind == item.Episode && (w == nil || !w.Watched) {
+		p.mu.Lock()
+		if l, ok := p.live[s.ID]; ok {
+			l.startsRun = true
+		}
+		p.mu.Unlock()
 	}
 	// Music plays on while its listener waits in a Watch together.
 	if o.Item.Kind != item.Song {

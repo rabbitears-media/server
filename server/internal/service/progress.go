@@ -9,11 +9,13 @@ import (
 	"github.com/rabbitears-media/server/server/internal/account"
 	"github.com/rabbitears-media/server/server/internal/collection"
 	"github.com/rabbitears-media/server/server/internal/db"
+	"github.com/rabbitears-media/server/server/internal/edition"
 	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/live"
 	"github.com/rabbitears-media/server/server/internal/mediafile"
 	"github.com/rabbitears-media/server/server/internal/playlist"
 	"github.com/rabbitears-media/server/server/internal/progress"
+	"github.com/rabbitears-media/server/server/internal/station"
 	"github.com/rabbitears-media/server/server/internal/uid"
 	"github.com/rabbitears-media/server/server/internal/watchstate"
 )
@@ -42,6 +44,7 @@ func KeepsProgress(p *playlist.Playlist) bool { return p.Kind != playlist.Music 
 // collections and shows, each read through the play order its audience
 // sees.
 type ProgressService struct {
+	d           db.DBTX
 	repos       map[string]*progress.Repo
 	playlists   *PlaylistService
 	collections *collection.Repo
@@ -51,12 +54,37 @@ type ProgressService struct {
 	watch       *watchstate.Repo
 	// Events hears of each move of a profile's progress.
 	Events *live.Hub
+	// moved collects, in inTx, what to tell Events once it commits.
+	moved *[]run
+}
+
+// run names a profile's progress in one container.
+type run struct {
+	kind          string
+	accountID, id uid.ID
 }
 
 // NewProgressService returns a ProgressService over d.
 func NewProgressService(d db.DBTX, playlists *PlaylistService) *ProgressService {
-	return &ProgressService{map[string]*progress.Repo{progress.Playlist: progress.Playlists(d), progress.Collection: progress.Collections(d),
-		progress.Show: progress.Shows(d)}, playlists, collection.New(d), item.New(d), account.New(d), mediafile.New(d), watchstate.New(d), nil}
+	return &ProgressService{d, map[string]*progress.Repo{progress.Playlist: progress.Playlists(d), progress.Collection: progress.Collections(d),
+		progress.Show: progress.Shows(d)}, playlists, collection.New(d), item.New(d), account.New(d), mediafile.New(d), watchstate.New(d), nil, nil}
+}
+
+// inTx runs fn with a service whose reads and writes are one transaction,
+// telling each run it moved once, after the commit.
+func (s *ProgressService) inTx(fn func(*ProgressService) error) error {
+	var moved []run
+	if err := db.InTx(s.d, func(d db.DBTX) error {
+		tx := NewProgressService(d, NewPlaylistService(playlist.New(d), edition.New(d), station.New(d), account.New(d)))
+		tx.moved = &moved
+		return fn(tx)
+	}); err != nil {
+		return err
+	}
+	for _, r := range moved {
+		s.Changed(r.kind, r.accountID, r.id)
+	}
+	return nil
 }
 
 // ProgressView is progress as read now: Row is the current row, at Index
@@ -248,12 +276,7 @@ func (s *ProgressService) Move(kind string, accountID, id uid.ID, m ProgressMove
 	if m.Skip {
 		i++
 	}
-	p := &progress.Progress{AccountID: accountID, ContainerID: id, Seq: i, StartedAt: at}
-	if i < len(rows) {
-		p.EntryID, p.ItemID = rows[i].EntryID, &rows[i].ItemID
-	} else if kind == progress.Show {
-		p.Seq = progress.Ended
-	}
+	p := placed(kind, accountID, id, rows, i, at)
 	repo := s.repos[kind]
 	old, err := repo.Get(accountID, id)
 	switch {
@@ -280,6 +303,17 @@ func (s *ProgressService) Move(kind string, accountID, id uid.ID, m ProgressMove
 	return v, saved, err
 }
 
+// placed is a run of the container at row i of rows, complete past the last.
+func placed(kind string, accountID, id uid.ID, rows []progress.Row, i int, startedAt time.Time) *progress.Progress {
+	p := &progress.Progress{AccountID: accountID, ContainerID: id, Seq: i, StartedAt: startedAt}
+	if i < len(rows) {
+		p.EntryID, p.ItemID = rows[i].EntryID, &rows[i].ItemID
+	} else if kind == progress.Show {
+		p.Seq = progress.Ended
+	}
+	return p
+}
+
 // MoveTold is Move, telling the profile's clients when it moved.
 func (s *ProgressService) MoveTold(kind string, accountID, id uid.ID, m ProgressMove, at time.Time, a item.Audience) (*ProgressView, error) {
 	v, saved, err := s.Move(kind, accountID, id, m, at, a)
@@ -290,8 +324,14 @@ func (s *ProgressService) MoveTold(kind string, accountID, id uid.ID, m Progress
 }
 
 // Changed tells the account's clients that its progress through the
-// container changed.
+// container changed, in inTx once it commits.
 func (s *ProgressService) Changed(kind string, accountID, id uid.ID) {
+	if s.moved != nil {
+		if r := (run{kind, accountID, id}); !slices.Contains(*s.moved, r) {
+			*s.moved = append(*s.moved, r)
+		}
+		return
+	}
 	e := live.Event{Kind: live.Progress, AccountIDs: []uid.ID{accountID}}
 	switch kind {
 	case progress.Show:

@@ -5,27 +5,44 @@ import (
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/db"
+	"github.com/rabbitears-media/server/server/internal/item"
 	"github.com/rabbitears-media/server/server/internal/live"
 	"github.com/rabbitears-media/server/server/internal/uid"
 	"github.com/rabbitears-media/server/server/internal/watchstate"
 )
 
 // Save loads or starts a state, applies change, stamps it played as of at,
-// nil for now, and saves it, logging a play it counts as play. A change as
-// of an earlier instant than the stored state's is dropped, and the stored
+// nil for now, and saves it, logging a play it counts as play, and does to
+// the profile's runs what runs says, all in one transaction. A change as of
+// an earlier instant than the stored state's is dropped, and the stored
 // state answered.
-func (s *WatchStateService) Save(accountID, itemID uid.ID, at *time.Time, play watchstate.Play, change func(*watchstate.State)) (*watchstate.State, error) {
+func (s *WatchStateService) Save(accountID, itemID uid.ID, at *time.Time, play watchstate.Play, runs RunChange,
+	change func(*watchstate.State)) (*watchstate.State, error) {
 	var w *watchstate.State
 	var tell bool
-	err := s.repo.InTx(func(repo *watchstate.Repo) error {
+	err := s.progress.inTx(func(tx *ProgressService) error {
 		var err error
-		w, tell, err = saveIn(repo, accountID, itemID, at, play, change)
-		return err
+		w, tell, err = saveIn(tx.watch, accountID, itemID, at, play, change)
+		if err != nil || superseded(w, at) {
+			return err
+		}
+		return tx.change(accountID, itemID, runs, play, asOf(at))
 	})
 	if tell && err == nil {
 		s.Changed(accountID, itemID)
 	}
 	return w, err
+}
+
+// superseded reports whether w, as saved or stored, changed later than the
+// change made as of at, nil for now.
+func superseded(w *watchstate.State, at *time.Time) bool { return at != nil && w.ChangedAt.After(*at) }
+
+func asOf(at *time.Time) time.Time {
+	if at == nil {
+		return db.Now()
+	}
+	return *at
 }
 
 // SaveUntold is Save as of now, outside a transaction and telling no one.
@@ -35,20 +52,25 @@ func (s *WatchStateService) SaveUntold(accountID, itemID uid.ID, play watchstate
 }
 
 // Mark marks every item of itemIDs watched or unwatched as of at, nil for
-// now, all in one transaction, and tells the changes only once it commits.
+// now, and moves the runs at those marked watched on, all in one
+// transaction, and tells the changes only once it commits.
 func (s *WatchStateService) Mark(accountID uid.ID, itemIDs []uid.ID, watched bool, at *time.Time) error {
 	var tell []uid.ID
-	err := s.repo.InTx(func(repo *watchstate.Repo) error {
+	err := s.progress.inTx(func(tx *ProgressService) error {
+		var done []uid.ID
 		for _, id := range itemIDs {
-			_, changed, err := saveIn(repo, accountID, id, at, watchstate.Play{}, func(w *watchstate.State) { w.Mark(watched, 0) })
+			w, changed, err := saveIn(tx.watch, accountID, id, at, watchstate.Play{}, func(w *watchstate.State) { w.Mark(watched, 0) })
 			if err != nil {
 				return err
 			}
 			if changed {
 				tell = append(tell, id)
 			}
+			if watched && !superseded(w, at) {
+				done = append(done, id)
+			}
 		}
-		return nil
+		return tx.pass(accountID, done, watchstate.Play{}, asOf(at))
 	})
 	if err != nil {
 		return err
@@ -57,6 +79,32 @@ func (s *WatchStateService) Mark(accountID uid.ID, itemIDs []uid.ID, watched boo
 		s.Changed(accountID, id)
 	}
 	return nil
+}
+
+// RecordPlay counts one play of editionID (nil for none) the server did not
+// stream, which ended at instant at, and moves the profile's runs as that
+// play.
+func (s *WatchStateService) RecordPlay(accountID, itemID uid.ID, editionID *uid.ID, at time.Time) (*watchstate.State, error) {
+	var w *watchstate.State
+	err := s.progress.inTx(func(tx *ProgressService) error {
+		was, err := tx.watch.Get(accountID, itemID)
+		if err != nil && !errors.Is(err, db.ErrNotFound) {
+			return err
+		}
+		if w, err = tx.watch.RecordPlay(accountID, itemID, editionID, at); err != nil || superseded(w, &at) {
+			return err
+		}
+		// No run holds a song.
+		if it, err := tx.items.Get(itemID); err != nil || it.Kind == item.Song {
+			return err
+		}
+		return tx.change(accountID, itemID, RunChange{Starts: was == nil || !was.Watched, Passes: true}, watchstate.Play{}, at)
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.Changed(accountID, itemID)
+	return w, nil
 }
 
 // Changed tells the account's clients that its state of the item changed.

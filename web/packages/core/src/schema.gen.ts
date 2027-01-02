@@ -1145,6 +1145,7 @@ export interface paths {
         /**
          * Mark watched or unwatched, or set a resume position.
          * @description A positionMs under 5 s is stored as 0.
+         *     Watched with no positionMs, or with one under 5 s and no editionId, is a mark by hand: it moves every run at the item on, watched already or not (ShowRun, ContainerProgressStatus). A device playing its own copy sends its position with the editionId, and watched as it was when the play began: an unwatched episode at 5 s or later then starts its show's run, or moves it there, as playing it in a session does.
          */
         put: operations["putWatchState"];
         post?: never;
@@ -1192,6 +1193,7 @@ export interface paths {
         /**
          * Count one finished play the server did not see.
          * @description For a play the server did not stream, such as of a downloaded file, sent once per play when it ends. playCount goes up by one, and lastPlayedAt becomes the latest play, in whatever order plays and putWatchState arrive. Over a state that changed no later than at, the item is watched and resumes from the start of the edition played; a state that changed later stays. Playback the server streams counts a play each time a session's reported position reaches the end (90% of the file), whether or not the item was already watched, so a client sends no putWatchState with watched true for a play it records.
+         *     It moves the profile's runs as a streamed play does (ShowRun, ContainerProgressStatus): an unwatched episode's show's run moves to it first, then every run at the item moves on.
          */
         post: operations["recordPlay"];
         delete?: never;
@@ -1262,6 +1264,7 @@ export interface paths {
          * What plays when a movie, episode or video ends.
          * @description From a playlist, the next row of its play order (listPlaylistPlayOrder): after row index when given, else after the item's first row. Otherwise an episode's next episode in play order, seasons by number with specials (season 0 or none) last, then by episode number; a movie's next movie in its TMDB collection as listCollectionMovies orders them; a video's next video in its channel by publish date, oldest first. Only what the active profile may see and with a file on disk counts; anything else is skipped. A client asks for neither a station nor a Watch together, which close at their end.
          *     From a playlist or collectionId where the item is the anchor of the profile's progress (ContainerProgressStatus), the first row after the anchor row that was not played to the end there in the run and has a file on disk, in the play order the profile browses; none answers 204.
+         *     An episode's next one follows whether or not the profile's run of the show is at the episode. Asking moves no run; playing the answer does as any play does (ShowRun).
          */
         get: operations["getUpNext"];
         put?: never;
@@ -1447,7 +1450,7 @@ export interface paths {
         get?: never;
         /**
          * Mark many watched, or unwatched, at once.
-         * @description Marks each item as `putWatchState` does with positionMs 0: a movie, episode or YouTube video itself, a show or season every episode of it the profile may see, a channel every video of it, a collection every movie of it the profile may see, and a movies, tv or youtube playlist the profile may read every item of its play order it may see. Another kind, and a music playlist, answers 400 with the field itemIds; an item, collection or playlist the profile may not see is not found. Nothing is marked unless every one may be.
+         * @description Marks each item as `putWatchState` does with positionMs 0: a movie, episode or YouTube video itself, a show or season every episode of it the profile may see, a channel every video of it, a collection every movie of it the profile may see, and a movies, tv or youtube playlist the profile may read every item of its play order it may see. Another kind, and a music playlist, answers 400 with the field itemIds; an item, collection or playlist the profile may not see is not found. Nothing is marked unless every one may be. Marked watched, they move every run at one of them past them all.
          */
         put: operations["putWatchStates"];
         post?: never;
@@ -7240,7 +7243,7 @@ export interface components {
              * @default 0
              */
             positionMs: number;
-            /** @description The edition, of this item, positionMs was reached in; absent is the default edition. */
+            /** @description The edition, of this item, positionMs was reached in; absent is the default edition. With positionMs it says a device is playing that edition (putWatchState). */
             editionId?: components["schemas"]["Id"];
             /**
              * Format: date-time
@@ -7374,11 +7377,18 @@ export interface components {
          *     collection is the row of the play order it last started from or
          *     moved to, the anchor, and when its run began. What plays now is
          *     derived from it whenever it is read, over the play order the
-         *     profile browses (listPlaylistPlayOrder, listCollectionMovies). Only
-         *     two things move it on: an item played to the end (as marks it
-         *     watched) in a session startPlayback began in the container, and
-         *     skip. Marking watched or unwatched never moves it, and it never
-         *     changes a watch state.
+         *     profile browses (listPlaylistPlayOrder, listCollectionMovies).
+         *
+         *     It moves on when the current item is played to the end (as marks it
+         *     watched), whatever the play was started from, or is marked watched
+         *     by hand, watched already or not; of items marked in one call, it
+         *     moves past them all. Skip moves it on too. Playing or marking any
+         *     other item, and marking unwatched, leave it, and so does a change
+         *     made before it last moved. It never changes a watch state.
+         *
+         *     A play to the end in a session startPlayback began in the container
+         *     leaves the anchor, which getUpNext follows; the rest move the anchor
+         *     to the first later row not played to the end there during the run.
          *
          *     The anchor row is the anchor's entry with its item, else the item's
          *     first row. It is current until it is played to the end in the
@@ -7450,11 +7460,22 @@ export interface components {
          *     first episode after it with a file on disk; when the episode is gone
          *     from the order, at the first from its former index on.
          *
-         *     putShowRun moves it, and so does startPlayback with showId. Playing
-         *     the episode it is at to the end (as marks it watched) in a playback
-         *     session, whatever the session was started from, moves it to the next
-         *     episode, watched or not. After the last one the run is complete, and
-         *     an episode added later does not reopen it.
+         *     putShowRun starts it or moves it, and so does startPlayback with
+         *     showId. Playing an episode that was unwatched when the play began,
+         *     whatever it was started from, starts the run there or moves it there
+         *     once the position reaches 5 s. Playing a watched one without showId
+         *     leaves the run, unless the run is at it.
+         *
+         *     The run moves on to the next episode, watched or not, when the
+         *     episode it is at is played to the end (as marks it watched),
+         *     whatever the play was started from, or is marked watched by hand,
+         *     watched already or not. It moves past every episode marked in the
+         *     same call: marking its season moves it past the season, and marking
+         *     the show completes it. Marking the episode unwatched clears its
+         *     resume position and leaves the run at it. No mark starts a run, and
+         *     a change made before the run last moved leaves it.
+         *
+         *     After the last episode the run is complete.
          */
         ShowRun: {
             showId: components["schemas"]["Id"];
@@ -8177,7 +8198,7 @@ export interface components {
             index?: number;
             /** @description The TMDB collection, one the profile may see, this movie plays in: progress through it moves to the movie, as putCollectionProgress, and playing it to the end moves that progress on. Not with playlistId. A collection the profile may not see is not found; one without the movie answers 400 with the field itemId. */
             collectionId?: components["schemas"]["Id"];
-            /** @description The show, one the profile may see, this episode plays in: the profile's run of it (ShowRun) moves to the episode, as putShowRun. Send it when the play is started on the show, a season or an episode of it, and for the episodes that follow in that sitting. An episode outside the run's play order, as a special of a show with other episodes is, plays and moves nothing. Not with playlistId or collectionId. A show the profile may not see is not found; an item that is no episode of it answers 400 with the field itemId. Health.features lists show-runs on a server that takes it. */
+            /** @description The show, one the profile may see, this episode plays in: the profile's run of it (ShowRun) moves to the episode, as putShowRun. Send it when the Play button of the show or a season starts the play, and for the episodes that follow in that sitting; an episode played on its own moves the run only as ShowRun says. An episode outside the run's play order, as a special of a show with other episodes is, plays and moves nothing. Not with playlistId or collectionId. A show the profile may not see is not found; an item that is no episode of it answers 400 with the field itemId. Health.features lists show-runs on a server that takes it. */
             showId?: components["schemas"]["Id"];
             snapshot: components["schemas"]["CapabilitySnapshot"];
         };

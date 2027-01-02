@@ -89,11 +89,11 @@ func rowOf(pl uid.ID, index int) map[string]any {
 	return map[string]any{"playlistId": pl, "index": index}
 }
 
-// Only a play to the end in a session started at a row of the playlist
-// moves its progress: not a hand mark, a play elsewhere or a shuffle. A
-// row of an item finished earlier in the run is skipped, the last finish
-// completes the run, and the next start begins a new one.
-func TestPlaylistProgressFollowsFinishesInIt(t *testing.T) {
+// A play to the end or a hand mark of the current item moves the playlist's
+// progress on, and of another item does not. A row of an item finished
+// earlier in the run is skipped, the last finish completes the run, and the
+// next start begins a new one.
+func TestPlaylistProgressFollowsFinishes(t *testing.T) {
 	e := newEnv(t)
 	f := e.films("Alpha", "Bravo", "Charlie", "Delta")
 	a, b, c, d := f[0], f[1], f[2], f[3]
@@ -117,10 +117,12 @@ func TestPlaylistProgressFollowsFinishesInIt(t *testing.T) {
 	run := p.StartedAt
 
 	e.expect(200, "PUT", "/profiles/"+itoa(e.plain.account.ID)+"/watch-state/"+itoa(b), e.plain.token, map[string]any{"watched": true}, nil)
+	p, code = e.playlistProgress(pl)
+	stands(t, "a hand mark of the current item", p, code, api.Next, 2, &c)
 	e.finish(b, nil)
 	e.finish(b, map[string]any{"playlistId": pl})
 	p, code = e.playlistProgress(pl)
-	stands(t, "a hand mark, a play elsewhere and a shuffle count for nothing", p, code, api.Next, 1, &b)
+	stands(t, "another item played elsewhere and in a shuffle", p, code, api.Next, 2, &c)
 	if ws := e.watchState(b); !ws.Watched {
 		t.Fatalf("progress never unmarks: %+v", ws)
 	}
@@ -154,8 +156,9 @@ func TestPlaylistProgressFollowsFinishesInIt(t *testing.T) {
 	}
 }
 
-// The same movie in two playlists moves each only by plays in it.
-func TestProgressIsPerContainer(t *testing.T) {
+// The same movie in two playlists moves each that is at it, and one with no
+// progress gets none.
+func TestAFinishMovesEveryContainerAtTheItem(t *testing.T) {
 	e := newEnv(t)
 	f := e.films("Alpha", "Bravo", "Charlie")
 	one, two := e.moviePlaylist("One", f[0], f[1]), e.moviePlaylist("Two", f[0], f[2])
@@ -167,7 +170,13 @@ func TestProgressIsPerContainer(t *testing.T) {
 	}
 	e.playIn(f[0], rowOf(two, 0))
 	p, code = e.playlistProgress(two)
-	stands(t, "a finish in another playlist is not this one's", p, code, api.Next, 0, &f[0])
+	stands(t, "finished before its start", p, code, api.Next, 0, &f[0])
+	e.finish(f[0], rowOf(one, 0))
+	p, code = e.playlistProgress(two)
+	stands(t, "finished in the other", p, code, api.Next, 1, &f[2])
+	e.finish(f[2], map[string]any{"playlistId": two})
+	p, code = e.playlistProgress(two)
+	stands(t, "finished in a shuffle", p, code, api.Complete, 2, nil)
 }
 
 // Skip, Start over and Clear; a move or clear from before the stored one is
