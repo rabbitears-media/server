@@ -207,3 +207,86 @@ func TestHealthNamesShowRuns(t *testing.T) {
 		t.Fatalf("features %v", h.Features)
 	}
 }
+
+// A session started in a show moves its run to the episode, and playing the
+// run's episode to the end moves it on, however the session was started. A
+// later episode added to a complete run does not reopen it.
+func TestShowRunFollowsPlayback(t *testing.T) {
+	e := newEnv(t)
+	e.quiet()
+	tv := e.library("tv")
+	show, eps := e.serial(tv, "Dexter", "TV-MA")
+	in := map[string]any{"showId": show}
+	at := func(what string, status api.ContainerProgressStatus, index int, ep *uid.ID) {
+		t.Helper()
+		r, _ := e.showRun(show)
+		runsAt(t, what, r, status, index, ep)
+	}
+	e.finish(eps[0], nil)
+	if _, code := e.showRun(show); code != 404 {
+		t.Fatalf("a play outside the show starts no run: %d", code)
+	}
+
+	cursor := e.cursor(e.plain.token)
+	sid := e.playIn(eps[1], in)
+	at("started", api.Next, 1, &eps[1])
+	told := func(what string) {
+		t.Helper()
+		got := slices.DeleteFunc(e.heard(e.plain.token, &cursor, "&kinds=progress"), func(ev api.Event) bool { return ev.Kind != api.EventKindProgress })
+		if len(got) != 1 || got[0].ShowId == nil || *got[0].ShowId != show {
+			t.Fatalf("%s is told: %+v", what, got)
+		}
+	}
+	told("a start")
+	e.report(sid, 30_000)
+	at("part way", api.Resuming, 1, &eps[1])
+	e.report(sid, filmMs*9/10)
+	at("into the next season", api.Next, 2, &eps[2])
+	told("moving on")
+	e.report(sid, filmMs*9/10+1)
+	at("a finish counts once", api.Next, 2, &eps[2])
+
+	e.finish(eps[0], nil)
+	at("another episode's finish leaves it", api.Next, 2, &eps[2])
+	e.finish(eps[2], nil)
+	at("its episode's finish from elsewhere", api.Next, 3, &eps[3])
+
+	e.playIn(eps[4], in)
+	at("a special moves nothing", api.Next, 3, &eps[3])
+	e.playIn(eps[0], in)
+	at("back to an earlier episode", api.Next, 0, &eps[0])
+
+	e.finish(eps[3], in)
+	at("the last one", api.Complete, 4, nil)
+	e.episodes(tv, show, 3, 1)
+	if r, _ := e.showRun(show); r.Status != api.Complete || r.Index != 5 || r.Count != 5 {
+		t.Fatalf("a complete run stays so: %+v", r)
+	}
+
+	other, strange := e.serial(tv, "Other", "TV-MA")
+	start := func(item uid.ID, extra map[string]any) int {
+		body := map[string]any{"profileId": e.plain.account.ID, "itemId": item, "snapshot": snapshot()}
+		for k, v := range extra {
+			body[k] = v
+		}
+		code, _ := e.do("POST", "/playback/sessions", e.plain.token, body, nil)
+		return code
+	}
+	for what, c := range map[string]struct {
+		item  uid.ID
+		extra map[string]any
+		want  int
+	}{
+		"another show's episode": {strange[0], in, 400},
+		"with a playlist":        {eps[0], map[string]any{"showId": show, "playlistId": uid.New()}, 400},
+		"with a collection":      {eps[0], map[string]any{"showId": show, "collectionId": uid.New()}, 400},
+		"no show":                {eps[0], map[string]any{"showId": uid.New()}, 404},
+	} {
+		if code := start(c.item, c.extra); code != c.want {
+			t.Errorf("%s: %d, want %d", what, code, c.want)
+		}
+	}
+	if _, code := e.showRun(other); code != 404 {
+		t.Fatalf("a refused start moves nothing: %d", code)
+	}
+}

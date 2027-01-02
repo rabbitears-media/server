@@ -258,6 +258,7 @@ type PlaybackStart struct {
 	From         *playlist.Playlist
 	Index        *int
 	CollectionID *uid.ID
+	ShowID       *uid.ID
 	PositionMs   *int64
 	Snapshot     playback.Snapshot
 	Selection    playback.Selection
@@ -285,6 +286,13 @@ func (p *PlaybackService) Open(o PlaybackStart) (*session.Session, error) {
 			return nil, err
 		}
 		inCollection = o.CollectionID
+	}
+	if o.ShowID != nil {
+		// A special outside the run plays and leaves it.
+		_, err := p.progress.MoveTold(progress.Show, o.Profile.ID, *o.ShowID, ProgressMove{ItemID: o.Item.ID}, now, AudienceFor(o.Profile))
+		if err != nil && !errors.Is(err, ErrNotInOrder) {
+			return nil, err
+		}
 	}
 	pos := int64(-1)
 	if o.PositionMs != nil {

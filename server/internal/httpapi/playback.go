@@ -104,6 +104,8 @@ func (s *Server) StartPlayback(ctx context.Context, r api.StartPlaybackRequestOb
 		return nil, invalid("index", "only with playlistId")
 	case in.CollectionId != nil && in.PlaylistId != nil:
 		return nil, invalid("collectionId", "not with playlistId")
+	case in.ShowId != nil && (in.PlaylistId != nil || in.CollectionId != nil):
+		return nil, invalid("showId", "not with playlistId or collectionId")
 	}
 	var from *playlist.Playlist
 	if in.PlaylistId != nil {
@@ -120,6 +122,18 @@ func (s *Server) StartPlayback(ctx context.Context, r api.StartPlaybackRequestOb
 			return nil, err
 		}
 	}
+	if in.ShowId != nil {
+		if _, err := s.runShow(ctx, in.ProfileId, *in.ShowId); err != nil {
+			return nil, err
+		}
+		show, err := s.svc.Items.Repo().ShowOf(it.ID)
+		if err != nil && !errors.Is(err, db.ErrNotFound) {
+			return nil, err
+		}
+		if err != nil || show != *in.ShowId {
+			return nil, invalid("itemId", "not an episode of the show")
+		}
+	}
 	snap, sel := onPlatform(toSnapshot(ctx, in.Snapshot, s.home(ctx)), in.Platform), languages(playback.Selection{AudioTrackID: in.AudioTrackId, SubtitleTrackID: in.SubtitleTrackId}, who)
 	ed, file, err := s.playFile(it.ID, in.EditionId, snap, sel)
 	if err != nil {
@@ -131,7 +145,7 @@ func (s *Server) StartPlayback(ctx context.Context, r api.StartPlaybackRequestOb
 	}
 	defer done()
 	sess, err := s.svc.Playback.Open(service.PlaybackStart{Profile: who, Item: it, EditionID: ed.ID, FileID: file.ID,
-		DeviceID: caller(ctx).device.ID, ClientIP: clientAddr(ctx), From: from, Index: in.Index, CollectionID: in.CollectionId,
+		DeviceID: caller(ctx).device.ID, ClientIP: clientAddr(ctx), From: from, Index: in.Index, CollectionID: in.CollectionId, ShowID: in.ShowId,
 		PositionMs: in.PositionMs, Snapshot: snap, Selection: sel})
 	if errors.Is(err, service.ErrNotInOrder) {
 		return nil, invalid("itemId", "not in the play order")
@@ -538,8 +552,10 @@ func (s *Server) recordPosition(v *session.Session, positionMs int64) error {
 		// A song's play reloads no screen anywhere, so its state is saved untold.
 		return s.svc.WatchStates.SaveUntold(v.AccountID, v.ItemID, play, change)
 	}
-	_, err = s.svc.WatchStates.Save(v.AccountID, v.ItemID, nil, play, change)
-	return err
+	if _, err = s.svc.WatchStates.Save(v.AccountID, v.ItemID, nil, play, change); err != nil || !finished {
+		return err
+	}
+	return s.svc.Progress.FinishEpisode(v.AccountID, v.ItemID, db.Now())
 }
 
 // profileSession is a session of the active profile, open or ended, on any

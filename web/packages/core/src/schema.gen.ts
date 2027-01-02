@@ -8041,6 +8041,8 @@ export interface components {
             index?: number;
             /** @description The TMDB collection, one the profile may see, this movie plays in: progress through it moves to the movie, as putCollectionProgress, and playing it to the end moves that progress on. Not with playlistId. A collection the profile may not see is not found; one without the movie answers 400 with the field itemId. */
             collectionId?: components["schemas"]["Id"];
+            /** @description The show, one the profile may see, this episode plays in: the profile's run of it (ShowRun) moves to the episode, as putShowRun. Send it when the play is started on the show, a season or an episode of it, and for the episodes that follow in that sitting. An episode outside the run's play order, as a special of a show with other episodes is, plays and moves nothing. Not with playlistId or collectionId. A show the profile may not see is not found; an item that is no episode of it answers 400 with the field itemId. Health.features lists show-runs on a server that takes it. */
+            showId?: components["schemas"]["Id"];
             snapshot: components["schemas"]["CapabilitySnapshot"];
         };
         TrackSelection: {

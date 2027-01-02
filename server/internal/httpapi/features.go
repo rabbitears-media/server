@@ -17,7 +17,7 @@ var features = map[string]string{
 	"request-events-to-requesters":  "0.63.0", // a request event reaches the profiles that requested it
 	"request-update-if-modified-at": "0.63.0", // updateRequest ifModifiedAt
 	"request-withdraw":              "0.64.0", // deleteRequest withdraw
-	"show-runs":                     "0.65.0", // listShowRuns, getShowRun, putShowRun, deleteShowRun, a progress event's showId
+	"show-runs":                     "0.65.0", // listShowRuns, getShowRun, putShowRun, deleteShowRun, startPlayback with showId, a progress event's showId
 	"watch-state-filters":           "0.63.0", // listWatchStates itemIds and kind, listShowProgress showIds
 }
 
