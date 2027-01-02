@@ -1372,6 +1372,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/profiles/{profileId}/show-runs": {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path: {
+                profileId: components["parameters"]["ProfileId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The profile's runs of shows, latest activity first.
+         * @description Only of the shows listShowProgress lists, a complete run included. Activity is the later of changedAt and the last play of the episode the run last moved to. Health.features lists show-runs.
+         */
+        get: operations["listShowRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/profiles/{profileId}/shows/{showId}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: components["parameters"]["ProfileId"];
+                showId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The profile's run of the show.
+         * @description A show with none, or one getShowProgress would not find, is not found. getShowProgress counts what is watched; this is where the profile is. Health.features lists show-runs.
+         */
+        get: operations["getShowRun"];
+        /**
+         * Start the profile's run of the show, or move it.
+         * @description Moves it to episodeId; else to the episode the Play button of seasonId plays; else, with neither, to the episode the show's Play button plays (PlayButton), which is where an active run already is. An episode outside the run's play order (ShowRun), as a special of a show with other episodes is, answers 400 with the field episodeId; a season with no episode of that order on disk answers 400 with the field seasonId; neither, of a show with no such episode, answers 409. It plays nothing: startPlayback with showId moves the run itself.
+         *     The server works out seasonId and neither when it runs the call, so a client that queues it while offline works the episode out itself, as PlayButton says, and sends episodeId and at. Health.features lists show-runs.
+         */
+        put: operations["putShowRun"];
+        post?: never;
+        /**
+         * End the profile's run of the show.
+         * @description Watch state stays as it is, resume positions included. Health.features lists show-runs.
+         */
+        delete: operations["deleteShowRun"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/profiles/{profileId}/watch-state/batch": {
         parameters: {
             query?: never;
@@ -7200,6 +7257,8 @@ export interface components {
          *     - resuming: the current item has a resume position.
          *     - next: it has none.
          *     - complete: no row is current; the next move begins a new run.
+         *
+         *     A show's run has these statuses too, by rules of its own (ShowRun).
          * @enum {string}
          */
         ContainerProgressStatus: "resuming" | "next" | "complete";
@@ -7244,6 +7303,65 @@ export interface components {
              * @description When the anchor last moved.
              */
             changedAt: string;
+        };
+        /**
+         * @description A profile's run of a show: where it is in the episodes, one run per
+         *     profile and show. A season has none of its own; its Play button
+         *     moves the show's run there, and the run goes on into later seasons.
+         *
+         *     The run's play order is the show's episodes the profile may see,
+         *     seasons by number, then episodes by number, and specials (season 0
+         *     or none) only in a show with no others. The run is at one episode of
+         *     it. When every file of that episode is missing, the run is at the
+         *     first episode after it with a file on disk; when the episode is gone
+         *     from the order, at the first from its former index on.
+         *
+         *     putShowRun moves it, and so does startPlayback with showId. Playing
+         *     the episode it is at to the end (as marks it watched) in a playback
+         *     session, whatever the session was started from, moves it to the next
+         *     episode, watched or not. After the last one the run is complete, and
+         *     an episode added later does not reopen it.
+         */
+        ShowRun: {
+            showId: components["schemas"]["Id"];
+            status: components["schemas"]["ContainerProgressStatus"];
+            /** @description The episode the run is at; absent when complete. */
+            episodeId?: components["schemas"]["Id"];
+            /** @description That episode's index in the run's play order, from 0; count when complete. */
+            index: number;
+            /** @description Episodes of the run's play order, those with no file on disk included. */
+            count: number;
+            /**
+             * Format: date-time
+             * @description When the run began.
+             */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description When it last moved.
+             */
+            changedAt: string;
+        };
+        ShowRunPage: {
+            items: components["schemas"]["ShowRun"][];
+            nextOffset?: number;
+        };
+        /** @description Where the run moves. An empty object moves it to the episode the show's Play button plays. */
+        ShowRunInput: {
+            /** @description The episode, watched or not. Not with seasonId. */
+            episodeId?: components["schemas"]["Id"];
+            /** @description The season whose Play button's episode it moves to. Not with episodeId. */
+            seasonId?: components["schemas"]["Id"];
+            /**
+             * @description Begin a new run (Start over), and without episodeId at the first episode of the season or show with a file on disk, whatever is watched and wherever the run is. Otherwise a move continues the run unless there is none or it is complete.
+             * @default false
+             */
+            restart: boolean;
+            /**
+             * Format: date-time
+             * @description When the move happened, as a device that was offline knows it; absent is now, and a time ahead of the server's is taken as now. The move applies only over a run that changed no later; otherwise the stored run stays and is the answer.
+             */
+            at?: string;
         };
         PlaylistProgressPage: {
             items: components["schemas"]["PlaylistProgress"][];
@@ -9306,9 +9424,9 @@ export interface components {
          *     device household's profiles, a profile's preferences or profile
          *     offers changed, or the offers made to the profile; or the server's
          *     requests setting changed, and Me.requests with it. progress: the
-         *     profile's progress through `playlistId` or `collectionId` moved or
-         *     was cleared. request: the status of `requestId` changed, or it was
-         *     withdrawn from or deleted, heard by
+         *     profile's progress through `playlistId` or `collectionId`, or its
+         *     run of `showId`, moved or was cleared. request: the status of
+         *     `requestId` changed, or it was withdrawn from or deleted, heard by
          *     an admin and by the profiles that requested it, who name the kind;
          *     a server that tells requesters lists
          *     `request-events-to-requesters` in Health.features.
@@ -9327,6 +9445,8 @@ export interface components {
             stationId?: components["schemas"]["Id"];
             playlistId?: components["schemas"]["Id"];
             collectionId?: components["schemas"]["Id"];
+            /** @description On a progress event, the show whose run moved or ended. Health.features lists show-runs on a server that sends it. */
+            showId?: components["schemas"]["Id"];
             watchTogetherId?: components["schemas"]["Id"];
             libraryId?: components["schemas"]["Id"];
             /** @description The request of a request event; `change` is its new status, `withdrawn` when a requester took back their ask, or `deleted`. */
@@ -11977,6 +12097,118 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Cleared. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listShowRuns: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path: {
+                profileId: components["parameters"]["ProfileId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowRunPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getShowRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: components["parameters"]["ProfileId"];
+                showId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowRun"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putShowRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: components["parameters"]["ProfileId"];
+                showId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowRunInput"];
+            };
+        };
+        responses: {
+            /** @description The run stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowRun"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteShowRun: {
+        parameters: {
+            query?: {
+                /** @description When it was cleared, as a device that was offline knows it; a time ahead of the server's is taken as now. Progress that changed later stays, and the answer is still 204. */
+                at?: components["parameters"]["ProgressAt"];
+            };
+            header?: never;
+            path: {
+                profileId: components["parameters"]["ProfileId"];
+                showId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended. */
             204: {
                 headers: {
                     [name: string]: unknown;

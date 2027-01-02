@@ -48,7 +48,7 @@ func (s *Server) hears(ctx context.Context, e live.Event) (bool, error) {
 
 func toEvent(e live.Event) api.Event {
 	return api.Event{Kind: api.EventKind(e.Kind), Change: optStr(e.Change), ItemId: e.ItemID, SessionId: e.SessionID,
-		DeviceId: e.DeviceID, StationId: e.StationID, PlaylistId: e.PlaylistID, CollectionId: e.CollectionID,
+		DeviceId: e.DeviceID, StationId: e.StationID, PlaylistId: e.PlaylistID, CollectionId: e.CollectionID, ShowId: e.ShowID,
 		WatchTogetherId: e.WatchTogetherID, LibraryId: e.LibraryID, RequestId: e.RequestID}
 }
 
