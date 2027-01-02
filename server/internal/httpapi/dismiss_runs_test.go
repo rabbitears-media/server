@@ -266,6 +266,8 @@ func TestDismissEndRunsWithoutPositionOrState(t *testing.T) {
 	// A state at the start, and one in progress that no run is at.
 	mine.position(films[0], true, 0, nil)
 	mine.position(films[2], false, 50_000, nil)
+	// Marking it watched moved the run on.
+	mine.run("playlist", pl, films[0], 0, nil)
 	if code := mine.dismiss(films[0], "?endRuns=true"); code != 204 {
 		t.Fatalf("a watched item with no position: %d", code)
 	}
