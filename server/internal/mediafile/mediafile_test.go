@@ -188,6 +188,71 @@ func TestTracksRoundTripAndReplace(t *testing.T) {
 	}
 }
 
+// The subtitle files beside a video are tracks after its streams. One that
+// stays keeps its id whatever comes before it, and only they come and go
+// with ReplaceExternal, as only the streams do with ReplaceTracks.
+func TestExternalTracks(t *testing.T) {
+	r, _, it := setup(t)
+	f := &mediafile.File{ItemID: &it, Path: "/m/a.mkv"}
+	if err := r.CreateFile(f); err != nil {
+		t.Fatal(err)
+	}
+	video := func() []*mediafile.Track {
+		return []*mediafile.Track{{StreamIndex: 0, Kind: mediafile.Video, Codec: "h264"}, {StreamIndex: 1, Kind: mediafile.Subtitle, Codec: "subrip", Language: "eng"}}
+	}
+	text := true
+	srt := func(path, lang, title string, forced bool) *mediafile.Track {
+		return &mediafile.Track{Kind: mediafile.Subtitle, Codec: "subrip", Language: lang, Title: title, IsForced: forced, SubtitleIsText: &text, ExternalPath: path}
+	}
+	set := func(want bool, ts ...*mediafile.Track) {
+		t.Helper()
+		if changed, err := r.ReplaceExternal(f.ID, ts); err != nil || changed != want {
+			t.Fatalf("changed %v, want %v: %v", changed, want, err)
+		}
+	}
+	tracks := func(want int) []*mediafile.Track {
+		t.Helper()
+		ts, err := r.Tracks(f.ID, "")
+		if err != nil || len(ts) != want {
+			t.Fatalf("%d tracks, want %d: %v", len(ts), want, err)
+		}
+		return ts
+	}
+	if err := r.ReplaceTracks(f.ID, video()); err != nil {
+		t.Fatal(err)
+	}
+	set(false)
+	set(true, srt("/m/a.en.sdh.srt", "eng", "SDH", false))
+	sdh := tracks(3)[2]
+	if sdh.StreamIndex != mediafile.ExternalBase || sdh.ExternalPath != "/m/a.en.sdh.srt" || sdh.Language != "eng" || sdh.Title != "SDH" || !*sdh.SubtitleIsText || sdh.IsForced {
+		t.Fatalf("%+v", sdh)
+	}
+	set(false, srt("/m/a.en.sdh.srt", "eng", "SDH", false))
+
+	set(true, srt("/m/a.en.srt", "eng", "", false), srt("/m/a.en.sdh.srt", "eng", "SDH", false))
+	ts := tracks(4)
+	if ts[2].ExternalPath != "/m/a.en.srt" || ts[3].ID != sdh.ID || ts[3].StreamIndex != mediafile.ExternalBase+1 {
+		t.Fatalf("%+v %+v", ts[2], ts[3])
+	}
+
+	// The same file read as another language is the same track.
+	set(true, srt("/m/a.en.srt", "eng", "", false), srt("/m/a.en.sdh.srt", "fre", "", true))
+	if got := tracks(4)[3]; got.ID != sdh.ID || got.Language != "fre" || got.Title != "" || !got.IsForced {
+		t.Fatalf("%+v", got)
+	}
+
+	if err := r.ReplaceTracks(f.ID, video()); err != nil {
+		t.Fatal(err)
+	}
+	if again := tracks(4); again[2].ID != ts[2].ID || again[3].ID != sdh.ID || again[0].ID == ts[0].ID {
+		t.Fatalf("a probe replaces the streams alone: %+v", again)
+	}
+	set(true)
+	if left := tracks(2); left[1].StreamIndex != 1 || left[1].ExternalPath != "" {
+		t.Fatalf("%+v", left[1])
+	}
+}
+
 func TestChapters(t *testing.T) {
 	r, _, it := setup(t)
 	f := &mediafile.File{ItemID: &it, Path: "/m/a.mkv"}

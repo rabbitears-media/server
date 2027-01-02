@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -52,7 +53,12 @@ type File struct {
 	Fingerprint string
 }
 
-// Track is one stream. Only the fields that apply to Kind are set.
+// ExternalBase is the first stream index of the tracks that are files of
+// their own, past any stream of a container.
+const ExternalBase = 10000
+
+// Track is one stream, or a subtitle file beside the video. Only the fields
+// that apply to Kind are set.
 type Track struct {
 	ID             uid.ID
 	MediaFileID    uid.ID
@@ -81,6 +87,9 @@ type Track struct {
 	ChannelLayout  string
 	SampleRate     *int
 	SubtitleIsText *bool // text formats go as sidecars, bitmap formats are converted or burned
+	// ExternalPath is the file a scan found beside the video that this
+	// subtitle is, "" for a stream of the video. No client is told it.
+	ExternalPath string
 }
 
 // Chapter is a named span of a file with an optional generated thumbnail.
@@ -434,23 +443,23 @@ func DeleteMade(d db.DBTX, del func() error, files string, args ...any) error {
 
 const tcols = `id, media_file_id, created_at, modified_at, stream_index, kind, codec, profile, level, language, title, is_default, is_forced, bitrate,
 	width, height, frame_rate, bit_depth, pixel_format, color_primaries, color_transfer, hdr_format, channels, channel_layout,
-	sample_rate, subtitle_is_text, dv_profile`
+	sample_rate, subtitle_is_text, dv_profile, external_path`
 
 func scanTrack(s db.Scanner) (*Track, error) {
 	var t Track
-	var profile, lang, title, pix, prim, trc, hdr, layout sql.NullString
+	var profile, lang, title, pix, prim, trc, hdr, layout, external sql.NullString
 	var level, w, h, depth, ch, rate, br, text, dv sql.NullInt64
 	var fps sql.NullFloat64
 	var created, modified int64
 	if err := s.Scan(&t.ID, &t.MediaFileID, &created, &modified, &t.StreamIndex, &t.Kind, &t.Codec, &profile, &level, &lang, &title, &t.IsDefault, &t.IsForced,
-		&br, &w, &h, &fps, &depth, &pix, &prim, &trc, &hdr, &ch, &layout, &rate, &text, &dv); err != nil {
+		&br, &w, &h, &fps, &depth, &pix, &prim, &trc, &hdr, &ch, &layout, &rate, &text, &dv, &external); err != nil {
 		return nil, db.Wrap(err)
 	}
 	t.CreatedAt, t.ModifiedAt = db.FromMs(created), db.FromMs(modified)
 	t.Profile, t.Language, t.Title, t.PixelFormat = profile.String, lang.String, title.String, pix.String
 	t.ColorPrimaries, t.ColorTransfer, t.HDRFormat, t.ChannelLayout = prim.String, trc.String, hdr.String, layout.String
 	t.Level, t.Width, t.Height, t.BitDepth, t.Channels, t.SampleRate = db.FromNullInt(level), db.FromNullInt(w), db.FromNullInt(h), db.FromNullInt(depth), db.FromNullInt(ch), db.FromNullInt(rate)
-	t.DVProfile = db.FromNullInt(dv)
+	t.DVProfile, t.ExternalPath = db.FromNullInt(dv), external.String
 	if br.Valid {
 		t.Bitrate = &br.Int64
 	}
@@ -464,35 +473,89 @@ func scanTrack(s db.Scanner) (*Track, error) {
 	return &t, nil
 }
 
-// ReplaceTracks atomically swaps a file's tracks for ts.
+// ReplaceTracks atomically swaps the streams of a file for ts; its external
+// tracks stay.
 func (r *Repo) ReplaceTracks(fileID uid.ID, ts []*Track) error {
 	t0 := now()
 	return db.InTx(r.d, func(d db.DBTX) error {
-		if _, err := d.Exec(`DELETE FROM track WHERE media_file_id = ?`, fileID); err != nil {
+		if _, err := d.Exec(`DELETE FROM track WHERE media_file_id = ? AND external_path IS NULL`, fileID); err != nil {
 			return db.Wrap(err)
 		}
 		for _, t := range ts {
-			var fps, text any
-			if t.FrameRate != nil {
-				fps = *t.FrameRate
+			if err := insertTrack(d, fileID, t, t0); err != nil {
+				return err
 			}
-			if t.SubtitleIsText != nil {
-				text = *t.SubtitleIsText
+		}
+		return nil
+	})
+}
+
+func insertTrack(d db.DBTX, fileID uid.ID, t *Track, t0 time.Time) error {
+	var fps, text any
+	if t.FrameRate != nil {
+		fps = *t.FrameRate
+	}
+	if t.SubtitleIsText != nil {
+		text = *t.SubtitleIsText
+	}
+	if t.ID.IsZero() {
+		t.ID = uid.New()
+	}
+	if _, err := d.Exec(`INSERT INTO track (id, media_file_id, stream_index, kind, codec, profile, level, language, title, is_default,
+		is_forced, bitrate, width, height, frame_rate, bit_depth, pixel_format, color_primaries, color_transfer, hdr_format,
+		channels, channel_layout, sample_rate, subtitle_is_text, dv_profile, external_path, created_at, modified_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		t.ID, fileID, t.StreamIndex, t.Kind, t.Codec, db.NullStr(t.Profile), t.Level, db.NullStr(t.Language), db.NullStr(t.Title),
+		t.IsDefault, t.IsForced, t.Bitrate, t.Width, t.Height, fps, t.BitDepth,
+		db.NullStr(t.PixelFormat), db.NullStr(t.ColorPrimaries), db.NullStr(t.ColorTransfer), db.NullStr(t.HDRFormat),
+		t.Channels, db.NullStr(t.ChannelLayout), t.SampleRate, text, t.DVProfile, db.NullStr(t.ExternalPath), db.Ms(t0), db.Ms(t0)); err != nil {
+		return db.Wrap(err)
+	}
+	t.MediaFileID, t.CreatedAt, t.ModifiedAt = fileID, t0, t0
+	return nil
+}
+
+// ReplaceExternal makes ts, in order, a file's external tracks, each told
+// by its ExternalPath, and reports whether that changed any. A track that
+// stays keeps its id, which sessions and clients hold.
+func (r *Repo) ReplaceExternal(fileID uid.ID, ts []*Track) (bool, error) {
+	rows, err := r.d.Query(`SELECT `+tcols+` FROM track WHERE media_file_id = ? AND external_path IS NOT NULL ORDER BY stream_index`, fileID)
+	had, err := db.Collect(rows, err, scanTrack)
+	if err != nil {
+		return false, err
+	}
+	if slices.EqualFunc(had, ts, func(a, b *Track) bool {
+		return a.ExternalPath == b.ExternalPath && a.Language == b.Language && a.Title == b.Title && a.IsForced == b.IsForced
+	}) {
+		return false, nil
+	}
+	t0 := now()
+	return true, db.InTx(r.d, func(d db.DBTX) error {
+		kept := map[string]uid.ID{}
+		for _, h := range had {
+			if slices.ContainsFunc(ts, func(t *Track) bool { return t.ExternalPath == h.ExternalPath }) {
+				kept[h.ExternalPath] = h.ID
+			} else if err := db.ExecOne(d, `DELETE FROM track WHERE id = ?`, h.ID); err != nil {
+				return err
 			}
-			if t.ID.IsZero() {
-				t.ID = uid.New()
+		}
+		// Clear of the indexes about to be given, each unique in its file.
+		if _, err := d.Exec(`UPDATE track SET stream_index = -stream_index WHERE media_file_id = ? AND external_path IS NOT NULL`, fileID); err != nil {
+			return db.Wrap(err)
+		}
+		for i, t := range ts {
+			t.StreamIndex = ExternalBase + i
+			id, ok := kept[t.ExternalPath]
+			if !ok {
+				if err := insertTrack(d, fileID, t, t0); err != nil {
+					return err
+				}
+				continue
 			}
-			if _, err := d.Exec(`INSERT INTO track (id, media_file_id, stream_index, kind, codec, profile, level, language, title, is_default,
-				is_forced, bitrate, width, height, frame_rate, bit_depth, pixel_format, color_primaries, color_transfer, hdr_format,
-				channels, channel_layout, sample_rate, subtitle_is_text, dv_profile, created_at, modified_at)
-				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-				t.ID, fileID, t.StreamIndex, t.Kind, t.Codec, db.NullStr(t.Profile), t.Level, db.NullStr(t.Language), db.NullStr(t.Title),
-				t.IsDefault, t.IsForced, t.Bitrate, t.Width, t.Height, fps, t.BitDepth,
-				db.NullStr(t.PixelFormat), db.NullStr(t.ColorPrimaries), db.NullStr(t.ColorTransfer), db.NullStr(t.HDRFormat),
-				t.Channels, db.NullStr(t.ChannelLayout), t.SampleRate, text, t.DVProfile, db.Ms(t0), db.Ms(t0)); err != nil {
-				return db.Wrap(err)
+			if err := db.ExecOne(d, `UPDATE track SET stream_index = ?, language = ?, title = ?, is_forced = ?, modified_at = ? WHERE id = ?`,
+				t.StreamIndex, db.NullStr(t.Language), db.NullStr(t.Title), t.IsForced, db.Ms(t0), id); err != nil {
+				return err
 			}
-			t.MediaFileID, t.CreatedAt, t.ModifiedAt = fileID, t0, t0
 		}
 		return nil
 	})

@@ -414,7 +414,7 @@ var V1 = Schema{
 		"person":          {"created_at", "modified_at"},
 		"credit":          {"created_at", "modified_at"},
 		"edition":         {"created_at", "modified_at"},
-		"track":           {"dv_profile", "created_at", "modified_at"},
+		"track":           {"dv_profile", "external_path", "created_at", "modified_at"},
 		"chapter":         {"thumbnail_path", "created_at", "modified_at"},
 		"media_segment":   {"created_at", "modified_at"},
 		"station_program": {"created_at", "modified_at"},
