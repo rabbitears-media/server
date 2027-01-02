@@ -22,10 +22,15 @@ type WatchKind = (typeof WATCH)[number];
  * What a query shows of watching: the ids of its titles, containers and playlists (a set, when
  * a long list holds one across batches), or "aggregate". `beyond` ids: the page refreshes events
  * on those ids itself, as through useLiveEvents, and the query is read as an aggregate one for
- * any other.
+ * any other. `now` ids: an aggregate query that is read at once for an event that names one of
+ * them, as a show's run does.
  */
 export type WatchScope =
-  "aggregate" | readonly string[] | ReadonlySet<string> | { beyond: readonly string[] };
+  | "aggregate"
+  | readonly string[]
+  | ReadonlySet<string>
+  | { beyond: readonly string[] }
+  | { now: readonly string[] };
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -60,9 +65,13 @@ export const AGGREGATE_MS = 60_000;
 
 /** Whether a watch event may change what shows the ids; one that names none is assumed to. */
 export const touches = (e: LiveEvent, ids: ReadonlySet<string>) => {
-  const named = [e.itemId, e.collectionId, e.playlistId].filter((x) => x !== undefined);
+  const named = namedIn(e);
   return !named.length || named.some((x) => ids.has(x));
 };
+
+/** The items, containers and shows a watch event names. */
+const namedIn = (e: LiveEvent) =>
+  [e.itemId, e.collectionId, e.playlistId, e.showId].filter((x) => x !== undefined);
 
 type Listener = (events: LiveEvent[]) => void;
 const listeners = new Set<Listener>();
@@ -103,12 +112,17 @@ export function invalidateFor(
       }
       const scope = (q.meta.watch as (data: unknown) => WatchScope | undefined)(q.state.data);
       if (!scope) continue;
-      if (scope !== "aggregate" && !("beyond" in scope)) {
+      if (scope !== "aggregate" && "now" in scope) {
+        const ids = new Set(scope.now);
+        if (watched.some((e) => namedIn(e).some((x) => ids.has(x)))) {
+          due.add(q);
+          continue;
+        }
+      } else if (scope !== "aggregate" && !("beyond" in scope)) {
         const ids = "has" in scope ? scope : new Set(scope);
         if (watched.some((e) => touches(e, ids))) due.add(q);
         continue;
-      }
-      if (scope !== "aggregate") {
+      } else if (scope !== "aggregate") {
         const ids = new Set(scope.beyond);
         // A page out of view cannot refresh its own ids.
         if (q.getObserversCount() && watched.every((e) => touches(e, ids))) continue;

@@ -39,7 +39,7 @@ import { CastRow, CrewRow } from "../components/people-row";
 import type { WatchTogether } from "../components/together-row";
 import { BackLink, WatchDot } from "../components/tile";
 import { ContainerWatchToggle } from "../components/watch-toggle";
-import { shownScope } from "../live";
+import type { WatchScope } from "../live";
 import { useSession } from "../session";
 
 /** The episodes of a season the profile may see. */
@@ -66,7 +66,8 @@ export default function ShowPage() {
         : [];
       return { s, seasons, progress, cr, allowed, next, w };
     },
-    meta: { watch: (d: { s: Item }) => shownScope([d.s]) },
+    // Its status derives from episodes it does not list, but its run moves on an event naming it.
+    meta: { watch: (d: { s: Item }): WatchScope => ({ now: [d.s.id] }) },
   });
   const { s, seasons, progress, cr, allowed, next, w } = data;
   const shuffle = async () =>

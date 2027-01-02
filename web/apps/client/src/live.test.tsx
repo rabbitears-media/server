@@ -78,6 +78,14 @@ describe("item-scoped queries", () => {
     expect(page.read()).toBe(2);
   });
 
+  it("match a show's run by its show id", async () => {
+    const page = await show("show", { watch: () => ["s1"] });
+    await batch([ev({ kind: "progress", showId: "s0" })]);
+    expect(page.read()).toBe(1);
+    await batch([ev({ kind: "progress", showId: "s1" })]);
+    expect(page.read()).toBe(2);
+  });
+
   it("read again on an event that names nothing", async () => {
     const page = await show("movie", { watch: () => ["a"] });
     await batch([ev({ kind: "watch_state" })]);
@@ -152,6 +160,24 @@ describe("aggregate queries", () => {
     await vi.advanceTimersByTimeAsync(AGGREGATE_MS * 3);
     await batch([ev({ kind: "library" })]);
     expect(page.read()).toBe(1);
+  });
+});
+
+describe("aggregate queries that read at once for their own ids", () => {
+  const own = { watch: () => ({ now: ["s1"] }) };
+
+  it("read again at once for an event naming a show of theirs, within the minute", async () => {
+    const page = await show("show", own);
+    await batch([ev({ kind: "progress", showId: "s1" })]);
+    expect(page.read()).toBe(2);
+  });
+
+  it("read any other change at most once a minute, and not one naming nothing at once", async () => {
+    const page = await show("show", own);
+    await batch([ev({ kind: "watch_state", itemId: "a" }), ev({ kind: "progress" })]);
+    expect(page.read()).toBe(1);
+    await vi.advanceTimersByTimeAsync(AGGREGATE_MS);
+    expect(page.read()).toBe(2);
   });
 });
 

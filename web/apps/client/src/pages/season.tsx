@@ -33,7 +33,6 @@ import { DismissRow, ForRows, MoreMenu, WithTogether } from "../components/more-
 import type { WatchTogether } from "../components/together-row";
 import { BackLink } from "../components/tile";
 import { ContainerWatchToggle } from "../components/watch-toggle";
-import { shownScope } from "../live";
 import { useSession } from "../session";
 
 export default function SeasonPage() {
@@ -54,7 +53,14 @@ export default function SeasonPage() {
       ]);
       return { se, eps, ws: [...ws.values()], sh, progress };
     },
-    meta: { watch: (d: { se: Item; eps: Item[] }) => shownScope([d.se, ...d.eps]) },
+    // The show is named for its run, which the season's button follows.
+    meta: {
+      watch: (d: { se: Item; eps: Item[]; sh: Item }) => [
+        d.sh.id,
+        d.se.id,
+        ...d.eps.map((e) => e.id),
+      ],
+    },
   });
   const { se, eps, sh, progress } = data;
   const ws = useMemo(() => new Map(data.ws.map((w) => [w.itemId, w])), [data.ws]);
