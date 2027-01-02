@@ -20,7 +20,7 @@ const (
 	scanKindPrefix = "scan:"    // followed by the library ID
 	MetadataKind   = "metadata" // kind of the Refresh metadata task, made due by every scan
 	metadataName   = "Refresh metadata"
-	metadataEvery  = time.Hour
+	metadataEvery  = 24 * time.Hour
 	retryBatch     = 200
 	PreviewsKind   = "previews" // kind of the Seek previews task, chapter thumbnails then seek previews, made due by every scan
 	previewsName   = "Seek previews"
@@ -516,7 +516,7 @@ func (r *Runner) ahead(self string) func() bool {
 
 // Run is the scheduler loop. It fails runs a crash left running, making an
 // interrupted Refresh metadata, Local metadata, Seek previews or Skip
-// segments run due again, so it resumes at once rather than at its next scan or hour, then
+// segments run due again, so it resumes at once rather than at its next scan or day, then
 // syncs and ticks until ctx ends.
 func (r *Runner) Run(ctx context.Context) {
 	ids, err := r.Tasks.FailInterrupted(r.S.Now().UTC())
