@@ -2,6 +2,12 @@
   {
     "date": "2027-01-01",
     "changes": [
+      "Marking a show watched no longer puts it in Next up.",
+      "Shows, seasons, playlists and collections say Start, Continue or Rewatch.",
+      "Dismiss takes a title out of Continue watching and Next up.",
+      "A watched title you are rewatching offers Mark as watched.",
+      "Show subtitles, a new setting, picks Always, For foreign speech or Never.",
+      "Subtitle files beside a video show up in the player's Subtitles menu.",
       "An admin's Withdraw takes back only their own ask, not everyone's.",
       "An available title in My requests opens its library page."
     ]

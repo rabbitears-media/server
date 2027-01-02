@@ -2,6 +2,14 @@
   {
     "date": "2027-01-01",
     "changes": [
+      "Each profile has a run of a show: listShowRuns, putShowRun and deleteShowRun.",
+      "Home's next_up holds only runs; watched marks alone no longer add a show.",
+      "playButton says what a show's or season's button does, and the episode it plays.",
+      "startPlayback takes showId when a show's or season's button starts the play.",
+      "dismissWatchState takes endRuns; ending a run takes clearPosition.",
+      "An .srt file beside a video is a subtitle track of it.",
+      "A profile's subtitleMode, or one sent with a playback, picks the subtitles.",
+      "Metadata refreshes daily instead of hourly.",
       "deleteRequest takes withdraw=true, which takes back only your own ask.",
       "A request carries itemId, the library's item for its title.",
       "Withdrawing from or deleting a request sends a request event.",
