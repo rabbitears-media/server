@@ -91,9 +91,8 @@ func TestHomeRowsInOrder(t *testing.T) {
 	e.station("Nights", e.nightsPlaylist(map[uid.ID]int64{lantern: 90}))
 	at(16, 10)
 	tv := e.library("tv")
-	_, ep := e.show(tv, "Alpha", "TV-PG")
-	e.child(tv, *e.parentOf(ep), "episode", 2)
-	e.mark(ep, true, 0)
+	show, ep := e.show(tv, "Alpha", "TV-PG")
+	e.runAt(show, ep)
 	e.mark(lantern, false, 60000)
 	e.expect(204, "PUT", "/occasions/"+christmasID+"/members/"+itoa(lantern), e.admin.token, nil, nil)
 	e.youtubeLibrary()
@@ -191,138 +190,108 @@ func TestHomeContinueWatchingHoldsTwenty(t *testing.T) {
 	}
 }
 
-// Next up is each played show at its next episode, latest played first.
+// runAt moves the plain adult's run of show to an episode, a moment after
+// what came before so the latest activity is unambiguous.
+func (e *env) runAt(show, ep uid.ID) {
+	e.t.Helper()
+	time.Sleep(2 * time.Millisecond)
+	e.expect(200, "PUT", runPath(e.plain.account.ID, show), e.plain.token, map[string]any{"episodeId": ep}, nil)
+}
+
+// nextUp is the plain adult's Next up.
+func (e *env) nextUp() []uid.ID {
+	e.t.Helper()
+	return homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp))
+}
+
+// Next up is each run of a show at an episode not in progress, latest
+// activity first, until the run ends.
 func TestHomeNextUp(t *testing.T) {
 	e := newEnv(t)
 	tv := e.library("tv")
 	alpha, a1 := e.show(tv, "Alpha", "TV-PG")
 	a2 := e.child(tv, *e.parentOf(a1), "episode", 2)
 	beta, b1 := e.show(tv, "Beta", "TV-PG")
-	b2 := e.child(tv, *e.parentOf(b1), "episode", 2)
-	e.show(tv, "Unplayed", "TV-PG")
-	_, g1 := e.show(tv, "Going", "TV-PG")
-	g2 := e.child(tv, *e.parentOf(g1), "episode", 2)
-
-	e.mark(b1, true, 0)
-	e.mark(a1, true, 0)
-	e.mark(g1, true, 0)
-	e.mark(g2, false, 9000)
+	going, g1 := e.show(tv, "Going", "TV-PG")
+	e.runAt(beta, b1)
+	e.runAt(alpha, a2)
+	e.runAt(going, g1)
+	e.mark(g1, false, 9000)
 
 	h := e.home(e.plain.token, e.plain.account.ID)
 	row := homeRow(h, api.HomeRowKindNextUp)
-	if got, want := homeIDs(row), []uid.ID{a2, b2}; !slices.Equal(got, want) {
-		t.Fatalf("latest played first, not by title; none unplayed or in progress: %v, want %v", got, want)
+	if got, want := homeIDs(row), []uid.ID{a2, b1}; !slices.Equal(got, want) {
+		t.Fatalf("latest moved first, not by title; none in progress: %v, want %v", got, want)
 	}
-	if en := row.Entries[0]; en.Show == nil || en.Show.Id != alpha || en.WatchState != nil {
-		t.Fatalf("an episode not started carries its show and no state: %+v", en)
+	if en := row.Entries[0]; en.Show == nil || en.Show.Id != alpha || en.WatchState != nil || en.ShowProgress != nil {
+		t.Fatalf("an episode not started carries its show alone: %+v", en)
 	}
 	if en := row.Entries[1]; en.Show.Id != beta {
 		t.Fatalf("%+v", en)
 	}
-	if !slices.Contains(homeIDs(homeRow(h, api.HomeRowKindContinueWatching)), g2) {
+	if !slices.Contains(homeIDs(homeRow(h, api.HomeRowKindContinueWatching)), g1) {
 		t.Fatal("the episode in progress is in Continue watching instead")
 	}
-	e.mark(a2, true, 0)
-	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); !slices.Equal(got, []uid.ID{b2}) {
-		t.Fatalf("a show watched through leaves: %v", got)
+	e.expect(204, "DELETE", runPath(e.plain.account.ID, alpha), e.plain.token, nil, nil)
+	if got := e.nextUp(); !slices.Equal(got, []uid.ID{b1}) {
+		t.Fatalf("a show whose run ended leaves: %v", got)
 	}
 }
 
-// A show with nothing watched has nothing next, however its episodes were
-// marked before: its first episode is not offered.
-func TestHomeNextUpLeavesOutAShowSetBackToUnwatched(t *testing.T) {
+// What is watched puts no show in Next up, and keeps no run out of it.
+func TestHomeNextUpReadsNoMarks(t *testing.T) {
 	e := newEnv(t)
 	tv := e.library("tv")
-	_, a1 := e.show(tv, "Alpha", "TV-PG")
-	e.child(tv, *e.parentOf(a1), "episode", 2)
-	e.mark(a1, true, 0)
-	e.mark(a1, false, 0)
-	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); len(got) != 0 {
-		t.Fatalf("a show set back to unwatched: %v", got)
-	}
-}
-
-// Specials are left out of a show with other episodes, as ShowProgress
-// plays them.
-func TestHomeNextUpSpecials(t *testing.T) {
-	e := newEnv(t)
-	tv := e.library("tv")
-	show, s1e1 := e.show(tv, "Alpha", "TV-PG")
-	e.episodes(tv, show, 0, 1)
-	s1e2 := e.child(tv, *e.parentOf(s1e1), "episode", 2)
-	e.mark(s1e1, true, 0)
-	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); !slices.Equal(got, []uid.ID{s1e2}) {
-		t.Fatalf("season 1 before the specials: %v", got)
-	}
-	e.mark(s1e2, true, 0)
-	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); len(got) != 0 {
-		t.Fatalf("not then the specials: %v", got)
-	}
-}
-
-// A show watched through and started over is at the episode after the one
-// played last, though it is watched.
-func TestHomeNextUpRewatch(t *testing.T) {
-	e := newEnv(t)
-	tv := e.library("tv")
-	_, ep := e.show(tv, "Alpha", "TV-PG")
+	_, partly := e.show(tv, "Partly", "TV-PG")
+	e.child(tv, *e.parentOf(partly), "episode", 2)
+	e.mark(partly, true, 0)
+	show, ep := e.show(tv, "Through", "TV-PG")
 	eps := []uid.ID{ep, e.child(tv, *e.parentOf(ep), "episode", 2), e.child(tv, *e.parentOf(ep), "episode", 3)}
+	slices.Reverse(eps) // the first is played last, as by marking all at once
 	for _, ep := range eps {
 		e.mark(ep, true, 0)
 	}
-	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); len(got) != 0 {
-		t.Fatalf("watched through: %v", got)
+	if got := e.nextUp(); len(got) != 0 {
+		t.Fatalf("shows only watched: %v", got)
 	}
-	e.mark(eps[0], true, 6000) // played again, to the end
-	e.mark(eps[0], true, 0)
+	e.runAt(show, eps[1])
 	row := homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)
 	if got := homeIDs(row); !slices.Equal(got, eps[1:2]) {
-		t.Fatalf("the one after, watched: %v", got)
+		t.Fatalf("a run through a watched show: %v", got)
 	}
 	if w := row.Entries[0].WatchState; w == nil || !w.Watched {
 		t.Fatalf("carries its watched state: %+v", row.Entries[0])
 	}
 }
 
-// A next episode with every file missing gives way to the next one after it
-// with a file on disk, watched or not.
-func TestHomeNextUpSkipsWhatIsNotOnDisk(t *testing.T) {
+// A run at its show's last episode goes on into no special.
+func TestHomeNextUpSpecials(t *testing.T) {
 	e := newEnv(t)
-	tv := e.library("tv")
-	show, _ := e.show(tv, "Alpha", "TV-PG")
-	eps := e.episodes(tv, show, 2, 4)
-	for _, ep := range eps {
-		e.file(ep, 60000)
+	show, eps := e.serial(e.library("tv"), "Alpha", "TV-PG")
+	e.runAt(show, eps[3])
+	if got := e.nextUp(); !slices.Equal(got, eps[3:4]) {
+		t.Fatalf("the last episode: %v", got)
 	}
-	e.mark(eps[0], true, 0)
-	e.gone(eps[1])
-	e.mark(eps[2], true, 0)
-	e.mark(eps[0], true, 6000) // played again, to the end
-	e.mark(eps[0], true, 0)
-	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); !slices.Equal(got, eps[2:3]) {
-		t.Fatalf("past the missing one to the watched one: %v", got)
-	}
-	e.gone(eps[2])
-	e.gone(eps[3])
-	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); len(got) != 0 {
-		t.Fatalf("nothing on disk follows: %v", got)
+	e.finish(eps[3], nil)
+	if got := e.nextUp(); len(got) != 0 {
+		t.Fatalf("not then the special: %v", got)
 	}
 }
 
-// Missing files never move a show's tile on to the specials after its
-// other episodes.
-func TestHomeNextUpSkipsNotIntoSpecials(t *testing.T) {
+// A run at an episode with every file missing has its tile at the next one
+// after it with a file on disk, never a special after the others.
+func TestHomeNextUpSkipsWhatIsNotOnDisk(t *testing.T) {
 	e := newEnv(t)
-	tv := e.library("tv")
-	show, _ := e.show(tv, "Alpha", "TV-PG")
-	eps := append(e.episodes(tv, show, 2, 2), e.episodes(tv, show, 0, 1)...)
-	for _, ep := range eps {
-		e.file(ep, 60000)
-	}
-	e.mark(eps[0], true, 0)
+	show, eps := e.serial(e.library("tv"), "Alpha", "TV-PG")
+	e.runAt(show, eps[1])
 	e.gone(eps[1])
-	if got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp)); len(got) != 0 {
-		t.Fatalf("not the special: %v", got)
+	if got := e.nextUp(); !slices.Equal(got, eps[2:3]) {
+		t.Fatalf("past the missing one: %v", got)
+	}
+	e.gone(eps[2])
+	e.gone(eps[3])
+	if got := e.nextUp(); len(got) != 0 {
+		t.Fatalf("only the special is on disk after it: %v", got)
 	}
 }
 
@@ -331,14 +300,56 @@ func TestHomeNextUpHoldsTwelve(t *testing.T) {
 	tv := e.library("tv")
 	var next []uid.ID
 	for i := range 13 {
-		_, ep := e.show(tv, "Show "+itoa(i), "TV-PG")
-		next = append(next, e.child(tv, *e.parentOf(ep), "episode", 2))
-		e.mark(ep, true, 0)
+		show, ep := e.show(tv, "Show "+itoa(i), "TV-PG")
+		e.runAt(show, ep)
+		next = append(next, ep)
 	}
-	got := homeIDs(homeRow(e.home(e.plain.token, e.plain.account.ID), api.HomeRowKindNextUp))
+	got := e.nextUp()
 	slices.Reverse(next)
 	if !slices.Equal(got, next[:12]) {
 		t.Fatalf("the twelve latest of thirteen: %v", got)
+	}
+}
+
+// Runs moved at one instant are in order of their shows' sort titles.
+func TestHomeNextUpTies(t *testing.T) {
+	e := newEnv(t)
+	tv := e.library("tv")
+	var eps []uid.ID
+	for _, title := range []string{"cedar", "The Birch", "Alder"} {
+		show, ep := e.show(tv, title, "TV-PG")
+		e.expect(200, "PUT", runPath(e.plain.account.ID, show), e.plain.token, map[string]any{"episodeId": ep, "at": "2026-01-01T00:00:00Z"}, nil)
+		eps = append(eps, ep)
+	}
+	slices.Reverse(eps)
+	if got := e.nextUp(); !slices.Equal(got, eps) {
+		t.Fatalf("by sort title: %v, want %v", got, eps)
+	}
+}
+
+// A run of a show the profile may no longer see, or hides, has no tile.
+func TestHomeNextUpIsWhatTheProfileSees(t *testing.T) {
+	e := newEnv(t)
+	c := e.catalog()
+	k := e.kid(e.plain, "Kid") // PG and TV-Y7
+	kid := e.kidDevice(e.plain, k.Id)
+	e.expect(200, "PUT", runPath(k.Id, c.kidShow), kid, map[string]any{}, nil)
+	theirs := func() []uid.ID { return homeIDs(homeRow(e.home(kid, k.Id), api.HomeRowKindNextUp)) }
+	if got := theirs(); !slices.Equal(got, []uid.ID{c.kidEp}) {
+		t.Fatalf("the kid's: %v", got)
+	}
+	if got := e.nextUp(); len(got) != 0 {
+		t.Fatalf("a run is its profile's: %v", got)
+	}
+	e.runAt(c.kidShow, c.kidEp)
+	e.runAt(c.adultShow, c.adultEp)
+	e.hideKids(e.plain, true)
+	if got := e.nextUp(); !slices.Equal(got, []uid.ID{c.adultEp}) {
+		t.Fatalf("an adult hiding kids' content: %v", got)
+	}
+	e.rate(c.kidShow, "TV-MA")
+	if got := theirs(); len(got) != 0 {
+		t.Fatalf("a show above the kid's ceiling: %v", got)
 	}
 }
 

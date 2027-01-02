@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/db"
@@ -121,7 +122,7 @@ func (s *HomeService) Home(v station.Viewer, day time.Time, only []string) ([]Ho
 		switch r.Kind {
 		case HomeNextUp:
 			var shows []*ProgressView
-			if shows, err = s.playedShows(v); err == nil {
+			if shows, err = s.showRuns(v); err == nil {
 				es, err = s.nextUp(v, shows, containers, resuming)
 			}
 			err = add(r.Kind, nil, es, err)
@@ -247,6 +248,30 @@ func (s *HomeService) resumingEntry(v station.Viewer, w *watchstate.State) (Home
 	}
 	en.State = w
 	return en, true, nil
+}
+
+// showRuns is the viewer's runs of shows at a next episode, by the show's
+// sort title.
+func (s *HomeService) showRuns(v station.Viewer) ([]*ProgressView, error) {
+	runs, err := s.progress.List(progress.Show, v.ProfileID, v.Audience)
+	if err != nil {
+		return nil, err
+	}
+	runs = slices.DeleteFunc(runs, func(r *ProgressView) bool { return r.Status != ProgressNext })
+	titles := map[uid.ID]string{}
+	for _, r := range runs {
+		it, err := s.items.Get(r.ContainerID)
+		if err != nil && !errors.Is(err, db.ErrNotFound) {
+			return nil, err
+		}
+		if it != nil {
+			titles[it.ID] = strings.ToLower(it.SortTitle)
+		}
+	}
+	slices.SortStableFunc(runs, func(a, b *ProgressView) int {
+		return cmp.Or(cmp.Compare(titles[a.ContainerID], titles[b.ContainerID]), slices.Compare(a.ContainerID[:], b.ContainerID[:]))
+	})
+	return runs, nil
 }
 
 // nextUp is a tile for each run, of shows and of containers, at a next item

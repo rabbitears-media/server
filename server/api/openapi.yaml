@@ -3124,23 +3124,18 @@ paths:
           first. A title or video that is the current item of a playlist or
           collection whose progress is resuming carries it, the latest
           active of several (listPlaylistProgress).
-        - next_up: of the shows the profile has played (ShowProgress
-          lastPlayedAt), the episode ShowProgress.nextEpisodeId names,
-          watched or not, and
-          of the playlists and collections with progress at status next,
-          the current item, a video of a YouTube playlist as video, with its
-          container; most recent activity first
-          (a show's lastPlayedAt, a container's as listPlaylistProgress
-          has it), then shows by Item.sortTitle. A show's episode every
-          file of which is missing gives way to the next episode after it
-          in play order that has a file on disk, as getUpNext skips, but
-          not to a special after the show's other episodes; a show with
-          none is left out. A show whose next episode is in progress is
-          left out, since continue_watching holds it. Specials (season 0)
-          are in play order, last, and count only in a show with no
-          others. An item in continue_watching or earlier in next_up is left out; where a
-          show and a container would show the same item, the container's
-          entry takes the show's place. At most 12.
+        - next_up: one entry for each of the profile's runs at status
+          next, of shows (listShowRuns), playlists (listPlaylistProgress)
+          and collections (listCollectionProgress), most recent activity
+          first as those lists have it; on a tie shows come first, by
+          Item.sortTitle. It is the run's current item, past any whose
+          every file is missing, a video of a YouTube playlist as video,
+          and a playlist's or collection's entry carries it. What is
+          watched makes no entry: a show with no run is left out. So is a
+          run at an item in progress, which continue_watching holds. An
+          item in continue_watching or earlier in next_up is left out;
+          where a show and a container are at the same item, the
+          container's entry takes the show's place. At most 12.
         - on_now: the stations listStations lists with something on air,
           by name. At most 20.
         - occasion: one row per occasion listActiveOccasions lists for

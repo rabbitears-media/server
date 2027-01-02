@@ -95,9 +95,11 @@ func recordFixtures(t *testing.T, dir string) {
 		"sizeBytes": 1, "durationMs": 5400000, "fileModifiedAt": "2026-01-01T00:00:00Z"}, nil)
 	show, ep1 := e.show(tv, "Alpha", "TV-PG")
 	season := *e.parentOf(ep1)
-	e.child(tv, season, "episode", 2)
+	ep2 := e.child(tv, season, "episode", 2)
 	e.kid(e.admin, "Kit")
 	e.expect(200, "PUT", profile+"/watch-state/"+itoa(ep1), tok, map[string]any{"watched": true, "positionMs": 0}, nil)
+	// Home's Next up.
+	e.expect(200, "PUT", runPath(me, show), tok, map[string]any{"episodeId": ep2}, nil)
 	time.Sleep(2 * time.Millisecond)
 	e.expect(200, "PUT", profile+"/watch-state/"+itoa(movie), tok, map[string]any{"watched": false, "positionMs": 600000}, nil)
 

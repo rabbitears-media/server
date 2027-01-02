@@ -174,10 +174,6 @@ func TestNextUpFollowsWatchedToggles(t *testing.T) {
 	next(a, &a1[2])
 	e.mark(a1[2], true, 0) // the last of a season
 	next(a, &a2[0])
-	if h := e.home(e.plain.token, e.plain.account.ID); len(h.Rows) == 0 || h.Rows[0].Kind != api.HomeRowKindNextUp ||
-		h.Rows[0].Entries[0].Item.Id != a2[0] {
-		t.Fatalf("Home's next up %+v", h.Rows)
-	}
 	e.mark(a2[0], true, 0)
 	e.mark(a2[1], true, 0) // the last of the show
 	next(a, nil)

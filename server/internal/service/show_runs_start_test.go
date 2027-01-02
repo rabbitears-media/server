@@ -326,6 +326,7 @@ func TestShowRunsStartAtWhatNextUpShowed(t *testing.T) {
 	runs = x.dump("show_progress")
 	seed.Must(t, service.StartShowRuns(x.d))
 	x.same("runs once one ended", x.dump("show_progress"), runs)
+	x.same("the row once it ended", x.row(adult, service.HomeNextUp), adultRow[1:])
 }
 
 // A start cut short leaves no run, and the next one makes them all.

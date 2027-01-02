@@ -318,7 +318,7 @@ func TestHomeShowsContainerProgress(t *testing.T) {
 		t.Fatalf("next up: %+v", nu)
 	}
 
-	// A show whose next episode is a tv playlist's next row shows once, as
+	// An episode a show's run and a tv playlist are both at shows once, as
 	// the playlist's.
 	tv := e.library("tv")
 	show, e1 := e.show(tv, "Show", "TV-PG")
@@ -331,12 +331,12 @@ func TestHomeShowsContainerProgress(t *testing.T) {
 	e2 := e.child(tv, season, "episode", 2)
 	e.file(e1, filmMs)
 	e.file(e2, filmMs)
-	e.finish(e1, nil)
+	e.runAt(show, e2)
 	base := "/profiles/" + itoa(me) + "/playlists"
 	var tvl api.Playlist
 	e.expect(201, "POST", base, tok, map[string]any{"name": "Binge", "kind": "tv"}, &tvl)
 	e.expect(201, "POST", base+"/"+itoa(tvl.Id)+"/entries", tok, map[string]any{"itemId": e2}, nil)
-	// Moved before the show was played, so the show's tile comes first.
+	// Moved before the show's run, so the show's place comes first.
 	e.expect(200, "PUT", base+"/"+itoa(tvl.Id)+"/progress", tok, map[string]any{"index": 0, "itemId": e2, "at": "2020-01-01T00:00:00Z"}, nil)
 	nu = homeRow(e.home(tok, me), api.HomeRowKindNextUp)
 	if ids := homeIDs(nu); !slices.Equal(ids, []uid.ID{e2, f[1]}) || nu.Entries[0].Playlist == nil || nu.Entries[0].Playlist.Id != tvl.Id {
