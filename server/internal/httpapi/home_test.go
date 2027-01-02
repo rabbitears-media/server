@@ -359,7 +359,7 @@ func TestHomeRecentlyAdded(t *testing.T) {
 	if got := homeIDs(row); !slices.Equal(got, order[:20]) {
 		t.Fatalf("the twenty newest movies and shows, no season or episode: %v, want %v", got, order[:20])
 	}
-	if p := row.Entries[3].ShowProgress; p == nil || p.ShowId != show || p.Episodes != 1 || p.Seasons != 1 {
+	if p := row.Entries[3].ShowProgress; p == nil || p.ShowId != show || p.Episodes != 1 || p.Seasons != 1 || p.PlayButton == nil || p.PlayButton.State != api.NoneWatched {
 		t.Fatalf("a show carries its progress: %+v", row.Entries[3])
 	}
 	if w := row.Entries[0].WatchState; w == nil || w.PositionMs != 6000 {

@@ -22,6 +22,7 @@ Each is still sent on every response that carried it.
 
 | Field                                            | Since  | Replacement                                                    | Value now                                                                                |
 |--------------------------------------------------|--------|----------------------------------------------------------------|------------------------------------------------------------------------------------------|
+| `ShowProgress.nextEpisodeId`                     | 0.65.0 | `ShowProgress.playButton`                                      | As before, from what is watched alone, whatever the run of the show                      |
 | `Track.isForced`                                 | 0.53.0 | `Track.forced`                                                 | `forced`                                                                                 |
 | `EmailSettings.passwordSet`                      | 0.53.0 | `EmailSettings.hasPassword`                                    | `hasPassword`                                                                            |
 | `MetadataSources.tmdbConfigured`                 | 0.53.0 | `MetadataSources.hasTmdbKey`                                   | `hasTmdbKey`                                                                             |

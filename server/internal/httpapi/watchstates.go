@@ -165,12 +165,18 @@ func (s *Server) ListShowProgress(ctx context.Context, r api.ListShowProgressReq
 		return nil, err
 	}
 	limit, offset := paging(r.Params.Limit, r.Params.Offset)
-	rows, err := s.svc.WatchStates.Repo().ShowProgress(r.ProfileId, or(r.Params.ShowIds, nil), service.BrowseAudienceFor(who), limit+1, offset)
+	a := service.BrowseAudienceFor(who)
+	rows, err := s.svc.WatchStates.Repo().ShowProgress(r.ProfileId, or(r.Params.ShowIds, nil), a, limit+1, offset)
 	if err != nil {
 		return nil, err
 	}
 	rows, next := window(rows, limit, offset)
-	return api.ListShowProgress200JSONResponse{Items: mapAll(rows, toShowProgress), NextOffset: next}, nil
+	buttons, err := s.svc.Progress.Buttons(r.ProfileId, mapAll(rows, func(v *watchstate.ShowProgress) uid.ID { return v.ShowID }), a)
+	if err != nil {
+		return nil, err
+	}
+	out := mapAll(rows, func(v *watchstate.ShowProgress) api.ShowProgress { return toShowProgress(v, buttons[v.ShowID]) })
+	return api.ListShowProgress200JSONResponse{Items: out, NextOffset: next}, nil
 }
 
 // GetShowProgress is one show's progress, as the profile may open the show,
@@ -190,16 +196,29 @@ func (s *Server) GetShowProgress(ctx context.Context, r api.GetShowProgressReque
 	if err != nil {
 		return nil, err
 	}
-	out := toShowProgress(p)
+	all, err := s.svc.Progress.Buttons(r.ProfileId, []uid.ID{r.ShowId}, a)
+	if err != nil {
+		return nil, err
+	}
+	buttons := all[r.ShowId]
+	out := toShowProgress(p, buttons)
 	out.SeasonProgress = &[]api.SeasonProgress{}
 	for _, v := range seasons {
 		*out.SeasonProgress = append(*out.SeasonProgress, api.SeasonProgress{SeasonId: v.SeasonID, Episodes: v.Episodes,
-			Unwatched: v.Unwatched, InProgress: v.InProgress, WatchStep: v.Step()})
+			Unwatched: v.Unwatched, InProgress: v.InProgress, WatchStep: v.Step(), PlayButton: toPlayButton(buttons.Seasons[v.SeasonID])})
 	}
 	return api.GetShowProgress200JSONResponse(out), nil
 }
 
-func toShowProgress(v *watchstate.ShowProgress) api.ShowProgress {
+func toPlayButton(b *watchstate.PlayButton) *api.PlayButton {
+	if b == nil {
+		return nil
+	}
+	return &api.PlayButton{State: api.PlayButtonState(b.State), EpisodeId: b.EpisodeID}
+}
+
+func toShowProgress(v *watchstate.ShowProgress, b service.ShowButtons) api.ShowProgress {
 	return api.ShowProgress{ShowId: v.ShowID, Seasons: v.Seasons, Episodes: v.Episodes, Unwatched: v.Unwatched,
-		InProgress: v.InProgress, LastPlayedAt: v.LastPlayedAt, NextEpisodeId: v.NextEpisodeID, WatchStep: step(v.Step())}
+		InProgress: v.InProgress, LastPlayedAt: v.LastPlayedAt, NextEpisodeId: v.NextEpisodeID, WatchStep: step(v.Step()),
+		PlayButton: toPlayButton(b.Show)}
 }

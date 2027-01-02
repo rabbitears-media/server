@@ -30,7 +30,7 @@ func (s *Server) GetHome(ctx context.Context, r api.GetHomeRequestObject) (api.G
 	}
 	out := api.GetHome200JSONResponse{Rows: []api.HomeRow{}}
 	for _, row := range rows {
-		v, err := s.homeRow(ctx, row, a)
+		v, err := s.homeRow(ctx, who.ID, row, a)
 		if err != nil {
 			return nil, err
 		}
@@ -39,14 +39,18 @@ func (s *Server) GetHome(ctx context.Context, r api.GetHomeRequestObject) (api.G
 	return out, nil
 }
 
-func (s *Server) homeRow(ctx context.Context, row service.HomeRow, a item.Audience) (api.HomeRow, error) {
+func (s *Server) homeRow(ctx context.Context, profileID uid.ID, row service.HomeRow, a item.Audience) (api.HomeRow, error) {
 	out := api.HomeRow{Kind: api.HomeRowKind(row.Kind), Entries: []api.HomeEntry{}}
 	if row.Occasion != nil {
 		o := toActiveOccasion(*row.Occasion)
 		out.Occasion = &o
 	}
 	var its []*item.Item
+	var shows []uid.ID
 	for _, en := range row.Entries {
+		if en.Progress != nil {
+			shows = append(shows, en.Progress.ShowID)
+		}
 		if en.Item != nil {
 			its = append(its, en.Item)
 		}
@@ -55,6 +59,10 @@ func (s *Server) homeRow(ctx context.Context, row service.HomeRow, a item.Audien
 		}
 	}
 	conv, err := s.items(ctx, its, caller(ctx).asAdmin())
+	if err != nil {
+		return out, err
+	}
+	buttons, err := s.svc.Progress.Buttons(profileID, shows, a)
 	if err != nil {
 		return out, err
 	}
@@ -77,7 +85,7 @@ func (s *Server) homeRow(ctx context.Context, row service.HomeRow, a item.Audien
 				v.WatchState = &w
 			}
 			if en.Progress != nil {
-				p := toShowProgress(en.Progress)
+				p := toShowProgress(en.Progress, buttons[en.Progress.ShowID])
 				v.ShowProgress = &p
 			}
 			if err := s.homeContainer(ctx, en.Container, a, &v); err != nil {

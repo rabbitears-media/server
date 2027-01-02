@@ -5366,6 +5366,10 @@ export interface paths {
          *     where its replacement is NULL each holds
          *     00000000-0000-7000-8000-000000000000, which names no row. A station
          *     is the active profile's own when `owner_id` is that profile.
+         *
+         *     Its table show_progress holds each profile's run of a show (ShowRun);
+         *     PlayButton says how a client works out the run's episode and a show's
+         *     or season's Play button from it.
          */
         get: operations["getSyncSnapshot"];
         put?: never;
@@ -7203,7 +7207,12 @@ export interface components {
              * @description Latest across the show's episodes; absent when none was played.
              */
             lastPlayedAt?: string;
-            /** @description Of the show's episodes in play order, its specials (season 0) only when it has no others: the episode in progress, the latest played of several. Else the episode right after the latest played watched one, watched or not. Else, with none watched or the latest played watched one the last, the first unwatched episode, or none and this is absent. putWatchState and putWatchStates count as playing: marking an episode watched moves this to the one after it, unless another is in progress, and marking one unwatched makes it this when it is right after the latest played watched one and none is in progress. */
+            /** @description The show's Play button; absent when no episode of it has a file on disk. Health.features lists show-runs on a server that sends it. */
+            playButton?: components["schemas"]["PlayButton"];
+            /**
+             * @deprecated
+             * @description From what is watched alone, whatever the profile's run of the show. Of the show's episodes in play order, its specials (season 0) only when it has no others: the episode in progress, the latest played of several. Else the episode right after the latest played watched one, watched or not. Else, with none watched or the latest played watched one the last, the first unwatched episode, or none and this is absent. putWatchState and putWatchStates count as playing: marking an episode watched moves this to the one after it, unless another is in progress, and marking one unwatched makes it this when it is right after the latest played watched one and none is in progress.
+             */
             nextEpisodeId?: components["schemas"]["Id"];
             /** @description Over episodes and inProgress. Always sent; optional so a copy a client stored before the field existed still reads. */
             watchStep?: components["schemas"]["WatchStep"];
@@ -7219,6 +7228,63 @@ export interface components {
             /** @description Of those, one has a resume position, watched or not. */
             inProgress: boolean;
             watchStep: components["schemas"]["WatchStep"];
+            /** @description The season's Play button; absent when no episode of it has a file on disk. Health.features lists show-runs on a server that sends it. */
+            playButton?: components["schemas"]["PlayButton"];
+        };
+        /**
+         * @description What a show's or season's Play button does, the first that holds:
+         *     - active_run: the profile's run of the show is at an episode of it.
+         *       Labeled Continue; plays that episode.
+         *     - none_watched: nothing is watched. Labeled Start; plays the first
+         *       episode.
+         *     - partly_watched: something is watched and something not. Labeled
+         *       Continue; plays the first unwatched episode.
+         *     - all_watched: everything is watched. Labeled Rewatch; plays the
+         *       first episode.
+         * @enum {string}
+         */
+        PlayButtonState: "active_run" | "none_watched" | "partly_watched" | "all_watched";
+        /**
+         * @description A show's or season's one Play button: its label and the episode it
+         *     plays. To press it, call startPlayback with that episode as itemId
+         *     and the show as showId, which starts the profile's run of the show
+         *     (ShowRun) or moves it there. putShowRun moves the run without
+         *     playing.
+         *
+         *     A client with a replica computes it offline, for a profile and a
+         *     show:
+         *     - Episodes: the item rows of kind episode whose season's (the item
+         *       of parent_id) parent_id is the show and whose id is in
+         *       profile_item_open for the profile's account_id, in order of: the
+         *       season's season_number with NULL and then 0 last, the season's id,
+         *       the episode_number with NULL first, the id.
+         *     - Watched: watch_state.watched for the profile's account_id; no row
+         *       is unwatched.
+         *     - On disk: not when the item has media_file rows, by edition and
+         *       edition_file, and every one has missing_at set. An episode with no
+         *       media_file row is.
+         *     - The run's play order: those episodes, less the ones of a season
+         *       whose season_number is 0 or NULL when any other episode is there.
+         *       Indexes count from 0, episodes not on disk included.
+         *     - The run's episode: with a show_progress row for the account_id and
+         *       show_id, take the index of its item_id in the play order, or its
+         *       seq when item_id is NULL or not in the order. The run is at the
+         *       first episode on disk from that index on. With none, or no row, no
+         *       run is active. A complete run has item_id NULL and seq 2147483647.
+         *     - The show's button: PlayButtonState over the play order's episodes
+         *       on disk. A season's: over the season's own episodes on disk, a
+         *       season of specials included. With no such episode there is no
+         *       button.
+         *
+         *     The replica's show_progress is the run as the server moved it: each
+         *     time the run moves, its row is written with the new item_id and seq,
+         *     the episode's index. A client that moves the run offline writes its
+         *     replica's row so and queues putShowRun with episodeId and at.
+         */
+        PlayButton: {
+            state: components["schemas"]["PlayButtonState"];
+            /** @description The episode the button plays. */
+            episodeId: components["schemas"]["Id"];
         };
         /** @description What Up next plays: item for a movie or episode, video for a YouTube video. Play it with startPlayback, its itemId, its editionId, and the playlistId and index, or collectionId, it came from. */
         UpNext: {
