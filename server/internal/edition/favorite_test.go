@@ -92,6 +92,7 @@ func TestFoldKeepsOccasionsAndProgress(t *testing.T) {
 		`INSERT INTO collection (id, tmdb_id, name, created_at, modified_at) VALUES (?1,1,'C',0,0)`,
 		`INSERT INTO playlist_progress (account_id, playlist_id, item_id, seq, started_at, changed_at) VALUES (?1,?1,?3,0,0,0)`,
 		`INSERT INTO collection_progress (account_id, collection_id, item_id, seq, started_at, changed_at) VALUES (?1,?1,?3,0,0,0)`,
+		`INSERT INTO show_progress (account_id, show_id, item_id, seq, started_at, changed_at) VALUES (?1,?2,?3,0,0,0)`,
 	} {
 		if _, err := x.d.Exec(q, one, a, b, o1, o2, o3, o4); err != nil {
 			t.Fatal(err)
@@ -106,10 +107,11 @@ func TestFoldKeepsOccasionsAndProgress(t *testing.T) {
 			WHERE o.name LIKE 'O_' ORDER BY o.name)) || ' ' ||
 		(SELECT group_concat(n, ' ') FROM (SELECT 'not:' || o.name || ':' || (i.item_id = ?1) AS n FROM occasion_exclusion i JOIN occasion o ON o.id = i.occasion_id
 			WHERE o.name LIKE 'O_' ORDER BY o.name)) || ' ' ||
-		(SELECT ifnull(item_id = ?1, 'null') FROM playlist_progress) || (SELECT ifnull(item_id = ?1, 'null') FROM collection_progress)`, a).Scan(&got); err != nil {
+		(SELECT ifnull(item_id = ?1, 'null') FROM playlist_progress) || (SELECT ifnull(item_id = ?1, 'null') FROM collection_progress) ||
+		(SELECT ifnull(item_id = ?1, 'null') FROM show_progress)`, a).Scan(&got); err != nil {
 		t.Fatal(err)
 	}
-	if want := "item:O1:1 item:O4:1 not:O2:1 not:O3:1 11"; got != want {
+	if want := "item:O1:1 item:O4:1 not:O2:1 not:O3:1 111"; got != want {
 		t.Fatalf("occasions and progress %q, want %q", got, want)
 	}
 }

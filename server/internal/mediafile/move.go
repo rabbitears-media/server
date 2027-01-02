@@ -38,6 +38,9 @@ func (r *Repo) Absorb(into, from uid.ID) error {
 		if err := keepFavorites(d, into, from); err != nil {
 			return err
 		}
+		if err := keepRuns(d, into, from); err != nil {
+			return err
+		}
 		return db.ExecOne(d, `DELETE FROM item WHERE id = ?`, from)
 	})
 }
@@ -47,6 +50,21 @@ func (r *Repo) Absorb(into, from uid.ID) error {
 func keepFavorites(d db.DBTX, into, from uid.ID) error {
 	_, err := d.Exec(`UPDATE OR IGNORE favorite SET item_id = ? WHERE item_id = ?`, into, from)
 	return db.Wrap(err)
+}
+
+// keepRuns moves the runs of the show from, about to be deleted, to into;
+// where a profile has one of both, the later moved stays.
+func keepRuns(d db.DBTX, into, from uid.ID) error {
+	for _, q := range []string{
+		`DELETE FROM show_progress AS k WHERE show_id = ?1 AND EXISTS (SELECT 1 FROM show_progress g
+			WHERE g.show_id = ?2 AND g.account_id = k.account_id AND g.changed_at > k.changed_at)`,
+		`UPDATE OR IGNORE show_progress SET show_id = ?1 WHERE show_id = ?2`,
+	} {
+		if _, err := d.Exec(q, into, from); err != nil {
+			return db.Wrap(err)
+		}
+	}
+	return nil
 }
 
 // absorb re-parents from's children under into. A child whose number (a

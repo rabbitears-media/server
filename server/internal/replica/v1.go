@@ -347,6 +347,11 @@ var V1 = Schema{
 		{Name: "collection_progress", Source: "collection_progress", Key: []string{"account_id", "collection_id"}, Cols: plain("account_id",
 			"collection_id", "item_id", "seq", "started_at", "changed_at"),
 			Scope: `account_id IN (` + members + `)`, TombScope: `k1 IN (` + members + `) OR ` + gone("k1", "account")},
+		// A member's run of a show, which the client reads as PlayButton in
+		// the spec says.
+		{Name: "show_progress", Source: "show_progress", Key: []string{"account_id", "show_id"}, Cols: plain("account_id",
+			"show_id", "item_id", "seq", "started_at", "changed_at"),
+			Scope: `account_id IN (` + members + `)`, TombScope: `k1 IN (` + members + `) OR ` + gone("k1", "account")},
 		{Name: "favorite", Source: "favorite", Key: []string{"account_id", "item_id"}, Cols: plain("account_id", "item_id", "created_at"),
 			Scope: `account_id IN (` + members + `)`, TombScope: `k1 IN (` + members + `) OR ` + gone("k1", "account")},
 		{Name: "favorite_playlist", Source: "favorite_playlist", Key: []string{"account_id", "playlist_id"},
@@ -678,6 +683,7 @@ func joins(source, profile, household string, update []string) []Reread {
 		{"watch_state", own},
 		{"playlist_progress", own},
 		{"collection_progress", own},
+		{"show_progress", own},
 		{"favorite", own},
 		{"favorite_playlist", own},
 		{"favorite_collection", own},

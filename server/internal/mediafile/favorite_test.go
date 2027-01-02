@@ -71,3 +71,44 @@ func TestAbsorbKeepsFavorites(t *testing.T) {
 		}
 	}
 }
+
+// Absorbing a second record of a show keeps the profile's run of it, the
+// later moved of the two where both have one.
+func TestAbsorbKeepsTheLaterRun(t *testing.T) {
+	d := dbtest.Open(t)
+	l := seed.Library(t, d, library.TV)
+	items := item.New(d)
+	add := func(parent *uid.ID, kind string) uid.ID {
+		it := &item.Item{LibraryID: l.ID, ParentID: parent, Kind: kind, ParsedTitle: "Lantern", SeasonNumber: new(1)}
+		if err := items.Create(it); err != nil {
+			t.Fatal(err)
+		}
+		return it.ID
+	}
+	into, from := add(nil, item.Show), add(nil, item.Show)
+	add(&into, item.Season)
+	add(&from, item.Season)
+	for n, runs := range map[int][2]int{1: {0, 5}, 2: {5, 9}, 3: {9, 5}} {
+		if _, err := d.Exec(`INSERT INTO account (id, kind, name, created_at, modified_at) VALUES (?,'adult','A',0,0)`, uid.N(n)); err != nil {
+			t.Fatal(err)
+		}
+		for i, show := range []uid.ID{into, from} {
+			if runs[i] == 0 {
+				continue
+			}
+			if _, err := d.Exec(`INSERT INTO show_progress (account_id, show_id, seq, started_at, changed_at) VALUES (?,?,0,0,?)`,
+				uid.N(n), show, runs[i]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := mediafile.New(d).Absorb(into, from); err != nil {
+		t.Fatal(err)
+	}
+	for n, want := range map[int]int{1: 5, 2: 9, 3: 9} {
+		var at int
+		if err := d.QueryRow(`SELECT changed_at FROM show_progress WHERE account_id = ? AND show_id = ?`, uid.N(n), into).Scan(&at); err != nil || at != want {
+			t.Errorf("profile %d: run of %d, %v; want %d", n, at, err, want)
+		}
+	}
+}

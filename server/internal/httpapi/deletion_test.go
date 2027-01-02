@@ -423,6 +423,7 @@ func TestDeletingOwnAccountLeavesNoOrphans(t *testing.T) {
 		{`INSERT INTO playlist_progress (account_id, playlist_id, seq, started_at, changed_at) VALUES (?,?,0,0,0)`, owner, pl.Id},
 		{`INSERT INTO collection_progress (account_id, collection_id, seq, started_at, changed_at) VALUES (?,?,0,0,0)`, owner,
 			e.tmdbCollection(77, "Saga", m)},
+		{`INSERT INTO show_progress (account_id, show_id, seq, started_at, changed_at) VALUES (?,?,0,0,0)`, owner, m},
 	} {
 		_, err := e.db.Exec(q.sql, q.a, q.b)
 		must(t, err)

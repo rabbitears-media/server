@@ -1,8 +1,9 @@
-// Package progress holds a profile's place in a playlist or TMDB collection
-// and the rule that derives what plays next from it.
+// Package progress holds a profile's place in a playlist, TMDB collection or
+// show and the rule that derives what plays next from it.
 package progress
 
 import (
+	"math"
 	"time"
 
 	"github.com/rabbitears-media/server/server/internal/db"
@@ -13,7 +14,12 @@ import (
 const (
 	Playlist   = "playlist"
 	Collection = "collection"
+	Show       = "show"
 )
+
+// Ended is the Seq of a complete run of a show: past every play order, so
+// no episode added later reopens it.
+const Ended = math.MaxInt32
 
 // Progress is a profile's anchor in one container: the row it last started
 // from or moved to, by EntryID (a playlist's only) and ItemID, either nil
@@ -34,7 +40,7 @@ type Progress struct {
 type Repo struct {
 	d          db.DBTX
 	table, col string
-	// entry is the entry column, NULL for a collection.
+	// entry is the entry column, NULL for a collection or show.
 	entry string
 }
 
@@ -46,6 +52,11 @@ func Playlists(d db.DBTX) *Repo {
 // Collections returns the repository of collection progress over d.
 func Collections(d db.DBTX) *Repo {
 	return &Repo{d, "collection_progress", "collection_id", "NULL"}
+}
+
+// Shows returns the repository of shows' runs over d.
+func Shows(d db.DBTX) *Repo {
+	return &Repo{d, "show_progress", "show_id", "NULL"}
 }
 
 func (r *Repo) cols() string {
@@ -109,7 +120,8 @@ func (r *Repo) DeleteAt(accountID, containerID uid.ID, at time.Time) error {
 }
 
 // Finished is, by item, when the profile last finished playing it in a
-// session started in the container; plays marked by hand do not count.
+// session started in the container; plays marked by hand do not count. A
+// show's run is moved on as an episode finishes, so no play names a show.
 func (r *Repo) Finished(accountID, containerID uid.ID) (map[uid.ID]time.Time, error) {
 	rows, err := r.d.Query(`SELECT item_id, MAX(played_at) FROM play WHERE `+r.col+` = ? AND account_id = ? AND finished
 		GROUP BY item_id`, containerID, accountID)
@@ -125,8 +137,8 @@ func (r *Repo) Finished(accountID, containerID uid.ID) (map[uid.ID]time.Time, er
 }
 
 // Row is one row of a container's play order for a profile: a playlist's
-// entry and item, with the edition it plays (nil for the default), or a
-// collection's movie.
+// entry and item, with the edition it plays (nil for the default), a
+// collection's movie, or a show's episode.
 type Row struct {
 	EntryID   *uid.ID
 	ItemID    uid.ID

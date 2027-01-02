@@ -384,6 +384,7 @@ func (r *Repo) Fold(into, from uid.ID) error {
 				AND occasion_id NOT IN (SELECT occasion_id FROM occasion_item WHERE item_id = ?1)`,
 			`UPDATE playlist_progress SET item_id = ?1 WHERE item_id = ?2`,
 			`UPDATE collection_progress SET item_id = ?1 WHERE item_id = ?2`,
+			`UPDATE show_progress SET item_id = ?1 WHERE item_id = ?2`,
 			`UPDATE playlist_entry SET item_id = ?1 WHERE item_id = ?2`,
 			`UPDATE station_program SET item_id = ?1 WHERE item_id = ?2`,
 			`UPDATE station_loop SET item_id = ?1 WHERE item_id = ?2`,

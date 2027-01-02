@@ -12,7 +12,8 @@ import (
 func progressRows(got []string) []string {
 	var out []string
 	for _, g := range got {
-		if strings.HasPrefix(g, "playlist_progress:") || strings.HasPrefix(g, "collection_progress:") {
+		if strings.HasPrefix(g, "playlist_progress:") || strings.HasPrefix(g, "collection_progress:") ||
+			strings.HasPrefix(g, "show_progress:") {
 			out = append(out, g)
 		}
 	}
@@ -30,21 +31,27 @@ func TestProgressReachesItsHouseholdAlone(t *testing.T) {
 		VALUES (uid(103), uid(501), NULL, uid(1), 2, 5, 6), (uid(112), uid(511), uid(621), uid(1), 0, 7, 8)`)
 	mustExec(t, d, `INSERT INTO collection_progress (account_id, collection_id, item_id, seq, started_at, changed_at)
 		VALUES (uid(103), uid(401), uid(4), 0, 5, 6)`)
+	mustExec(t, d, `INSERT INTO show_progress (account_id, show_id, item_id, seq, started_at, changed_at)
+		VALUES (uid(103), uid(2), uid(4), 3, 5, 6), (uid(112), uid(2), uid(4), 1, 7, 8)`)
 	got, at := pass(t, s, uid.N(201), v, 1000, nil)
 	if p := progressRows(got); !slices.Equal(p, []string{
 		"collection_progress:[" + u(103) + " " + u(401) + "]=[" + u(103) + " " + u(401) + " " + u(4) + " 0 5 6]",
 		"playlist_progress:[" + u(103) + " " + u(501) + "]=[" + u(103) + " " + u(501) + " <nil> " + u(1) + " 2 5 6]",
+		"show_progress:[" + u(103) + " " + u(2) + "]=[" + u(103) + " " + u(2) + " " + u(4) + " 3 5 6]",
 	}) {
 		t.Errorf("household 201 progress %v", p)
 	}
 	theirs, _ := pass(t, s, uid.N(202), v, 1000, nil)
-	if p := progressRows(theirs); len(p) != 1 || !strings.HasPrefix(p[0], "playlist_progress:["+u(112)) {
+	if p := progressRows(theirs); len(p) != 2 || !strings.HasPrefix(p[0], "playlist_progress:["+u(112)) ||
+		!strings.HasPrefix(p[1], "show_progress:["+u(112)) {
 		t.Errorf("household 202 progress %v", p)
 	}
 
 	mustExec(t, d, `DELETE FROM playlist_progress WHERE account_id = uid(103)`)
+	mustExec(t, d, `DELETE FROM show_progress WHERE account_id = uid(103)`)
 	gone, _ := pass(t, s, uid.N(201), at, 1000, nil)
-	if p := progressRows(gone); !slices.Equal(p, []string{"playlist_progress:[" + u(103) + " " + u(501) + "]=deleted"}) {
+	if p := progressRows(gone); !slices.Equal(p, []string{"playlist_progress:[" + u(103) + " " + u(501) + "]=deleted",
+		"show_progress:[" + u(103) + " " + u(2) + "]=deleted"}) {
 		t.Errorf("household 201 tombstones %v", p)
 	}
 }
