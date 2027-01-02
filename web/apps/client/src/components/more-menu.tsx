@@ -4,6 +4,9 @@
 import { Fragment, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ok, type Schemas } from "@rabbit-ears/core";
+import { DISMISS } from "@rabbit-ears/core/copy";
+import { endShowRun } from "@rabbit-ears/core/runs";
+import { dismissItem } from "@rabbit-ears/core/watched";
 import { Icon, Menu, MenuItem, MenuRule } from "@rabbit-ears/web-ui";
 import { useWatchTogether, type WatchTogether } from "./together-row";
 import { AudienceRows, MenuRow } from "./menu-rows";
@@ -40,7 +43,7 @@ export type MoreRow =
 
 export interface MoreFlags {
   adult: boolean;
-  /** An item has a resume position, or a collection has progress. */
+  /** An item has a resume position, a show or season an active run, or a collection progress. */
   started: boolean;
 }
 
@@ -62,11 +65,12 @@ const TOGETHER: MoreKind[] = [
 ];
 const FOR: MoreKind[] = ["movie", "show", "season", "episode", "video", "channel"];
 const ITEM: MoreKind[] = ["movie", "episode", "video"];
+const DISMISSIBLE: MoreKind[] = [...ITEM, "show", "season"];
 
 /**
  * The sections of a More menu, in order: a collection's progress rows while it has progress;
- * Start over and Dismiss while an item is in progress, with a movie's Edition between them, then
- * Watch together; Go to, then Add to playlist and Add to station; For, for an adult. Sections
+ * Start over while an item is in progress and Dismiss while it is or a show or season has a run,
+ * with a movie's Edition between them, then Watch together; Go to, then Add to playlist and Add to station; For, for an adult. Sections
  * with no row are left out.
  */
 export function layout(kind: MoreKind, f: MoreFlags): MoreRow[][] {
@@ -75,7 +79,7 @@ export function layout(kind: MoreKind, f: MoreFlags): MoreRow[][] {
     [
       ...(ITEM.includes(kind) && f.started ? (["startOver"] as const) : []),
       ...(kind === "movie" ? (["edition"] as const) : []),
-      ...(ITEM.includes(kind) && f.started ? (["dismiss"] as const) : []),
+      ...(DISMISSIBLE.includes(kind) && f.started ? (["dismiss"] as const) : []),
       ...(TOGETHER.includes(kind) ? (["together"] as const) : []),
     ],
     [...(GO[kind] ?? []), "addPlaylist", "addStation"],
@@ -244,22 +248,21 @@ export function AllowedRows({
   );
 }
 
-/** Takes a title out of progress, keeping whether it was watched. */
-export function DismissRow({ itemId }: { itemId: string }) {
-  const { api, profile } = useSession();
+/**
+ * Dismisses an item, which forgets where it was and ends every run at it, or a show, which ends
+ * its run and forgets where in its episode it was; the watched marks stay.
+ */
+export function DismissRow({ itemId, showId }: { itemId?: string; showId?: string }) {
+  const session = useSession();
   const qc = useQueryClient();
   return (
     <MenuItem
       onSelect={async () => {
-        await ok(
-          api.DELETE("/profiles/{profileId}/watch-state/{itemId}/position", {
-            params: { path: { profileId: profile.id, itemId } },
-          }),
-        );
+        await (showId ? endShowRun(session, showId, true) : dismissItem(session, itemId!, true));
         await qc.invalidateQueries(WATCHING_QUERIES);
       }}
     >
-      Dismiss
+      {DISMISS}
     </MenuItem>
   );
 }

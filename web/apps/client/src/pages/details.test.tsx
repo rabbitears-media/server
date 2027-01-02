@@ -1,6 +1,6 @@
 // The details pages of a movie, show, season, episode, video, collection and person, against a
 // mocked API: what each draws, what its Play does and which rows its More menu holds.
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import type { QueryClient } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -156,7 +156,7 @@ describe("movie page", () => {
     expect(await screen.findByText("Converted for this device")).toBeTruthy();
   });
 
-  it("resumes: Resume, the bar, Start over from the beginning, and Dismiss clears the position", async () => {
+  it("resumes: Resume, the bar, Start over from the beginning, and Dismiss clears the position and ends its runs", async () => {
     const u = userEvent.setup();
     movie(dune(), {
       [`GET ${P}/watch-state/${uid(10)}`]: {
@@ -177,6 +177,9 @@ describe("movie page", () => {
     await u.click(within(menu).getByRole("menuitem", { name: "Dismiss" }));
     await waitFor(() =>
       expect(sent(`DELETE ${P}/watch-state/${uid(10)}/position`)).toHaveLength(1),
+    );
+    expect(calls.find((c) => c.key === `DELETE ${P}/watch-state/${uid(10)}/position`)!.query).toBe(
+      "?endRuns=true",
     );
   });
 
@@ -445,25 +448,45 @@ const ws = (n: number, extra = {}) => ({
   positionMs: 0,
   ...extra,
 });
-/** Signal Hour's progress: the show's step, then Season 1's and the specials', and what is next. */
-const progress = (show = 0, one = 0, specials = 100, next: number | null = 31) => ({
-  showId: uid(20),
-  seasons: 2,
-  episodes: 3,
-  unwatched: 3,
-  inProgress: false,
-  nextEpisodeId: next === null ? undefined : uid(next),
-  watchStep: show,
-  seasonProgress: [
-    { seasonId: uid(30), episodes: 3, unwatched: 3, inProgress: false, watchStep: one },
-    { seasonId: uid(34), episodes: 0, unwatched: 0, inProgress: false, watchStep: specials },
-  ],
-});
-/** The show page, with the server's next episode next and the profile's states of episodes. */
+/**
+ * Signal Hour's progress: the show's step, then Season 1's and the specials', and the episode
+ * the show's and Season 1's buttons play, in their state; none when no episode can play.
+ */
+const progress = (
+  show = 0,
+  one = 0,
+  specials = 100,
+  next: number | null = 31,
+  state: "active_run" | "none_watched" | "partly_watched" | "all_watched" = "none_watched",
+) => {
+  const playButton = next === null ? undefined : { state, episodeId: uid(next) };
+  return {
+    showId: uid(20),
+    seasons: 2,
+    episodes: 3,
+    unwatched: 3,
+    inProgress: false,
+    playButton,
+    watchStep: show,
+    seasonProgress: [
+      {
+        seasonId: uid(30),
+        episodes: 3,
+        unwatched: 3,
+        inProgress: false,
+        watchStep: one,
+        playButton,
+      },
+      { seasonId: uid(34), episodes: 0, unwatched: 0, inProgress: false, watchStep: specials },
+    ],
+  };
+};
+/** The show page, with the server's Play button and the profile's states of episodes. */
 const tv = (
   states: { itemId: string }[] = [],
   extra: Record<string, unknown> = {},
   next: number | null = 31,
+  state?: Parameters<typeof progress>[4],
 ) =>
   renderApp(
     `/show/${uid(20)}`,
@@ -487,7 +510,7 @@ const tv = (
                 : [],
         );
       },
-      [`GET ${P}/show-progress/${uid(20)}`]: progress(0, 0, 100, next),
+      [`GET ${P}/show-progress/${uid(20)}`]: progress(0, 0, 100, next, state),
       [`GET /items/${uid(20)}/credits`]: { cast: [], crew: [] },
       [`GET /items/${uid(20)}/allowed-for`]: { profileIds: [] },
       [`GET ${P}/occasions`]: page([]),
@@ -498,12 +521,12 @@ const tv = (
   );
 
 describe("show page", () => {
-  it("plays the server's next episode and names it, with seasons in order, specials last", async () => {
-    tv([ws(31, { watched: true })], {}, 32);
+  it("continues the server's episode and names it, with seasons in order, specials last", async () => {
+    tv([ws(31, { watched: true })], {}, 32, "partly_watched");
     expect(
       await screen.findByRole("heading", { level: 1, name: "Signal Hour (2019)" }),
     ).toBeTruthy();
-    expect(hrefOf("Play")).toBe(`/play/${uid(32)}`);
+    expect(hrefOf("Continue")).toBe(`/play/${uid(32)}`);
     expect(screen.getByText("S1 E2").closest(".span1")!.textContent).toBe("S1 E2 · Pilot 2");
     expect(screen.getByText("2 seasons")).toBeTruthy();
     const seasons = within(screen.getByRole("region", { name: "Seasons" })).getAllByRole("link");
@@ -517,10 +540,14 @@ describe("show page", () => {
     expect(reads("/items")).toEqual([`?kind=season&parentId=${uid(20)}&limit=200&offset=0`]);
   });
 
-  it("plays the first episode again once every one is watched", async () => {
-    tv([ws(31, { watched: true })], {}, null);
-    expect(await screen.findByRole("link", { name: "Play" })).toBeTruthy();
-    expect(hrefOf("Play")).toBe(`/play/${uid(31)}`);
+  it("says Start with nothing watched, and Rewatch from the first episode once every one is", async () => {
+    tv();
+    expect(await screen.findByRole("link", { name: "Start" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Play" })).toBeNull();
+    cleanup();
+    tv([ws(31, { watched: true })], {}, 31, "all_watched");
+    expect(await screen.findByRole("link", { name: "Rewatch" })).toBeTruthy();
+    expect(hrefOf("Rewatch")).toBe(`/play/${uid(31)}`);
   });
 
   it("marks each season by its step in the show's progress", async () => {
@@ -537,10 +564,37 @@ describe("show page", () => {
     expect(await screen.findByRole("button", { name: "Mark as unwatched" })).toBeTruthy();
   });
 
-  it("resumes the episode in progress and says how much is left in it", async () => {
-    tv([ws(31, { watched: true }), ws(32, { positionMs: 15 * 60_000 })], {}, 32);
-    expect(await screen.findByRole("link", { name: "Resume" })).toBeTruthy();
+  it("continues the episode in progress and says how much is left in it", async () => {
+    tv([ws(31, { watched: true }), ws(32, { positionMs: 15 * 60_000 })], {}, 32, "active_run");
+    expect(await screen.findByRole("link", { name: "Continue" })).toBeTruthy();
     expect(screen.getByText("30m left in S1 E2")).toBeTruthy();
+  });
+
+  it("dismisses an active run from More, ending it and clearing its episode's position", async () => {
+    const u = userEvent.setup();
+    tv(
+      [ws(32, { positionMs: 60_000 })],
+      {
+        [`DELETE ${P}/shows/${uid(20)}/run`]: none,
+      },
+      32,
+      "active_run",
+    );
+    const menu = await openMore(u);
+    await u.click(within(menu).getByRole("menuitem", { name: "Dismiss" }));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.key === `DELETE ${P}/shows/${uid(20)}/run`)).toHaveLength(1),
+    );
+    expect(calls.find((c) => c.key === `DELETE ${P}/shows/${uid(20)}/run`)!.query).toBe(
+      "?clearPosition=true",
+    );
+  });
+
+  it("offers no Dismiss where the show has no run", async () => {
+    const u = userEvent.setup();
+    tv([], {}, 31, "partly_watched");
+    const menu = await openMore(u);
+    expect(within(menu).queryByRole("menuitem", { name: "Dismiss" })).toBeNull();
   });
 
   it("marks every episode watched in one request, and shuffles each playable episode once", async () => {
@@ -571,7 +625,7 @@ describe("show page", () => {
 
   it("keeps its data when a refetch answers the same", async () => {
     const { client } = tv([ws(31, { positionMs: 60_000 })]);
-    await screen.findByRole("link", { name: "Resume" });
+    await screen.findByRole("link", { name: "Start" });
     expect(await keptAcrossRefetch(client, ["show", uid(20)])).toBe(true);
   });
 
@@ -610,14 +664,14 @@ describe("season page", () => {
         [`GET /items/${uid(20)}`]: show({ metadata: { contentRating: "TV-14" } }),
         "GET /items": page(eps),
         [`GET ${P}/watch-state`]: page(states),
-        [`GET ${P}/show-progress/${uid(20)}`]: progress(),
+        [`GET ${P}/show-progress/${uid(20)}`]: progress(0, 0, 100, 32, "partly_watched"),
         [`GET ${P}/favorites`]: page([]),
         "GET /watch-together": page([]),
         ...extra,
       }),
     );
 
-  it("leads back to its show and numbers its episodes, the one Play starts marked current", async () => {
+  it("leads back to its show and numbers its episodes, the one its button plays marked current", async () => {
     open([ws(31, { watched: true })]);
     expect(await screen.findByRole("heading", { level: 1, name: "Season 1 TV-14" })).toBeTruthy();
     expect(document.querySelector("a.back")!.getAttribute("href")).toBe(`/show/${uid(20)}`);
@@ -631,12 +685,34 @@ describe("season page", () => {
     ]);
     expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual([null, "true", null]);
     expect(rows[1].getAttribute("href")).toBe(`/episode/${uid(32)}`);
-    expect(hrefOf("Play")).toBe(`/play/${uid(32)}`);
+    expect(hrefOf("Continue")).toBe(`/play/${uid(32)}`);
+  });
+
+  it("says Start or Rewatch by the season's own state", async () => {
+    open([], { [`GET ${P}/show-progress/${uid(20)}`]: progress(0, 0, 100, 31, "none_watched") });
+    expect(await screen.findByRole("link", { name: "Start" })).toBeTruthy();
+    cleanup();
+    open([], { [`GET ${P}/show-progress/${uid(20)}`]: progress(0, 0, 100, 31, "all_watched") });
+    expect(await screen.findByRole("link", { name: "Rewatch" })).toBeTruthy();
+    expect(hrefOf("Rewatch")).toBe(`/play/${uid(31)}`);
+  });
+
+  it("dismisses the show's run from More while the run is in the season", async () => {
+    const u = userEvent.setup();
+    open([], {
+      [`GET ${P}/show-progress/${uid(20)}`]: progress(0, 0, 100, 32, "active_run"),
+      [`DELETE ${P}/shows/${uid(20)}/run`]: none,
+    });
+    const menu = await openMore(u);
+    await u.click(within(menu).getByRole("menuitem", { name: "Dismiss" }));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.key === `DELETE ${P}/shows/${uid(20)}/run`)).toHaveLength(1),
+    );
   });
 
   it("keeps its data when a refetch answers the same", async () => {
     const { client } = open([ws(31, { watched: true })]);
-    await screen.findByRole("link", { name: "Play" });
+    await screen.findByRole("link", { name: "Continue" });
     expect(await keptAcrossRefetch(client, ["season", uid(30)])).toBe(true);
   });
 

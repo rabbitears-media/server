@@ -1,13 +1,12 @@
-// A show's page: what Play starts (the server's next episode), Shuffle, the More menu, then its
-// seasonal rows, cast and crew, and its seasons. It reads episodes only to shuffle, and the
-// first season's to play again a show watched through.
+// A show's page: what its button starts (Start, Continue or Rewatch, as the server's Play button
+// says), Shuffle, the More menu, then its seasonal rows, cast and crew, and its seasons. It reads
+// episodes only to shuffle.
 import { Link, useParams } from "react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ok, type Schemas } from "@rabbit-ears/core";
 import { artKey } from "@rabbit-ears/core/artwork";
 import {
   epCode,
-  episodesOf,
   epTitle,
   inProgress,
   itemOf,
@@ -21,12 +20,20 @@ import {
 } from "@rabbit-ears/core/data";
 import { resumeHref } from "@rabbit-ears/core/editions";
 import { join, left, plural, runtime, seasonSub } from "@rabbit-ears/core/format";
+import { runVerb } from "@rabbit-ears/core/runs";
 import { Art } from "@rabbit-ears/web-ui";
 import { ActionRow, PlayLink, PlaySpan, ShuffleButton } from "../components/action-row";
 import { AddToPlaylist, AddToStation } from "../components/add-to-playlist";
 import { Headline, Meta, seasonName, Synopsis } from "../components/detail-parts";
 import { FavoriteStar } from "../components/favorite-star";
-import { AllowedRows, allowedFor, ForRows, MoreMenu, WithTogether } from "../components/more-menu";
+import {
+  AllowedRows,
+  allowedFor,
+  DismissRow,
+  ForRows,
+  MoreMenu,
+  WithTogether,
+} from "../components/more-menu";
 import { OccasionRows } from "../components/occasion-rows";
 import { CastRow, CrewRow } from "../components/people-row";
 import type { WatchTogether } from "../components/together-row";
@@ -53,12 +60,9 @@ export default function ShowPage() {
         ok(api.GET("/items/{itemId}/credits", { params: { path: { itemId: id } } })),
         allowedFor(session, id),
       ]);
-      // With none next but episodes to see, every one is watched: Play starts the first again.
-      const first = seasons.find((se) => episodeCount(progress, se.id));
-      const nextId =
-        progress.nextEpisodeId ?? (first && (await episodesOf(session, first.id))[0]?.id);
-      const [next, w] = nextId
-        ? await Promise.all([itemOf(session, nextId, "episode"), watchState(session, nextId)])
+      const episodeId = progress.playButton?.episodeId;
+      const [next, w] = episodeId
+        ? await Promise.all([itemOf(session, episodeId, "episode"), watchState(session, episodeId)])
         : [];
       return { s, seasons, progress, cr, allowed, next, w };
     },
@@ -94,7 +98,7 @@ export default function ShowPage() {
               next && (
                 <PlayLink
                   to={resumeHref(next.id, w)}
-                  label={inProgress(w) ? "Resume" : "Play"}
+                  label={runVerb(progress.playButton?.state) ?? "Play"}
                   together={tg}
                 />
               )
@@ -106,8 +110,9 @@ export default function ShowPage() {
             more={
               <MoreMenu
                 kind="show"
-                started={false}
+                started={progress.playButton?.state === "active_run"}
                 rows={{
+                  dismiss: <DismissRow showId={s.id} />,
                   together: tg?.row,
                   addPlaylist: <AddToPlaylist kind="tv" what={s.id} as="menu" />,
                   addStation: <AddToStation kind="tv" what={s.id} as="menu" />,

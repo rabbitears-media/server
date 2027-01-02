@@ -1,4 +1,4 @@
-// A season's page: what Play starts, Shuffle, the More menu, and its episodes.
+// A season's page: what its button starts, Shuffle, the More menu, and its episodes.
 import { useMemo } from "react";
 import { useParams } from "react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -9,7 +9,6 @@ import {
   epTitle,
   itemOf,
   oneShowProgress,
-  playTarget,
   seasonStep,
   title,
   watchStates,
@@ -17,6 +16,7 @@ import {
 } from "@rabbit-ears/core/data";
 import { resumeHref } from "@rabbit-ears/core/editions";
 import { join, plural, runtime } from "@rabbit-ears/core/format";
+import { runVerb } from "@rabbit-ears/core/runs";
 import { Art, MenuItem } from "@rabbit-ears/web-ui";
 import { ActionRow, PlayLink, PlaySpan, ShuffleButton } from "../components/action-row";
 import { AddToPlaylist, AddToStation } from "../components/add-to-playlist";
@@ -29,7 +29,7 @@ import {
   Synopsis,
 } from "../components/detail-parts";
 import { FavoriteStar } from "../components/favorite-star";
-import { ForRows, MoreMenu, WithTogether } from "../components/more-menu";
+import { DismissRow, ForRows, MoreMenu, WithTogether } from "../components/more-menu";
 import type { WatchTogether } from "../components/together-row";
 import { BackLink } from "../components/tile";
 import { ContainerWatchToggle } from "../components/watch-toggle";
@@ -58,8 +58,8 @@ export default function SeasonPage() {
   });
   const { se, eps, sh, progress } = data;
   const ws = useMemo(() => new Map(data.ws.map((w) => [w.itemId, w])), [data.ws]);
-  const target = playTarget(eps, ws, [se]);
-  const next = target?.episode;
+  const button = progress.seasonProgress?.find((x) => x.seasonId === id)?.playButton;
+  const next = eps.find((e) => e.id === button?.episodeId);
   const year = (se.metadata?.releaseDate ?? eps[0]?.metadata?.releaseDate)?.slice(0, 4);
 
   const page = (tg?: WatchTogether) => (
@@ -80,7 +80,7 @@ export default function SeasonPage() {
               next && (
                 <PlayLink
                   to={resumeHref(next.id, ws.get(next.id))}
-                  label={target.resume ? "Resume" : "Play"}
+                  label={runVerb(button?.state) ?? "Play"}
                   together={tg}
                 />
               )
@@ -98,8 +98,9 @@ export default function SeasonPage() {
             more={
               <MoreMenu
                 kind="season"
-                started={false}
+                started={button?.state === "active_run"}
                 rows={{
+                  dismiss: <DismissRow showId={sh.id} />,
                   together: tg?.row,
                   goShow: <MenuItem to={`/show/${sh.id}`}>Go to show</MenuItem>,
                   addPlaylist: <AddToPlaylist kind="tv" what={se.id} as="menu" />,
