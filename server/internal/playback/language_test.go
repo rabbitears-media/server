@@ -17,7 +17,8 @@ func mp4(ts ...*mediafile.Track) playback.Media {
 // The profile's languages pick the tracks a selection leaves to the server:
 // audio in the audio language, else the default; a full subtitle in the
 // subtitle language under audio in another, a forced one in it under audio
-// in it, else none. Blank languages and explicit ids keep their old picks.
+// in it, else none; a blank subtitle language follows the audio language. The
+// subtitle mode and its cases are in fixtures/subtitle-pick.json.
 func TestProfileLanguagesPickTracks(t *testing.T) {
 	media := func() playback.Media {
 		return mp4(h264(), in(audio(2, "aac", 2, true), "eng"), in(audio(3, "aac", 2, false), "fra"), in(audio(4, "aac", 2, false), "jpn"),
@@ -31,8 +32,9 @@ func TestProfileLanguagesPickTracks(t *testing.T) {
 	}{
 		{"blank keeps the default audio and the forced subtitle in its language", playback.Selection{}, 2, 5},
 		{"audio language present", playback.Selection{AudioLanguage: "fra"}, 3, 7},
-		{"audio language matches case-insensitively", playback.Selection{AudioLanguage: "JPN"}, 4, 5},
-		{"audio language absent falls back to the default", playback.Selection{AudioLanguage: "deu"}, 2, 5},
+		{"audio language matches case-insensitively", playback.Selection{AudioLanguage: "FRA"}, 3, 7},
+		{"audio in the audio language has no forced subtitle in it", playback.Selection{AudioLanguage: "jpn"}, 4, 0},
+		{"audio language absent falls back to the default audio, and subtitles follow the language", playback.Selection{AudioLanguage: "deu"}, 2, 0},
 		{"audio in another language turns on a full subtitle", playback.Selection{SubtitleLanguage: "fra"}, 2, 6},
 		{"audio in the subtitle language turns on its forced subtitle", playback.Selection{AudioLanguage: "fra", SubtitleLanguage: "fra"}, 3, 7},
 		{"audio in the subtitle language without a forced one is off", playback.Selection{AudioLanguage: "jpn", SubtitleLanguage: "jpn"}, 4, 0},

@@ -44,6 +44,14 @@ const (
 	SkipOff    = "off"
 )
 
+// When a profile's players show subtitles (SubtitleMode): whatever the audio,
+// only for speech in another language than the viewer's, or never.
+const (
+	SubtitlesAlways  = "always"
+	SubtitlesForeign = "foreign"
+	SubtitlesNever   = "never"
+)
+
 // Account is an adult (email, password, maybe admin) or a kid (none of
 // those; reachable only through an adult's device). A pending adult has no
 // password hash and no household yet.

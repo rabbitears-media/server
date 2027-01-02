@@ -81,6 +81,18 @@ func TestDecideDownload(t *testing.T) {
 					t.Errorf("%+v", e)
 				}
 			}},
+		{"never burns in no subtitle, forced included", file("mkv", 10e6, h264(), audio(2, "aac", 2, true), sub(4, "hdmv_pgs_subtitle", false, true)),
+			phone, playback.Selection{SubtitleMode: "never"}, playback.Original, func(t *testing.T, p playback.DownloadPlan) {
+				if p.Entry != nil && p.Entry.SubtitleAction != session.SubtitleNone {
+					t.Errorf("%+v", p.Entry)
+				}
+			}},
+		{"always burns in a full bitmap subtitle in the subtitle language", file("mkv", 10e6, h264(), audio(2, "aac", 2, true), in(sub(4, "hdmv_pgs_subtitle", false, false), "fra")),
+			phone, playback.Selection{SubtitleLanguage: "fra", SubtitleMode: "always"}, playback.Original, func(t *testing.T, p playback.DownloadPlan) {
+				if e := p.Entry; e == nil || e.SubtitleAction != session.SubtitleBurn || *e.SubtitleTrackID != uid.N(4) {
+					t.Errorf("%+v", e)
+				}
+			}},
 		{"a smaller size converts at its rung", file("mp4", 10e6, h264(), audio(2, "aac", 6, true)), phone, playback.Selection{}, "720p",
 			func(t *testing.T, p playback.DownloadPlan) {
 				e := p.Entry

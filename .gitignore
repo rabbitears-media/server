@@ -1,7 +1,8 @@
-# Media clips fetched by `make deps`; the watch step and possessive test vectors are kept.
+# Media clips fetched by `make deps`; the watch step, possessive and subtitle pick test vectors are kept.
 /fixtures/*
 !/fixtures/watch-step.json
 !/fixtures/possessive.json
+!/fixtures/subtitle-pick.json
 
 build/
 dist/

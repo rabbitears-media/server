@@ -45,8 +45,10 @@ convenience, which don't often go together.
 - `scripts/` internal & dev tooling.
 - `fixtures/` media for integration tests, synthesized with ffmpeg by
   `make fixtures` (or copied from `FIXTURES_SOURCE`); `watch-step.json`, the
-  watch step cases every client's tests check; and `possessive.json`, the
-  cases of a name's possessive ("Ada’s", "Chris’") every client's tests check.
+  watch step cases every client's tests check; `possessive.json`, the
+  cases of a name's possessive ("Ada’s", "Chris’") every client's tests check;
+  and `subtitle-pick.json`, the cases of which subtitle track a profile's
+  subtitle mode picks, which every client that picks tracks itself checks.
 - [docs/deprecations.md](docs/deprecations.md) what the API and sync schema
   deprecate, and how each still serves older clients.
 - `screenshots/` store screenshots, written by `make screenshots` from the

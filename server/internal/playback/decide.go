@@ -75,13 +75,14 @@ func (s Snapshot) TS() bool { return len(s.Segments) > 0 && !has(s.Segments, "fm
 
 // Selection is the viewer's track choice, and the profile's languages for
 // what it leaves out. Nil audio picks the first track in AudioLanguage, else
-// the default track. Nil subtitle with SubtitleLanguage blank picks the
-// forced track if any; with it set, see pickSubtitle.
+// the default track. Nil subtitle follows SubtitleMode, one of the account
+// package's Subtitles constants (blank is foreign); see subtitleRule.
 type Selection struct {
 	AudioTrackID     *uid.ID
 	SubtitleTrackID  *uid.ID
 	AudioLanguage    string
 	SubtitleLanguage string
+	SubtitleMode     string
 }
 
 // Media is what the scan stored about one file.
@@ -298,7 +299,7 @@ func pickAudio(audios []*mediafile.Track, sel Selection) *mediafile.Track {
 	}
 	if sel.AudioLanguage != "" {
 		for _, t := range audios {
-			if strings.EqualFold(t.Language, sel.AudioLanguage) {
+			if sameLanguage(t.Language, sel.AudioLanguage) {
 				return t
 			}
 		}
@@ -314,10 +315,7 @@ func pickAudio(audios []*mediafile.Track, sel Selection) *mediafile.Track {
 	return nil
 }
 
-// pickSubtitle honors the viewer's choice. Else, with no subtitle language,
-// it is the forced track, preferring one in the audio's language. With one,
-// it is the first full track in that language under audio known to be in
-// another, else the forced track in that language, else none.
+// pickSubtitle honors the viewer's choice, else applies subtitleRule.
 func pickSubtitle(subs []*mediafile.Track, sel Selection, audio *mediafile.Track) *mediafile.Track {
 	if sel.SubtitleTrackID != nil {
 		for _, t := range subs {
@@ -327,24 +325,7 @@ func pickSubtitle(subs []*mediafile.Track, sel Selection, audio *mediafile.Track
 		}
 		return nil
 	}
-	lang := sel.SubtitleLanguage
-	if lang == "" {
-		var forced *mediafile.Track
-		for _, t := range subs {
-			if t.IsForced && (forced == nil || audio != nil && t.Language == audio.Language && forced.Language != audio.Language) {
-				forced = t
-			}
-		}
-		return forced
-	}
-	// Untagged audio counts as in the subtitle language, so it never turns on a full track.
-	foreign := audio != nil && audio.Language != "" && !strings.EqualFold(audio.Language, "und") && !strings.EqualFold(audio.Language, lang)
-	for _, t := range subs {
-		if strings.EqualFold(t.Language, lang) && t.IsForced != foreign {
-			return t
-		}
-	}
-	return nil
+	return subtitleRule(subs, sel, audio)
 }
 
 func (d *decision) add(verdict string, v videoOption, a audioOption, sub *mediafile.Track, subAction string) {
