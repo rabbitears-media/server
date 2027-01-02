@@ -26,6 +26,7 @@ table	account	revoked_at	INTEGER	0
 table	account	skip_back_seconds	INTEGER	0
 table	account	skip_forward_seconds	INTEGER	0
 table	account	subtitle_language	TEXT	0
+table	account	subtitle_mode	TEXT	0
 table	account	tv_ceiling	TEXT	0
 table	account_allow	account_id	BLOB	1
 table	account_allow	item_id	BLOB	2

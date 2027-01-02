@@ -168,6 +168,8 @@ func TestSnapshotHoldsTheHouseholdAndNoOther(t *testing.T) {
 		`SELECT count(*) FROM account WHERE name = 'Cy' AND skip_forward_seconds = 30 AND skip_back_seconds = 20`: 1,
 		`SELECT count(*) FROM account WHERE name = 'Cy' AND audio_language = 'fra' AND subtitle_language = 'eng'`: 1,
 		`SELECT count(*) FROM account WHERE audio_language IS NULL AND subtitle_language IS NULL`:                 6,
+		`SELECT count(*) FROM account WHERE name = 'Cy' AND subtitle_mode = 'never'`:                              1,
+		`SELECT count(*) FROM account WHERE subtitle_mode = 'foreign'`:                                            6,
 		`SELECT count(*) FROM account WHERE skip_forward_seconds = 10 AND skip_back_seconds = 10`:                 6,
 		`SELECT count(*) FROM item_genre WHERE source = 'local'`:                                                  1,
 		// Only active occasions, and only what is theirs.
