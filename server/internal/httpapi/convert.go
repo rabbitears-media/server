@@ -240,6 +240,8 @@ func (s *Server) toAccount(p principal, a *account.Account) (api.Account, error)
 	out.SkipForwardSeconds, out.SkipBackSeconds = &forward, &back
 	intro, credits := api.SkipMode(a.IntroSkip), api.SkipMode(a.CreditsSkip)
 	out.IntroSkip, out.CreditsSkip = &intro, &credits
+	subtitles := api.SubtitleMode(a.SubtitleMode)
+	out.SubtitleMode = &subtitles
 	out.AudioLanguage, out.SubtitleLanguage = optStr(a.AudioLanguage), optStr(a.SubtitleLanguage)
 	if a.Kind == account.Adult {
 		out.HideKidsContent = &a.HideKidsContent

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rabbitears-media/server/server/api"
+	"github.com/rabbitears-media/server/server/internal/account"
 	"github.com/rabbitears-media/server/server/internal/db"
 	"github.com/rabbitears-media/server/server/internal/edition"
 	"github.com/rabbitears-media/server/server/internal/item"
@@ -461,7 +462,12 @@ func (s *Server) ReportPlaybackThroughput(ctx context.Context, r api.ReportPlayb
 // SelectPlaybackTracks takes a new audio or subtitle choice.
 func (s *Server) SelectPlaybackTracks(ctx context.Context, r api.SelectPlaybackTracksRequestObject) (api.SelectPlaybackTracksResponseObject, error) {
 	u, err := s.update(ctx, r.SessionId, func(_ *playback.Snapshot, sel *playback.Selection) {
+		// The languages go, so a subtitle left out leaves only a forced track; never stays.
+		never := sel.SubtitleMode == account.SubtitlesNever
 		*sel = playback.Selection{AudioTrackID: r.Body.AudioTrackId, SubtitleTrackID: r.Body.SubtitleTrackId}
+		if never {
+			sel.SubtitleMode = account.SubtitlesNever
+		}
 	})
 	return api.SelectPlaybackTracks200JSONResponse{PlaybackUpdatedJSONResponse: api.PlaybackUpdatedJSONResponse(u)}, err
 }

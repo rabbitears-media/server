@@ -19,7 +19,7 @@ func TestHealthIsPublic(t *testing.T) {
 	if h.Status != "ok" || h.Version != "1.2.3" {
 		t.Fatalf("%+v", h)
 	}
-	if h.Features == nil || !slices.Contains(*h.Features, "diagnostic-report") || !slices.IsSorted(*h.Features) {
+	if h.Features == nil || !slices.Contains(*h.Features, "diagnostic-report") || !slices.Contains(*h.Features, "subtitle-mode") || !slices.IsSorted(*h.Features) {
 		t.Fatalf("features %v", h.Features)
 	}
 	// The zone named is the one the server keeps local time in.

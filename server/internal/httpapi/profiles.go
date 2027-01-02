@@ -178,6 +178,7 @@ func (s *Server) SetProfilePreferences(ctx context.Context, r api.SetProfilePref
 	a.CreditsSkip = string(or(r.Body.CreditsSkip, api.SkipMode(a.CreditsSkip)))
 	a.AudioLanguage = or(r.Body.AudioLanguage, a.AudioLanguage)
 	a.SubtitleLanguage = or(r.Body.SubtitleLanguage, a.SubtitleLanguage)
+	a.SubtitleMode = string(or(r.Body.SubtitleMode, api.SubtitleMode(a.SubtitleMode)))
 	var home []homerow.Row
 	if r.Body.HomeRows != nil {
 		home = []homerow.Row{}

@@ -109,7 +109,99 @@ func TestPlaybackFollowsTheProfileLanguages(t *testing.T) {
 	e.expect(200, "PUT", prefs, e.plain.token, map[string]any{"audioLanguage": "fra", "subtitleLanguage": "fra"}, nil)
 	play("French audio, French subtitles, none forced", "fra", "", false)
 	e.expect(200, "PUT", prefs, e.plain.token, map[string]any{"audioLanguage": "deu", "subtitleLanguage": ""}, nil)
-	play("no German audio", "eng", "eng", true)
+	play("no German audio, so English audio, which German subtitles are none of", "eng", "", false)
+}
+
+// Every profile, kids too, keeps a subtitle mode: foreign until set, and
+// only always, foreign or never.
+func TestProfileSubtitleMode(t *testing.T) {
+	e := newEnv(t)
+	tok := e.plain.token
+	me := "/profiles/" + itoa(e.plain.account.ID)
+	var got struct{ SubtitleMode *string }
+	mode := func(what, want string) {
+		t.Helper()
+		if got.SubtitleMode == nil || *got.SubtitleMode != want {
+			t.Fatalf("%s: %v, want %s", what, got.SubtitleMode, want)
+		}
+	}
+	e.expect(200, "GET", me, tok, nil, &got)
+	mode("a new profile", "foreign")
+	e.expect(200, "PUT", me+"/preferences", tok, map[string]any{"subtitleMode": "never"}, &got)
+	mode("set", "never")
+	e.expect(200, "PUT", me+"/preferences", tok, map[string]any{"autoplay": false}, &got)
+	mode("absent keeps it", "never")
+	e.expect(200, "GET", me, tok, nil, &got)
+	mode("stored", "never")
+	for _, bad := range []any{"", "Always", "off", "forced", 1, true} {
+		e.expect(400, "PUT", me+"/preferences", tok, map[string]any{"subtitleMode": bad}, nil)
+	}
+	e.expect(200, "GET", me, tok, nil, &got)
+	mode("a refused value changed nothing", "never")
+
+	k := e.kid(e.plain, "Kid")
+	kp := "/profiles/" + itoa(k.Id) + "/preferences"
+	e.expect(200, "GET", "/profiles/"+itoa(k.Id), tok, nil, &got)
+	mode("a new kid", "foreign")
+	e.expect(200, "PUT", kp, tok, map[string]any{"subtitleMode": "always"}, &got)
+	mode("an adult sets a kid's", "always")
+	kid := e.kidDevice(e.plain, k.Id)
+	e.expect(200, "PUT", kp, kid, map[string]any{"subtitleMode": "never"}, &got)
+	mode("a kid sets their own", "never")
+	e.expect(403, "PUT", me+"/preferences", kid, map[string]any{"subtitleMode": "always"}, nil)
+}
+
+// startPlayback picks the subtitle by the playing profile's subtitle mode.
+func TestPlaybackFollowsTheSubtitleMode(t *testing.T) {
+	e := newEnv(t)
+	m, _ := e.playable()
+	e.langTracks(m)
+	k := e.kid(e.plain, "Kid")
+	prefs := "/profiles/" + itoa(k.Id) + "/preferences"
+	for _, c := range []struct {
+		mode, audio, subtitle string
+		forced                bool
+		want                  string // "" is none
+	}{
+		{"always", "", "eng", false, "eng"},
+		{"always", "fra", "eng", false, "eng"},
+		{"always", "fra", "fra", false, "fra"},
+		{"foreign", "", "eng", true, "eng"},
+		{"foreign", "fra", "eng", false, "eng"},
+		{"never", "", "eng", false, ""},
+		{"never", "fra", "eng", false, ""},
+	} {
+		e.expect(200, "PUT", prefs, e.plain.token, map[string]any{"subtitleMode": c.mode, "audioLanguage": c.audio, "subtitleLanguage": c.subtitle}, nil)
+		var st api.PlaybackStream
+		e.expect(201, "POST", "/playback/sessions", e.plain.token, map[string]any{"profileId": k.Id, "itemId": m, "snapshot": snapshot()}, &st)
+		if c.want == "" && len(st.Sidecars) != 0 ||
+			c.want != "" && (len(st.Sidecars) != 1 || *st.Sidecars[0].Language != c.want || st.Sidecars[0].Forced != c.forced) {
+			t.Errorf("%+v: sidecars %+v", c, st.Sidecars)
+		}
+	}
+}
+
+// A session of a profile that never shows subtitles keeps them off when the
+// viewer changes tracks without naming a subtitle.
+func TestSelectingTracksKeepsNeverOff(t *testing.T) {
+	e := newEnv(t)
+	m, _ := e.playable()
+	e.langTracks(m)
+	k := e.kid(e.plain, "Kid")
+	e.expect(200, "PUT", "/profiles/"+itoa(k.Id)+"/preferences", e.plain.token, map[string]any{"subtitleMode": "never"}, nil)
+	var st api.PlaybackStream
+	e.expect(201, "POST", "/playback/sessions", e.plain.token, map[string]any{"profileId": k.Id, "itemId": m, "snapshot": snapshot()}, &st)
+	var up api.PlaybackUpdate
+	e.expect(200, "PUT", "/playback/sessions/"+itoa(st.SessionId)+"/tracks", e.plain.token, map[string]any{}, &up)
+	if len(up.Stream.Sidecars) != 0 {
+		t.Fatalf("sidecars %+v", up.Stream.Sidecars)
+	}
+	e.expect(200, "PUT", "/profiles/"+itoa(k.Id)+"/preferences", e.plain.token, map[string]any{"subtitleMode": "foreign"}, nil)
+	e.expect(201, "POST", "/playback/sessions", e.plain.token, map[string]any{"profileId": k.Id, "itemId": m, "snapshot": snapshot()}, &st)
+	e.expect(200, "PUT", "/playback/sessions/"+itoa(st.SessionId)+"/tracks", e.plain.token, map[string]any{}, &up)
+	if len(up.Stream.Sidecars) != 1 || !up.Stream.Sidecars[0].Forced {
+		t.Fatalf("with the default mode the forced track stays: %+v", up.Stream.Sidecars)
+	}
 }
 
 // listTrackLanguages names every language of the library's audio and

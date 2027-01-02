@@ -2283,8 +2283,8 @@ export interface paths {
          *     picture beyond the display, then the higher bitrate. A copy holding
          *     audioTrackId or subtitleTrackId is taken outright. The session's
          *     mediaFileId names the file picked. A track the request leaves out
-         *     is picked by the playing profile's audioLanguage and
-         *     subtitleLanguage, as Account describes. An editionId of another item
+         *     is picked by the playing profile's audioLanguage,
+         *     subtitleLanguage and subtitleMode, as Account describes. An editionId of another item
          *     answers 404; an edition without files answers 409.
          *
          *     Only files on disk when the call is made are picked from, whatever
@@ -5762,10 +5762,66 @@ export interface components {
             creditsSkip?: components["schemas"]["SkipMode"];
             /** @description On getMe, listProfiles and the profile operations: every kind of Home row after continue_watching, each once, in the order getHome shows them, with whether it does. A kind the profile set nothing for, as one a later server adds, follows the rest, on, in getHome's default order; a new profile has every one on in that order. Set with setProfilePreferences. */
             homeRows?: components["schemas"]["HomeRowSetting"][];
-            /** @description The profile's default audio language; absent while blank, as for a new profile. Set with setProfilePreferences. A client that chooses the audio track itself, as for direct play, plays the first audio track in this language, compared ignoring case, when the file has one, else the file's default audio track; blank, the file's default. startPlayback, startStationPlayback, createDownload and resolveDownloads pick so when the request names no audio track. */
+            /** @description The profile's default audio language; absent while blank, as for a new profile. Set with setProfilePreferences. A client that chooses the audio track itself, as for direct play, plays the first audio track in this language, compared as subtitleMode describes, when the file has one, else the file's default audio track; blank, the file's default. startPlayback, startStationPlayback, createDownload and resolveDownloads pick so when the request names no audio track. */
             audioLanguage?: components["schemas"]["LanguageCode"];
-            /** @description The profile's default subtitle language; absent while blank, as for a new profile. Set with setProfilePreferences. A client that chooses subtitles itself, with it set: when the audio played is in another language, turns on the first subtitle track in this language that is not forced; when the audio is in this language, or its language is absent or und, turns on the first forced track in this language; and otherwise, or when there is no such track, leaves subtitles off. Languages compare ignoring case. Blank, it turns on only a forced track, one in the audio's language first. startPlayback and startStationPlayback pick so when the request names no subtitle track, and createDownload and resolveDownloads so for a bitmap track to burn in. selectPlaybackTracks does not: there, no subtitleTrackId leaves only a forced track. */
+            /** @description The profile's default subtitle language; absent while blank, as for a new profile. Set with setProfilePreferences. Blank, the subtitle language is the audioLanguage, and while that is blank too, the language of the audio played; subtitleMode says what follows. */
             subtitleLanguage?: components["schemas"]["LanguageCode"];
+            /**
+             * @description Always present. When the profile's players show subtitles;
+             *     foreign for a new profile. Set with setProfilePreferences, which
+             *     a client sends it with only to a server whose Health.features
+             *     lists subtitle-mode. A viewer's own choice of a subtitle track,
+             *     in the player, wins over it.
+             *
+             *     A client that picks subtitles itself, as for direct play, and
+             *     for a downloaded file, applies this rule when the viewer has
+             *     chosen no track; startPlayback and startStationPlayback do when
+             *     the request names no subtitleTrackId, and createDownload and
+             *     resolveDownloads do for a bitmap track to burn in. The
+             *     fixtures/subtitle-pick.json of the server's repository lists
+             *     cases every such client checks. The rule:
+             *
+             *     Tracks. A track is commentary when its title contains
+             *     "commentary", ignoring case; SDH when its title contains "sdh",
+             *     "hearing", "deaf" or "captions", or "cc" as a whole word,
+             *     ignoring case; forced when its forced is true. A commentary
+             *     track is never picked by the rule. A regular track is a
+             *     non-forced one that is not SDH. The audio's language is its
+             *     Track.language; blank or "und" is no language, and such audio
+             *     is untagged.
+             *
+             *     Languages. Two tags are one language when the text of each
+             *     before its first "-", ignoring case, stands for the same ISO
+             *     639-2/T three-letter code: a two-letter ISO 639-1 code stands
+             *     for its three-letter code (en for eng), an ISO 639-2/B code that
+             *     differs from its /T code stands for that (fre for fra, ger for
+             *     deu, chi for zho), and any other code stands for itself. So eng,
+             *     en and ENG are one language, as are fra, fr and fre, and pt-BR
+             *     and por. A blank tag is no language and matches none.
+             *
+             *     Steps, for a file's subtitle tracks in file order and the
+             *     language of the audio played, heard (none when the audio is
+             *     untagged):
+             *     1. Never: no subtitle.
+             *     2. named is true when subtitleLanguage or audioLanguage is set.
+             *        want is subtitleLanguage, else audioLanguage, when named;
+             *        otherwise heard (none when heard is none).
+             *     3. full is the first regular track in want; else the first SDH
+             *        non-forced track in want; else none.
+             *     4. forced is, when named, the first forced track in want, else
+             *        none; when not named, the first forced track in heard, else
+             *        the first forced track of any language, else none.
+             *     5. Always: full, else forced.
+             *     6. Foreign: when heard and want are both set and are not one
+             *        language, the speech is foreign and the subtitle is full,
+             *        else none; otherwise it is forced.
+             *
+             *     A track the viewer named that the file lacks is no subtitle.
+             *     selectPlaybackTracks with no subtitleTrackId applies the rule
+             *     as if named were false and the mode foreign, except that never
+             *     stays never.
+             */
+            subtitleMode?: components["schemas"]["SubtitleMode"];
             /** Format: date-time */
             revokedAt?: string;
             /** Format: date-time */
@@ -5802,6 +5858,8 @@ export interface components {
             audioLanguage?: string;
             /** @description Sets Account.subtitleLanguage; an empty string blanks it. The active profile's own, or an adult's for a kid of the household. */
             subtitleLanguage?: string;
+            /** @description Sets Account.subtitleMode. Sent only to a server whose Health.features lists subtitle-mode. The active profile's own, or an adult's for a kid of the household. */
+            subtitleMode?: components["schemas"]["SubtitleMode"];
         };
         /** @description A language as Track.language holds it, an ISO 639 code such as eng, or a tag such as pt-BR; listTrackLanguages lists those of the library. */
         LanguageCode: string;
@@ -5824,6 +5882,11 @@ export interface components {
          * @enum {string}
          */
         SkipMode: "button" | "auto" | "off";
+        /**
+         * @description When a player shows subtitles the viewer has not chosen, as Account.subtitleMode states: always shows the full track in the viewer's language, whatever the audio; foreign shows it only while the audio is in another language, and the forced track in the viewer's language while it is not; never shows none, a forced track included. Any other value is a bad_request.
+         * @enum {string}
+         */
+        SubtitleMode: "always" | "foreign" | "never";
         /**
          * @description The seconds one press of a skip control jumps. Any other value is a bad_request.
          * @enum {integer}
@@ -8113,7 +8176,7 @@ export interface components {
         };
         TrackSelection: {
             audioTrackId?: components["schemas"]["Id"];
-            /** @description Absent turns subtitles off, except a forced track. */
+            /** @description Absent turns subtitles off, except a forced track, and none for a profile whose subtitleMode is never. */
             subtitleTrackId?: components["schemas"]["Id"];
         };
         /**

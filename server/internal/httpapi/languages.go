@@ -34,11 +34,11 @@ func (s *Server) ListTrackLanguages(_ context.Context, _ api.ListTrackLanguagesR
 	return out, nil
 }
 
-// languages is sel with the track languages of profile a, which pick what
-// sel leaves out.
+// languages is sel with the track languages and subtitle mode of profile a,
+// which pick what sel leaves out.
 func languages(sel playback.Selection, a *account.Account) playback.Selection {
 	if a != nil {
-		sel.AudioLanguage, sel.SubtitleLanguage = a.AudioLanguage, a.SubtitleLanguage
+		sel.AudioLanguage, sel.SubtitleLanguage, sel.SubtitleMode = a.AudioLanguage, a.SubtitleLanguage, a.SubtitleMode
 	}
 	return sel
 }
