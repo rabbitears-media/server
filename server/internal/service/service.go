@@ -97,6 +97,7 @@ type Services struct {
 	Local        *LocalCheckService
 	UpNext       *UpNextService
 	Progress     *ProgressService
+	Dismiss      *DismissService
 	Home         *HomeService
 	Related      *RelatedService
 	Downloads    *DownloadService
@@ -212,6 +213,7 @@ func New(d *sql.DB) *Services {
 	s.Extensions = NewExtensionService(d, s.Webhooks)
 	s.Progress = NewProgressService(d, s.Playlists)
 	s.Progress.Events = events
+	s.Dismiss = NewDismissService(d, s.Progress, s.WatchStates)
 	playback.progress, playback.together, playback.playlists, playback.watch = s.Progress, watching, playlist.New(d), watchstate.New(d)
 	s.UpNext = NewUpNextService(item.New(d), collection.New(d), youtube.New(d), playlist.New(d), mediafile.New(d), s.Progress)
 	s.Home = NewHomeService(item.New(d), watchstate.New(d), youtube.New(d), mediafile.New(d), homerow.New(d), s.Occasions, s.Stations, s.Progress)

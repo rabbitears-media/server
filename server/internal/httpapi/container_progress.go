@@ -85,8 +85,12 @@ func toMove(in api.ContainerProgressInput) service.ProgressMove {
 	return service.ProgressMove{Index: in.Index, ItemID: in.ItemId, Restart: or(in.Restart, false), Skip: or(in.Skip, false)}
 }
 
-// clearProgress forgets the profile's progress through a container.
-func (s *Server) clearProgress(ctx context.Context, kind string, profileID, id uid.ID, at *time.Time) error {
+// clearProgress forgets the profile's progress through a container, and
+// with clearPosition the resume position of the item it was at.
+func (s *Server) clearProgress(ctx context.Context, kind string, profileID, id uid.ID, a item.Audience, at *time.Time, clearPosition *bool) error {
+	if or(clearPosition, false) {
+		return s.svc.Dismiss.EndRun(kind, profileID, id, a, progressAt(ctx, at))
+	}
 	if err := s.svc.Progress.Delete(kind, profileID, id, progressAt(ctx, at)); err != nil {
 		return err
 	}
@@ -158,10 +162,11 @@ func (s *Server) PutPlaylistProgress(ctx context.Context, r api.PutPlaylistProgr
 
 // DeletePlaylistProgress clears the profile's progress through a playlist.
 func (s *Server) DeletePlaylistProgress(ctx context.Context, r api.DeletePlaylistProgressRequestObject) (api.DeletePlaylistProgressResponseObject, error) {
-	if _, _, err := s.progressPlaylist(ctx, r.ProfileId, r.PlaylistId); err != nil {
+	a, _, err := s.progressPlaylist(ctx, r.ProfileId, r.PlaylistId)
+	if err != nil {
 		return nil, err
 	}
-	if err := s.clearProgress(ctx, progress.Playlist, r.ProfileId, r.PlaylistId, r.Params.At); err != nil {
+	if err := s.clearProgress(ctx, progress.Playlist, r.ProfileId, r.PlaylistId, a, r.Params.At, r.Params.ClearPosition); err != nil {
 		return nil, err
 	}
 	return api.DeletePlaylistProgress204Response{}, nil
@@ -196,10 +201,11 @@ func (s *Server) PutCollectionProgress(ctx context.Context, r api.PutCollectionP
 // DeleteCollectionProgress clears the profile's progress through a
 // collection.
 func (s *Server) DeleteCollectionProgress(ctx context.Context, r api.DeleteCollectionProgressRequestObject) (api.DeleteCollectionProgressResponseObject, error) {
-	if _, err := s.progressCollection(ctx, r.ProfileId, r.CollectionId); err != nil {
+	a, err := s.progressCollection(ctx, r.ProfileId, r.CollectionId)
+	if err != nil {
 		return nil, err
 	}
-	if err := s.clearProgress(ctx, progress.Collection, r.ProfileId, r.CollectionId, r.Params.At); err != nil {
+	if err := s.clearProgress(ctx, progress.Collection, r.ProfileId, r.CollectionId, a, r.Params.At, r.Params.ClearPosition); err != nil {
 		return nil, err
 	}
 	return api.DeleteCollectionProgress204Response{}, nil

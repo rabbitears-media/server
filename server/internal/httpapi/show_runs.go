@@ -92,10 +92,11 @@ func (s *Server) PutShowRun(ctx context.Context, r api.PutShowRunRequestObject) 
 
 // DeleteShowRun ends the profile's run of a show.
 func (s *Server) DeleteShowRun(ctx context.Context, r api.DeleteShowRunRequestObject) (api.DeleteShowRunResponseObject, error) {
-	if _, err := s.runShow(ctx, r.ProfileId, r.ShowId); err != nil {
+	a, err := s.runShow(ctx, r.ProfileId, r.ShowId)
+	if err != nil {
 		return nil, err
 	}
-	if err := s.clearProgress(ctx, progress.Show, r.ProfileId, r.ShowId, r.Params.At); err != nil {
+	if err := s.clearProgress(ctx, progress.Show, r.ProfileId, r.ShowId, a, r.Params.At, r.Params.ClearPosition); err != nil {
 		return nil, err
 	}
 	return api.DeleteShowRun204Response{}, nil

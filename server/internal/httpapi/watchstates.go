@@ -142,7 +142,7 @@ func (s *Server) DeleteWatchState(ctx context.Context, r api.DeleteWatchStateReq
 }
 
 // DismissWatchState takes an item out of progress, keeping whether it was
-// watched.
+// watched, and with endRuns ends the runs at it.
 func (s *Server) DismissWatchState(ctx context.Context, r api.DismissWatchStateRequestObject) (api.DismissWatchStateResponseObject, error) {
 	if err := s.watchable(ctx, r.ProfileId, r.ItemId); err != nil {
 		return nil, err
@@ -150,6 +150,16 @@ func (s *Server) DismissWatchState(ctx context.Context, r api.DismissWatchStateR
 	at := time.Now().UTC()
 	if v := watchedAt(ctx, r.Params.At); v != nil {
 		at = *v
+	}
+	if or(r.Params.EndRuns, false) {
+		who, err := s.profile(ctx, r.ProfileId)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.svc.Dismiss.EndRuns(r.ProfileId, r.ItemId, service.BrowseAudienceFor(who), at); err != nil {
+			return nil, err
+		}
+		return api.DismissWatchState204Response{}, nil
 	}
 	if err := s.svc.WatchStates.Repo().DismissAt(r.ProfileId, r.ItemId, at); err != nil {
 		return nil, err
