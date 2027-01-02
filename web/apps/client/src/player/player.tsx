@@ -5,7 +5,7 @@
 import type Hls from "hls.js";
 import { useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { NEXT_UP, WATCH_TOGETHER } from "@rabbit-ears/core/copy";
+import { NEXT_UP, SUBTITLE_MODES, WATCH_TOGETHER } from "@rabbit-ears/core/copy";
 import { ok, serverUrl, type Schemas } from "@rabbit-ears/core";
 import { epCode, epTitle, setAutoplay, title, type Item } from "@rabbit-ears/core/data";
 import { named } from "@rabbit-ears/core/editions";
@@ -146,7 +146,6 @@ interface Opt {
   key: string;
   lead?: string;
   name: string;
-  detail?: string;
   verdict?: string;
   green?: boolean;
   checked: boolean;
@@ -234,7 +233,6 @@ function OptMenu({
           {o.lead ? <span className="n">{o.lead}</span> : null}
           <span className="grow">
             <b>{o.name}</b>
-            {o.detail ? <span className="sub">{o.detail}</span> : null}
           </span>
           {o.verdict ? <span className={`verdict${o.green ? " ok" : ""}`}>{o.verdict}</span> : null}
         </button>,
@@ -514,7 +512,7 @@ export function Player({
   // The server may start a full track, as the profile's subtitle language picks one.
   const [sub, setSub] = useState(() => ({
     id: pb.stream.sidecars.find((s) => !s.forced)?.trackId,
-    off: false,
+    off: profile.subtitleMode === "never",
   }));
   const [open, setOpen] = useState<string>();
   const [playing, setPlaying] = useState(false);
@@ -569,7 +567,7 @@ export function Player({
     let adjusting = false;
     let level: Level | undefined;
     let subId = pb.stream.sidecars.find((s) => !s.forced)?.trackId;
-    let subOff = false;
+    let subOff = profile.subtitleMode === "never";
     let ended = false;
     let done = false;
     let open: string | undefined;
@@ -1471,8 +1469,7 @@ export function Player({
     { key: "off", name: "Off", checked: sub.off, on: () => ctl.current?.pickSub(undefined, true) },
     {
       key: "forced",
-      name: "Forced only",
-      detail: "Shows the forced track when another language is spoken",
+      name: SUBTITLE_MODES.foreign,
       checked: !sub.off && sub.id === undefined,
       on: () => ctl.current?.pickSub(undefined, false),
     },

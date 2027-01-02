@@ -329,7 +329,7 @@ describe("controls", () => {
 
   it("lists the subtitles and the length of the file in play", async () => {
     await subtitled(`/play/${uid(5)}`);
-    expect(opts("subs")).toEqual(["Off", "Forced only", "English"]);
+    expect(opts("subs")).toEqual(["Off", "For foreign speech", "English"]);
     fire("timeupdate");
     await until(() => document.querySelector(".seek")!.getAttribute("aria-valuemax") === "120");
   });
@@ -386,6 +386,12 @@ describe("controls", () => {
     } finally {
       Reflect.deleteProperty(HTMLMediaElement.prototype, "audioTracks");
     }
+  });
+
+  it("starts with Off chosen for a profile that never shows subtitles", async () => {
+    const never = acct(1, "Helga", "adult", { subtitleMode: "never" });
+    await subtitled(`/play/${uid(5)}`, [], { ...me(1), profiles: [never] });
+    expect(document.querySelector(".menu.subs .opt[aria-checked=true] b")?.textContent).toBe("Off");
   });
 
   it("keeps the audio track chosen at the start when a subtitle is picked", async () => {
@@ -445,7 +451,7 @@ describe("controls", () => {
     await subtitled(`/play/${uid(5)}`);
     const checked = () =>
       document.querySelector(".menu.subs .opt[aria-checked=true] b")?.textContent;
-    expect(checked()).toBe("Forced only");
+    expect(checked()).toBe("For foreign speech");
     key("c");
     await until(() => checked() === "English");
     await until(() => count(`PUT /playback/sessions/${uid(7)}/tracks`) === 1);
