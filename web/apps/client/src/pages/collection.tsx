@@ -8,6 +8,7 @@ import { artOf } from "@rabbit-ears/core/artwork";
 import { inProgress, title, watchStates } from "@rabbit-ears/core/data";
 import { movieSub, plural } from "@rabbit-ears/core/format";
 import { continues, getProgress, startHref, type Container } from "@rabbit-ears/core/progress";
+import { containerState, runVerb } from "@rabbit-ears/core/runs";
 import { Art, Icon } from "@rabbit-ears/web-ui";
 import { ActionRow, PlayLink, PlaySpan, ShuffleButton } from "../components/action-row";
 import { AddToPlaylist, AddToStation } from "../components/add-to-playlist";
@@ -61,10 +62,21 @@ export default function CollectionPage() {
   });
   const { c, movies, progress } = data;
   const ws = useMemo(() => new Map(data.ws.map((w) => [w.itemId, w])), [data.ws]);
-  // The row Play starts: where progress is, else the first movie with a file.
+  // The row its button starts: where progress is, else the first movie with a file, or with a
+  // part of it watched the first of those not watched.
   const resumes = continues(progress);
   const here = resumes ? movies.findIndex((m) => m.id === progress.itemId) : -1;
-  const target = here >= 0 ? here : movies.findIndex((m) => !m.unavailable);
+  const state = containerState(progress, { total: c.movieCount, unwatched: c.unwatchedCount });
+  const firstUnwatched =
+    state === "partly_watched"
+      ? movies.findIndex((m) => !m.unavailable && !ws.get(m.id)?.watched)
+      : -1;
+  const target =
+    here >= 0
+      ? here
+      : firstUnwatched >= 0
+        ? firstUnwatched
+        : movies.findIndex((m) => !m.unavailable);
   const to = movies[target];
   const first = movies.find((m) => !m.unavailable);
 
@@ -89,7 +101,7 @@ export default function CollectionPage() {
                     0,
                     inProgress(ws.get(to.id)) ? ws.get(to.id)!.editionId : undefined,
                   )}
-                  label={resumes ? "Resume" : "Play"}
+                  label={runVerb(state) ?? "Play"}
                   together={tg}
                 />
               )

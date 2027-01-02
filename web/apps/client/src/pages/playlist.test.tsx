@@ -120,7 +120,7 @@ describe("a long playlist", () => {
 });
 
 describe("a movies playlist", () => {
-  it("shows its name, count and length, its entries in order, and Play at the first", async () => {
+  it("shows its name, count and length, its entries in order, and Start at the first", async () => {
     open();
     expect(await screen.findByRole("heading", { level: 1, name: "Date night" })).toBeTruthy();
     expect(document.querySelector(".meta")!.textContent).toBe("3 movies8m");
@@ -130,13 +130,35 @@ describe("a movies playlist", () => {
       ["Dune", "Messiah", "Heat"],
     );
     expect([...list.querySelectorAll(".tr .n")].map((n) => n.textContent)).toEqual(["1", "2", "3"]);
-    const play = screen.getByRole("link", { name: "Play" });
+    const play = screen.getByRole("link", { name: "Start" });
     expect(play.getAttribute("href")).toBe(`/play/${uid(30)}?playlist=${L}&n=0`);
     expect(document.querySelector(".span1")!.textContent).toBe("1 of 3 · Dune");
     expect(document.querySelector(".qrow.cur")).toBeNull();
     expect(screen.getByRole("link", { name: "Playlists" }).getAttribute("href")).toBe(
       "/movies?view=playlists",
     );
+  });
+});
+
+describe("a playlist with no run", () => {
+  it("says Rewatch from the first row once every row is watched", async () => {
+    open({ [`GET ${P}/playlists/${L}`]: pl({ unwatchedCount: 0, watchStep: 100 }) });
+    const play = await screen.findByRole("link", { name: "Rewatch" });
+    expect(play.getAttribute("href")).toBe(`/play/${uid(30)}?playlist=${L}&n=0`);
+    expect(document.querySelector(".span1")!.textContent).toBe("1 of 3 · Dune");
+  });
+
+  it("says Continue at the first row not watched when some are", async () => {
+    open({
+      [`GET ${P}/playlists/${L}`]: pl({ unwatchedCount: 1, watchStep: 70 }),
+      [`GET ${P}/watch-state`]: page([
+        { itemId: uid(30), profileId: uid(1), watched: true, positionMs: 0 },
+        { itemId: uid(31), profileId: uid(1), watched: true, positionMs: 0 },
+      ]),
+    });
+    const play = await screen.findByRole("link", { name: "Continue" });
+    expect(play.getAttribute("href")).toBe(`/play/${uid(32)}?playlist=${L}&n=2`);
+    expect(document.querySelector(".span1")!.textContent).toBe("3 of 3 · Heat");
   });
 });
 
@@ -150,7 +172,7 @@ describe("a playlist with progress", () => {
 
   it("resumes at the current row by index, and marks it", async () => {
     withProgress();
-    const play = await screen.findByRole("link", { name: "Resume" });
+    const play = await screen.findByRole("link", { name: "Continue" });
     expect(play.getAttribute("href")).toBe(`/play/${uid(31)}?playlist=${L}&n=1`);
     expect(document.querySelector(".actions .span1")!.textContent).toBe("2 of 3 · Messiah");
     const list = [...document.querySelectorAll(".tracks .qrow")];
@@ -165,7 +187,7 @@ describe("a playlist with progress", () => {
 
   it("plays from the start once progress is complete", async () => {
     withProgress({ [`GET ${P}/playlists/${L}/progress`]: prog({ status: "complete" }) });
-    const play = await screen.findByRole("link", { name: "Play" });
+    const play = await screen.findByRole("link", { name: "Start" });
     expect(play.getAttribute("href")).toBe(`/play/${uid(30)}?playlist=${L}&n=0`);
     expect(document.querySelector(".qrow.cur")).toBeNull();
   });
@@ -174,7 +196,7 @@ describe("a playlist with progress", () => {
     withProgress({
       [`GET ${P}/playlists/${L}/progress`]: prog({ index: 0, itemId: uid(32), entryId: uid(12) }),
     });
-    const play = await screen.findByRole("link", { name: "Resume" });
+    const play = await screen.findByRole("link", { name: "Continue" });
     expect(play.getAttribute("href")).toBe(`/play/${uid(32)}?playlist=${L}&n=2`);
   });
 
@@ -185,7 +207,7 @@ describe("a playlist with progress", () => {
     expect(menuLabels()).toEqual([
       "Start over",
       "Skip to next",
-      "Clear progress",
+      "Dismiss",
       "Watch Together",
       "Add to playlist",
       "Add to station",
@@ -209,7 +231,7 @@ describe("a playlist with progress", () => {
     ]);
   });
 
-  it("skips to the next row and clears progress, reading the page again after each", async () => {
+  it("skips to the next row and dismisses the run, reading the page again after each", async () => {
     let cleared = false;
     withProgress({
       [`GET ${P}/playlists/${L}/progress`]: () =>
@@ -228,9 +250,12 @@ describe("a playlist with progress", () => {
       skip: true,
     });
     await more(u);
-    await u.click(screen.getByRole("menuitem", { name: "Clear progress" }));
-    expect(await screen.findByRole("link", { name: "Play" })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Resume" })).toBeNull();
+    await u.click(screen.getByRole("menuitem", { name: "Dismiss" }));
+    expect(await screen.findByRole("link", { name: "Start" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Continue" })).toBeNull();
+    expect(calls.find((c) => c.key === `DELETE ${P}/playlists/${L}/progress`)!.query).toBe(
+      "?clearPosition=true",
+    );
   });
 });
 
@@ -520,7 +545,7 @@ describe("a playlist's entries", () => {
   });
 
   it("shows a container entry as one row and plays the play order from its first row", async () => {
-    const tv = pl({ kind: "tv", itemCount: 13 });
+    const tv = pl({ kind: "tv", itemCount: 13, unwatchedCount: 13 });
     open(
       {
         [`GET ${P}/playlists/${L}`]: tv,
@@ -553,7 +578,7 @@ describe("a playlist's entries", () => {
     expect(document.querySelector(".meta")!.textContent).toBe("13 episodes8m");
     expect(document.querySelectorAll(".qrow").length).toBe(2);
     // Two entries over two rows number each; a container's twelve would not.
-    expect((await screen.findByRole("link", { name: "Play" })).getAttribute("href")).toBe(
+    expect((await screen.findByRole("link", { name: "Start" })).getAttribute("href")).toBe(
       `/play/${uid(21)}?playlist=${L}&n=0`,
     );
     const u = userEvent.setup();
@@ -598,19 +623,14 @@ describe("what is read-only", () => {
 
   it("lets a kid read, say who shared it and play, but not edit, add or own", async () => {
     kid();
-    expect(await screen.findByRole("link", { name: "Resume" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Continue" })).toBeTruthy();
     expect(document.querySelector(".meta")!.textContent).toBe("3 movies8mShared by Helga");
     expect(screen.queryByRole("button", { name: /^Remove / })).toBeNull();
     expect(screen.queryByText("Drag a row to reorder.")).toBeNull();
     expect(document.querySelector(".qrow")!.hasAttribute("draggable")).toBe(false);
     const u = userEvent.setup();
     await more(u);
-    expect(menuLabels()).toEqual([
-      "Start over",
-      "Skip to next",
-      "Clear progress",
-      "Watch Together",
-    ]);
+    expect(menuLabels()).toEqual(["Start over", "Skip to next", "Dismiss", "Watch Together"]);
   });
 
   it("offers a profile with read access no edits and none of the owner’s rows", async () => {

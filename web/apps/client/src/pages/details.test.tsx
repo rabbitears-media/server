@@ -914,7 +914,7 @@ describe("collection page", () => {
     item(62, "movie", { parsedTitle: "Two", unavailable: true }),
     item(63, "movie", { parsedTitle: "Three" }),
   ];
-  const open = (extra: Record<string, unknown> = {}) =>
+  const open = (extra: Record<string, unknown> & { collection?: object } = {}) =>
     renderApp(
       `/collection/${C}`,
       shell({
@@ -925,6 +925,7 @@ describe("collection page", () => {
           movieCount: 3,
           unwatchedCount: 3,
           inProgress: false,
+          ...extra.collection,
         },
         [`GET /collections/${C}/movies`]: page(films),
         [`GET ${P}/watch-state`]: page([]),
@@ -938,15 +939,15 @@ describe("collection page", () => {
 
   it("keeps its data when a refetch answers the same", async () => {
     const { client } = open({ [`GET ${P}/watch-state`]: page([ws(61, { watched: true })]) });
-    await screen.findByRole("link", { name: "Play" });
+    await screen.findByRole("link", { name: "Start" });
     expect(await keptAcrossRefetch(client, ["collection", C])).toBe(true);
   });
 
-  it("lists its movies in order and plays the first with a file", async () => {
+  it("lists its movies in order and starts at the first with a file", async () => {
     open();
     expect(await screen.findByRole("heading", { level: 1, name: "Trilogy" })).toBeTruthy();
     expect(screen.getByText("3 movies")).toBeTruthy();
-    expect(hrefOf("Play")).toBe(`/play/${uid(61)}?collection=${C}`);
+    expect(hrefOf("Start")).toBe(`/play/${uid(61)}?collection=${C}`);
     expect(screen.getByText("1 of 3").closest(".span1")!.textContent).toBe("1 of 3 · One");
     const rows = within(screen.getByRole("region", { name: "Movies" })).getAllByRole("button");
     expect(rows.map((r) => r.querySelector(".n")!.textContent)).toEqual(["1", "2", "3"]);
@@ -955,7 +956,24 @@ describe("collection page", () => {
     ]);
   });
 
-  it("continues where its progress is, and offers Start over, Skip to next and Clear", async () => {
+  it("continues at the first movie not watched with some watched and no run, and rewatches with all", async () => {
+    open({
+      collection: { unwatchedCount: 1 },
+      [`GET ${P}/watch-state`]: page([ws(61, { watched: true })]),
+    });
+    expect(await screen.findByRole("link", { name: "Continue" })).toBeTruthy();
+    expect(hrefOf("Continue")).toBe(`/play/${uid(63)}?collection=${C}`);
+    expect(screen.getByText("3 of 3").closest(".span1")!.textContent).toBe("3 of 3 · Three");
+    cleanup();
+    open({
+      collection: { unwatchedCount: 0 },
+      [`GET ${P}/watch-state`]: page([ws(61, { watched: true }), ws(63, { watched: true })]),
+    });
+    expect(await screen.findByRole("link", { name: "Rewatch" })).toBeTruthy();
+    expect(hrefOf("Rewatch")).toBe(`/play/${uid(61)}?collection=${C}`);
+  });
+
+  it("continues where its progress is, and offers Start over, Skip to next and Dismiss", async () => {
     const u = userEvent.setup();
     open({
       [`GET ${P}/collections/${C}/progress`]: {
@@ -968,13 +986,13 @@ describe("collection page", () => {
       [`PUT ${P}/collections/${C}/progress`]: {},
       [`DELETE ${P}/collections/${C}/progress`]: none,
     });
-    expect(await screen.findByRole("link", { name: "Resume" })).toBeTruthy();
-    expect(hrefOf("Resume")).toBe(`/play/${uid(63)}?collection=${C}`);
+    expect(await screen.findByRole("link", { name: "Continue" })).toBeTruthy();
+    expect(hrefOf("Continue")).toBe(`/play/${uid(63)}?collection=${C}`);
     expect(screen.getByText("3 of 3").closest(".span1")!.textContent).toBe("3 of 3 · Three");
     const rows = within(screen.getByRole("region", { name: "Movies" })).getAllByRole("listitem");
     expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual([null, null, "true"]);
     const menu = await openMore(u);
-    expect(labels(menu).slice(0, 3)).toEqual(["Start over", "Skip to next", "Clear progress"]);
+    expect(labels(menu).slice(0, 3)).toEqual(["Start over", "Skip to next", "Dismiss"]);
     const count = (key: string) => calls.filter((c) => c.key === key).length;
     const [meReads, collectionReads] = [count("GET /me"), count(`GET /collections/${C}`)];
     await u.click(within(menu).getByRole("menuitem", { name: "Skip to next" }));
@@ -989,6 +1007,30 @@ describe("collection page", () => {
     await u.click(await screen.findByRole("button", { name: "More" }));
     await u.click(screen.getByRole("menuitem", { name: "Start over" }));
     await waitFor(() => expect(here()).toBe(`/play/${uid(61)}?collection=${C}&pos=0`));
+  });
+
+  it("dismisses the run, clearing its movie's position, and reads Home's rows again", async () => {
+    const u = userEvent.setup();
+    open({
+      [`GET ${P}/collections/${C}/progress`]: {
+        collectionId: C,
+        status: "next",
+        index: 2,
+        count: 3,
+        itemId: uid(63),
+      },
+      [`DELETE ${P}/collections/${C}/progress`]: none,
+    });
+    const menu = await openMore(u);
+    await u.click(within(menu).getByRole("menuitem", { name: "Dismiss" }));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.key === `DELETE ${P}/collections/${C}/progress`)).toHaveLength(
+        1,
+      ),
+    );
+    expect(calls.find((c) => c.key === `DELETE ${P}/collections/${C}/progress`)!.query).toBe(
+      "?clearPosition=true",
+    );
   });
 
   it("adds the collection as one entry", async () => {

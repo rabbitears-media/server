@@ -1,7 +1,7 @@
 // A run, a profile's place in a show, playlist or collection: the verb its container's button
 // says, and what ends it.
-import { ok, type Schemas } from "./api";
-import type { ViewerCtx } from "./data";
+import { ok, paged, type Schemas } from "./api";
+import { watchStates, type ViewerCtx } from "./data";
 import { CONTINUE, REWATCH, START } from "./copy";
 import { continues, type Progress } from "./progress";
 
@@ -48,3 +48,30 @@ export const endShowRun = (ctx: ViewerCtx, showId: string, clearPosition = false
       },
     }),
   );
+
+/**
+ * The index of the first row of the playlist's play order whose item is not watched, 0 when every
+ * one is; a YouTube video's mark is the video's own.
+ */
+export async function firstUnwatchedRow(ctx: ViewerCtx, playlistId: string) {
+  const path = { profileId: ctx.profile.id, playlistId };
+  const rows = await paged((offset) =>
+    ok(
+      ctx.api.GET("/profiles/{profileId}/playlists/{playlistId}/play-order", {
+        params: { path, query: { limit: 200, offset } },
+      }),
+    ),
+  );
+  const states = await watchStates(ctx, {
+    itemIds: rows.filter((r) => !r.video).map((r) => r.itemId),
+  });
+  const watched = new Set(
+    rows
+      .filter((r) => (r.video ? r.video.watched : states.get(r.itemId)?.watched))
+      .map((r) => r.itemId),
+  );
+  return firstUnwatched(
+    rows.map((r) => r.itemId),
+    watched,
+  );
+}

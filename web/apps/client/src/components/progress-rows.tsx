@@ -1,5 +1,5 @@
 // A collection's progress section of More: Start over plays the first row from its start in a new
-// run, Skip to next moves past the current row, Clear progress forgets the place.
+// run, Skip to next moves past the current row, Dismiss ends the run and forgets the position.
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -9,6 +9,7 @@ import {
   type Container,
   type Progress,
 } from "@rabbit-ears/core/progress";
+import { DISMISS } from "@rabbit-ears/core/copy";
 import { MenuItem } from "@rabbit-ears/web-ui";
 import { useSession } from "../session";
 
@@ -62,11 +63,11 @@ export function ProgressRows({
       ) : null}
       <MenuItem
         onSelect={async () => {
-          await clearProgress(session, container);
+          await clearProgress(session, container, true);
           await refresh();
         }}
       >
-        Clear progress
+        {DISMISS}
       </MenuItem>
     </>
   );

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { API_BASE, createApi } from "./api";
 import { calls, mockFetch, none } from "./test-support";
-import { containerState, endShowRun, firstUnwatched, runVerb } from "./runs";
+import { containerState, endShowRun, firstUnwatched, firstUnwatchedRow, runVerb } from "./runs";
 import type { Progress } from "./progress";
 
 const progress = (status: Progress["status"]): Progress => ({
@@ -73,5 +73,40 @@ describe("endShowRun", () => {
     await endShowRun(ctx(), "s1", true);
     await endShowRun(ctx(), "s1");
     expect(calls.map((c) => c.query)).toEqual(["?clearPosition=true", ""]);
+  });
+});
+
+describe("firstUnwatchedRow", () => {
+  const P = "/profiles/p1";
+  const row = (itemId: string, extra = {}) => ({
+    entryId: `e-${itemId}`,
+    itemId,
+    kind: "movie",
+    ...extra,
+  });
+  const ctx = (rows: unknown[], states: unknown[]) => ({
+    api: createApi({
+      baseUrl: `http://x${API_BASE}`,
+      fetch: mockFetch({
+        [`GET ${P}/playlists/l1/play-order`]: { items: rows },
+        [`GET ${P}/watch-state`]: { items: states },
+      }),
+    }),
+    profile: { id: "p1" },
+  });
+
+  it("is the first row of the play order whose item is not watched", async () => {
+    const rows = [row("a"), row("b"), row("c")];
+    const states = [
+      { itemId: "a", watched: true },
+      { itemId: "b", watched: false, positionMs: 5 },
+    ];
+    expect(await firstUnwatchedRow(ctx(rows, states), "l1")).toBe(1);
+  });
+
+  it("reads a YouTube video's mark from the video, and skips to the next unwatched", async () => {
+    const video = (watched: boolean) => ({ video: { watched } });
+    const rows = [row("a", video(true)), row("b", video(true)), row("c", video(false))];
+    expect(await firstUnwatchedRow(ctx(rows, []), "l1")).toBe(2);
   });
 });

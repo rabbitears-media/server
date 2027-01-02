@@ -5,7 +5,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { MARK_UNWATCHED, MARK_WATCHED } from "@rabbit-ears/core/copy";
+import { DISMISS, MARK_UNWATCHED, MARK_WATCHED } from "@rabbit-ears/core/copy";
 import { ApiError, ok } from "@rabbit-ears/core";
 import { join, minutes } from "@rabbit-ears/core/format";
 import {
@@ -25,6 +25,7 @@ import {
   type PlaylistProgress,
 } from "@rabbit-ears/core/progress";
 import type { Rules } from "@rabbit-ears/core/rules";
+import { containerState, firstUnwatchedRow, runVerb } from "@rabbit-ears/core/runs";
 import { startRun } from "@rabbit-ears/core/shuffle-run";
 import { markWatched } from "@rabbit-ears/core/watched";
 import { ErrorLine, Icon, Menu, MenuItem, MenuRule, toast, messageOf } from "@rabbit-ears/web-ui";
@@ -60,11 +61,12 @@ export default function PlaylistPage() {
     queryKey: ["playlist", playlistId],
     queryFn: async () => {
       const pl = await ok(api.GET("/profiles/{profileId}/playlists/{playlistId}", p));
-      const progress =
-        pl.kind === "music"
-          ? undefined
-          : await getProgress(session, container).catch(() => undefined);
-      return { pl, progress };
+      if (pl.kind === "music") return { pl };
+      const progress = await getProgress(session, container).catch(() => undefined);
+      const state = containerState(progress, { total: pl.itemCount, unwatched: pl.unwatchedCount });
+      // With no run and some of it watched, it goes on at the first row not watched.
+      const unwatchedAt = state === "partly_watched" ? await firstUnwatchedRow(session, pl.id) : 0;
+      return { pl, progress, state, unwatchedAt };
     },
     meta: {
       live: ["playlist"],
@@ -76,7 +78,7 @@ export default function PlaylistPage() {
             : playlistWatch(qc, playlistId),
     },
   });
-  const { pl } = data;
+  const { pl, state, unwatchedAt = 0 } = data;
   const { order } = usePlaylistEntries(playlistId);
   const edits = useEntryEdits(playlistId);
   const [dialog, setDialog] = useState<Dialogs>();
@@ -88,8 +90,8 @@ export default function PlaylistPage() {
     : undefined;
   const owner = pl.access === "owner";
   const adult = profile.kind === "adult";
-  // The row Play starts: where progress is, else the first.
-  const target = Math.max(progress ? currentRow(order, progress) : -1, 0);
+  // The row its button starts: where progress is, else the first, or the first unwatched.
+  const target = Math.max(progress ? currentRow(order, progress) : unwatchedAt, 0);
   const to = order[target];
   const tg = useWatchTogether(!music && to ? to.itemId : undefined);
 
@@ -109,7 +111,7 @@ export default function PlaylistPage() {
     }
   };
 
-  const playLabel = progress ? "Resume" : "Play";
+  const playLabel = runVerb(state) ?? "Play";
   const play = music ? (
     <button className="btn p" type="button" onClick={() => order.length && start(0)}>
       <Icon name="play-filled" size={16} />
@@ -204,11 +206,11 @@ export default function PlaylistPage() {
         ) : null}
         <MenuItem
           onSelect={async () => {
-            await clearProgress(session, container);
-            await refresh();
+            await clearProgress(session, container, true);
+            await Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["home"] })]);
           }}
         >
-          Clear progress
+          {DISMISS}
         </MenuItem>
       </>,
     );
