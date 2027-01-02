@@ -53,7 +53,7 @@ func (s *Server) PutWatchState(ctx context.Context, r api.PutWatchStateRequestOb
 	}
 	pos := or(r.Body.PositionMs, 0)
 	playing := r.Body.EditionId != nil && r.Body.PositionMs != nil
-	runs := service.RunChange{Starts: playing && !r.Body.Watched && pos >= watchstate.MinResumeMs,
+	runs := service.RunChange{Starts: playing && !r.Body.Watched && pos >= watchstate.MinResumeMs, Local: playing,
 		Passes: !playing && r.Body.Watched && pos < watchstate.MinResumeMs}
 	if _, err := s.svc.WatchStates.Save(r.ProfileId, r.ItemId, watchedAt(ctx, r.Body.At), watchstate.Play{}, runs, func(w *watchstate.State) {
 		w.Mark(r.Body.Watched, pos)
@@ -161,7 +161,7 @@ func (s *Server) DismissWatchState(ctx context.Context, r api.DismissWatchStateR
 		if err != nil {
 			return nil, err
 		}
-		if err := s.svc.Dismiss.EndRuns(r.ProfileId, r.ItemId, service.BrowseAudienceFor(who), at); err != nil {
+		if err := s.svc.Dismiss.EndRuns(who, r.ItemId, at); err != nil {
 			return nil, err
 		}
 		return api.DismissWatchState204Response{}, nil

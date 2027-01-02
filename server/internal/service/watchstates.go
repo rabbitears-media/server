@@ -21,6 +21,13 @@ func (s *WatchStateService) Save(accountID, itemID uid.ID, at *time.Time, play w
 	var w *watchstate.State
 	var tell bool
 	err := s.progress.inTx(func(tx *ProgressService) error {
+		if runs.Local {
+			was, err := tx.watch.Get(accountID, itemID)
+			if err != nil && !errors.Is(err, db.ErrNotFound) {
+				return err
+			}
+			runs.Starts = runs.Starts && !goesOn(was, asOf(at))
+		}
 		var err error
 		w, tell, err = saveIn(tx.watch, accountID, itemID, at, play, change)
 		if err != nil || superseded(w, at) {
@@ -98,7 +105,7 @@ func (s *WatchStateService) RecordPlay(accountID, itemID uid.ID, editionID *uid.
 		if it, err := tx.items.Get(itemID); err != nil || it.Kind == item.Song {
 			return err
 		}
-		return tx.change(accountID, itemID, RunChange{Starts: was == nil || !was.Watched, Passes: true}, watchstate.Play{}, at)
+		return tx.change(accountID, itemID, RunChange{Starts: (was == nil || !was.Watched) && !goesOn(was, at), Passes: true}, watchstate.Play{}, at)
 	})
 	if err != nil {
 		return nil, err

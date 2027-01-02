@@ -14,8 +14,22 @@ import (
 // RunChange is what a change of an item's watch state does to the profile's
 // runs. Starts is playing it, an episode unwatched when that began: its
 // show's run goes to it. Passes is finishing it or marking it watched:
-// every run at it moves on.
-type RunChange struct{ Starts, Passes bool }
+// every run at it moves on. Local is a play the server does not stream,
+// known only by what it reports: Starts is then of its first report alone,
+// so a run ended while it plays stays ended.
+type RunChange struct{ Starts, Passes, Local bool }
+
+// localGap is how long after the last report of a local play the next one
+// is another play: clients report every 10 s.
+const localGap = 30 * time.Second
+
+// goesOn reports whether a local play's report as of instant at goes on
+// from was, the state before it, nil for none: reported within localGap,
+// at a position or dismissed since.
+func goesOn(was *watchstate.State, at time.Time) bool {
+	return was != nil && was.LastPlayedAt != nil && at.Sub(*was.LastPlayedAt) <= localGap &&
+		(was.PositionMs > 0 || was.ChangedAt.After(*was.LastPlayedAt))
+}
 
 // change does to the profile's runs what c says of the item, started before
 // it is finished.

@@ -90,6 +90,9 @@ type liveSession struct {
 	// startsRun is whether playing it is yet to start its show's run: an
 	// episode the profile had not watched when the session opened.
 	startsRun bool
+	// passedRuns is whether its latest report was at the end, which moved
+	// the runs at its item on.
+	passedRuns bool
 }
 
 // NewPlaybackService returns a PlaybackService over the repositories and engine.
@@ -146,6 +149,25 @@ func (p *PlaybackService) RunStarted(id uid.ID) {
 	defer p.mu.Unlock()
 	if l, ok := p.live[id]; ok {
 		l.startsRun = false
+	}
+}
+
+// PassesRuns reports whether a report at the end, or short of it, moves the
+// runs at the session's item on: the first at the end does, wherever the
+// position was before it.
+func (p *PlaybackService) PassesRuns(id uid.ID, end bool) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	l, ok := p.live[id]
+	return end && (!ok || !l.passedRuns)
+}
+
+// Reported keeps whether the session's latest report was at the end.
+func (p *PlaybackService) Reported(id uid.ID, end bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if l, ok := p.live[id]; ok {
+		l.passedRuns = end
 	}
 }
 
@@ -335,7 +357,8 @@ func (p *PlaybackService) Open(o PlaybackStart) (*session.Session, error) {
 	if err := p.Start(s, o.Snapshot, o.Selection); err != nil {
 		return nil, err
 	}
-	if o.Item.Kind == item.Episode && (w == nil || !w.Watched) {
+	// With ShowID the run is there already, and one ended since stays ended.
+	if o.ShowID == nil && o.Item.Kind == item.Episode && (w == nil || !w.Watched) {
 		p.mu.Lock()
 		if l, ok := p.live[s.ID]; ok {
 			l.startsRun = true

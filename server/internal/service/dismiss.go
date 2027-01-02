@@ -43,16 +43,21 @@ func (s *DismissService) inTx(fn func(*ProgressService) error) error {
 }
 
 // EndRuns clears the profile's resume position of the item and ends every
-// run, of a show, playlist or collection, whose current item it is for the
-// audience, as of instant at. A run or state that changed later stays; an
+// run, of a show, playlist or collection, whose current item it is, as of
+// instant at. A run or state that changed later stays; an
 // item with no state is not an error. Watched marks, play counts and last
 // plays never change. It tells the profile's clients of each change once
 // all of them commit.
-func (s *DismissService) EndRuns(accountID, itemID uid.ID, a item.Audience, at time.Time) error {
+func (s *DismissService) EndRuns(who *account.Account, itemID uid.ID, at time.Time) error {
+	accountID := who.ID
 	var ended []endedRun
 	var cleared bool
 	err := s.inTx(func(ps *ProgressService) error {
 		for _, kind := range []string{progress.Show, progress.Playlist, progress.Collection} {
+			a := BrowseAudienceFor(who)
+			if kind == progress.Show {
+				a = AudienceFor(who)
+			}
 			views, err := ps.List(kind, accountID, a)
 			if err != nil {
 				return err
