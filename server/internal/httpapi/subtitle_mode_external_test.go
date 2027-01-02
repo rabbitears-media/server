@@ -22,7 +22,7 @@ func TestExternalForcedSubtitleStartsForForeignMode(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Dir(base), 0o750))
 	plain := filepath.Join(t.TempDir(), "plain.mp4")
 	fixtureCopy(t, "h264-high41.mp4", plain)
-	if out, err := exec.Command("ffmpeg", "-v", "error", "-i", plain, "-c", "copy", "-metadata:s:a:0", "language=eng", base+".mp4").CombinedOutput(); err != nil {
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-i", plain, "-c", "copy", "-metadata:s:a:0", "language=eng", base+".mp4").CombinedOutput(); err != nil { //nolint:gosec // test temp paths
 		t.Fatalf("%v: %s", err, out)
 	}
 	must(t, os.WriteFile(base+".en.forced.srt", []byte("1\n00:00:00,500 --> 00:00:02,000\nHola.\n"), 0o600))
