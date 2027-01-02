@@ -41,7 +41,7 @@ async function running(request: APIRequestContext, watched: number) {
     data: { episodeId: current.id },
   });
   expect(moved.ok()).toBeTruthy();
-  return { show, current, reset, headers, profile };
+  return { show, current, episodes, reset, headers, profile };
 }
 
 test("Dismissing Signal Hour from Home takes it out of both rows, and its button says Start again", async ({
@@ -97,6 +97,53 @@ test("Dismissing a show with an active run from its page ends the run, and its b
     ).toHaveCount(0);
     const state = await request.get(`${profile}/watch-state/${current.id}`, { headers });
     expect((await state.json()).positionMs).toBe(0);
+  } finally {
+    await reset();
+  }
+});
+
+test("Rewatching a watched show: marking the episode watched brings up the next, and dismissing that ends it", async ({
+  page,
+  request,
+}) => {
+  const { show, current, episodes, reset, headers, profile } = await running(request, 0);
+  try {
+    for (const e of episodes)
+      await request.put(`${profile}/watch-state/${e.id}`, {
+        headers,
+        data: { watched: true, positionMs: 0 },
+      });
+    await request.put(`${profile}/watch-state/${current.id}`, {
+      headers,
+      data: { watched: true, positionMs: 6_000 },
+    });
+    await request.put(`${profile}/shows/${show.id}/run`, {
+      headers,
+      data: { episodeId: current.id },
+    });
+    await signIn(page);
+    await expect(
+      page.locator(".hero-tile").getByRole("heading", { name: "Signal Hour" }),
+    ).toBeVisible();
+
+    await page.goto(`/episode/${current.id}`);
+    await page.getByRole("button", { name: "Mark as watched" }).click();
+    await expect(page.getByRole("button", { name: "Mark as unwatched" })).toBeVisible();
+
+    await page.goto("/");
+    const tile = page
+      .getByRole("region", { name: "Next up" })
+      .getByRole("link", { name: /Signal Hour, S1 E2/ });
+    await expect(tile).toBeVisible();
+    await tile.hover();
+    await page.getByRole("button", { name: "More for Signal Hour" }).click();
+    await page.getByRole("menuitem", { name: "Dismiss" }).click();
+    await expect(tile).toHaveCount(0);
+
+    await page.goto(`/show/${show.id}`);
+    await expect(
+      page.getByRole("main").getByRole("link", { name: "Rewatch", exact: true }),
+    ).toBeVisible();
   } finally {
     await reset();
   }
