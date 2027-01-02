@@ -10817,12 +10817,16 @@ components:
       required: [id, streamIndex, kind, codec, isDefault, forced, isForced]
       properties:
         id: { $ref: "#/components/schemas/Id" }
-        streamIndex: { type: integer }
+        streamIndex:
+          type: integer
+          description: |
+            Orders a file's tracks. A subtitle file beside the video has
+            10000 or more, and is no stream of the video.
         kind: { $ref: "#/components/schemas/TrackKind" }
         codec: { type: string }
         profile: { type: string }
         level: { type: integer }
-        language: { type: string, description: ISO 639-2 code as probed. }
+        language: { type: string, description: "ISO 639-2 code as probed, or as a subtitle file's name gives it." }
         title: { type: string }
         isDefault: { type: boolean }
         forced: { type: boolean }

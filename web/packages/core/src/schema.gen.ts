@@ -7004,12 +7004,16 @@ export interface components {
         HdrFormat: "hdr10" | "hdr10plus" | "dolby_vision" | "hlg";
         Track: {
             id: components["schemas"]["Id"];
+            /**
+             * @description Orders a file's tracks. A subtitle file beside the video has
+             *     10000 or more, and is no stream of the video.
+             */
             streamIndex: number;
             kind: components["schemas"]["TrackKind"];
             codec: string;
             profile?: string;
             level?: number;
-            /** @description ISO 639-2 code as probed. */
+            /** @description ISO 639-2 code as probed, or as a subtitle file's name gives it. */
             language?: string;
             title?: string;
             isDefault: boolean;
