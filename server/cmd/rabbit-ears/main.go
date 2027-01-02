@@ -539,6 +539,10 @@ func run() error {
 	if _, err := svc.Server.Key(); err != nil && !errors.Is(err, db.ErrNotFound) {
 		return err
 	}
+	// Before anything serves Home or changes what is watched.
+	if err := service.StartShowRuns(d); err != nil {
+		return err
+	}
 	maxVideo, cacheCap, err := svc.Server.TranscodeLimits()
 	if err != nil {
 		return err

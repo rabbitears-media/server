@@ -430,6 +430,8 @@ func TestDeletingOwnAccountLeavesNoOrphans(t *testing.T) {
 	}
 	_, err := e.db.Exec(`INSERT INTO default_playlist_given (account_id, key, created_at) VALUES (?, 'new', 0)`, owner)
 	must(t, err)
+	_, err = e.db.Exec(`INSERT INTO show_run_pending (account_id) VALUES (?)`, owner)
+	must(t, err)
 	// A device moving into the household gives it a scope version.
 	_, err = e.db.Exec(`INSERT INTO sync_scope (household_id, version) VALUES (?, 1)`, e.plain.household.ID)
 	must(t, err)

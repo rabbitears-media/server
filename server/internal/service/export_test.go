@@ -78,3 +78,9 @@ var Headline = headline
 func (s *HomeService) ResumingEntry(v station.Viewer, w *watchstate.State) (HomeEntry, bool, error) {
 	return s.resumingEntry(v, w)
 }
+
+// EarlierNextUp exposes the row of HomeService.earlierNextUp.
+func (s *HomeService) EarlierNextUp(v station.Viewer) ([]HomeEntry, error) {
+	row, _, err := s.earlierNextUp(v)
+	return row, err
+}

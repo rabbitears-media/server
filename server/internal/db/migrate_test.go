@@ -128,7 +128,7 @@ var (
 		"playlist_progress", "collection_progress", "show_progress", "identity_evidence_country", "media_request_season", "media_request_requester",
 		"webhook_kind", "extension_nav", "extension_credit", "shown_metadata", "shown_genre", "shown_keyword"}
 	bookTables = []string{"server_info", "sync_clock",
-		"sync_tombstone", "sync_action", "schema_migration", "sync_scope"}
+		"sync_tombstone", "sync_action", "schema_migration", "sync_scope", "show_run_pending"}
 	syncedTables = []string{"account", "account_allow", "adult_link", "chapter", "collection",
 		"collection_movie", "cover", "credit", "download", "edition", "edition_file", "favorite", "favorite_collection", "favorite_playlist", "genre", "household",
 		"household_member", "item", "item_genre", "item_keyword", "item_metadata", "library", "media_file",

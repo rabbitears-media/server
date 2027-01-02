@@ -75,6 +75,8 @@ type HomeEntry struct {
 	Video     *youtube.VideoView
 	Station   *station.Station
 	Airing    Airing
+	// run is the run whose place in Next up the tile has.
+	run *ProgressView
 }
 
 // Home is the viewer's Home on the calendar day, given at midnight UTC,
@@ -293,7 +295,7 @@ func (s *HomeService) nextUp(v station.Viewer, shows, containers []*ProgressView
 		if en.Item == nil && en.Video == nil {
 			continue
 		}
-		en.Container = byItem[it.ID]
+		en.Container, en.run = byItem[it.ID], r
 		seen[it.ID] = true
 		out = append(out, en)
 	}
