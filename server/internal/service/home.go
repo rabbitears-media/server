@@ -118,13 +118,9 @@ func (s *HomeService) Home(v station.Viewer, day time.Time, only []string) ([]Ho
 		var es []HomeEntry
 		switch r.Kind {
 		case HomeNextUp:
-			var played []uid.ID
-			var progress []*watchstate.ShowProgress
-			if played, err = s.watch.PlayedShows(v.ProfileID); err == nil {
-				progress, err = s.showProgress(v, played)
-			}
-			if err == nil {
-				es, err = s.nextUp(v, progress, containers, resuming)
+			var shows []*ProgressView
+			if shows, err = s.playedShows(v); err == nil {
+				es, err = s.nextUp(v, shows, containers, resuming)
 			}
 			err = add(r.Kind, nil, es, err)
 		case HomeOnNow:
@@ -251,47 +247,20 @@ func (s *HomeService) resumingEntry(v station.Viewer, w *watchstate.State) (Home
 	return en, true, nil
 }
 
-// nextUp merges two kinds of tile, latest activity first, at most
-// homeNextUp: each played show at the episode ShowProgress names next,
-// watched or not, so a show watched through and started over has a tile,
-// and each container whose progress is at a next item not in progress.
-// For a show, one with every file missing gives way to the next one after
-// it with a file on disk, and a show at an episode in progress is left
-// out. A show with nothing watched is not played: episodes set back to
-// unwatched keep when they last played. An item in Continue watching or
-// earlier in the row is left out; where a show's tile and a container's
-// would show the same item, the container's takes the show's place.
-func (s *HomeService) nextUp(v station.Viewer, progress []*watchstate.ShowProgress, containers []*ProgressView, resuming []HomeEntry) ([]HomeEntry, error) {
-	type tile struct {
-		at   time.Time
-		show *watchstate.ShowProgress
-		c    *ProgressView
-	}
-	var tiles []tile
-	var ids []uid.ID
-	for _, p := range progress {
-		if p.LastPlayedAt != nil && p.NextEpisodeID != nil && p.Unwatched < p.Episodes {
-			tiles = append(tiles, tile{at: *p.LastPlayedAt, show: p})
-			ids = append(ids, *p.NextEpisodeID)
-		}
-	}
+// nextUp is a tile for each run, of shows and of containers, at a next item
+// not in progress, latest activity first, at most homeNextUp; on a tie the
+// shows come first, each kind in the order given. An item in Continue
+// watching or earlier in the row is left out. One that a container is at
+// too, the latest active of several, is the container's entry, even in the
+// place of a show's run.
+func (s *HomeService) nextUp(v station.Viewer, shows, containers []*ProgressView, resuming []HomeEntry) ([]HomeEntry, error) {
 	byItem := map[uid.ID]*ProgressView{}
 	for _, c := range containers {
-		if c.Status == ProgressNext {
-			tiles = append(tiles, tile{at: c.ActivityAt, c: c})
-			if byItem[c.Row.ItemID] == nil {
-				byItem[c.Row.ItemID] = c
-			}
+		if c.Status == ProgressNext && byItem[c.Row.ItemID] == nil {
+			byItem[c.Row.ItemID] = c
 		}
 	}
-	// progress is by sort title, and containers by activity, which a
-	// stable sort keeps among ties.
-	slices.SortStableFunc(tiles, func(a, b tile) int { return b.at.Compare(a.at) })
-	gone, err := s.files.Unavailable(ids)
-	if err != nil {
-		return nil, err
-	}
-	seen, placed := map[uid.ID]bool{}, map[*ProgressView]bool{}
+	seen := map[uid.ID]bool{}
 	for _, en := range resuming {
 		if en.Item != nil {
 			seen[en.Item.ID] = true
@@ -300,27 +269,17 @@ func (s *HomeService) nextUp(v station.Viewer, progress []*watchstate.ShowProgre
 			seen[en.Video.ID] = true
 		}
 	}
+	runs := slices.Concat(shows, containers)
+	slices.SortStableFunc(runs, func(a, b *ProgressView) int { return b.ActivityAt.Compare(a.ActivityAt) })
 	out := []HomeEntry{}
-	for _, t := range tiles {
+	for _, r := range runs {
 		if len(out) == homeNextUp {
 			break
 		}
-		c := t.c
-		var id *uid.ID
-		if c == nil {
-			if id, err = s.showNext(v, t.show, gone); err != nil {
-				return nil, err
-			}
-			if id != nil && byItem[*id] != nil && !placed[byItem[*id]] {
-				c = byItem[*id]
-			}
-		} else if !placed[c] {
-			id = &c.Row.ItemID
-		}
-		if id == nil || seen[*id] {
+		if r.Status != ProgressNext || seen[r.Row.ItemID] {
 			continue
 		}
-		it, err := s.items.Get(*id)
+		it, err := s.items.Get(r.Row.ItemID)
 		if errors.Is(err, db.ErrNotFound) {
 			continue
 		}
@@ -334,10 +293,8 @@ func (s *HomeService) nextUp(v station.Viewer, progress []*watchstate.ShowProgre
 		if en.Item == nil && en.Video == nil {
 			continue
 		}
-		if c != nil {
-			en.Container, placed[c] = c, true
-		}
-		seen[*id] = true
+		en.Container = byItem[it.ID]
+		seen[it.ID] = true
 		out = append(out, en)
 	}
 	return out, nil
@@ -359,44 +316,6 @@ func (s *HomeService) nextEntry(v station.Viewer, it *item.Item) (HomeEntry, err
 		return HomeEntry{}, err
 	}
 	return en, nil
-}
-
-// showNext is the episode a played show's tile shows: the one p names
-// next, watched or not, or when its files are gone the next one after it
-// with a file on disk, never a special after the show's other episodes;
-// nil for none.
-func (s *HomeService) showNext(v station.Viewer, p *watchstate.ShowProgress, gone map[uid.ID]bool) (*uid.ID, error) {
-	id := p.NextEpisodeID
-	if !gone[*id] {
-		return id, nil
-	}
-	from, err := s.special(*id)
-	if err != nil {
-		return nil, err
-	}
-	// NextEpisode skips what has no file on disk.
-	next, err := s.items.NextEpisode(*id, v.Audience)
-	if err != nil || next == nil {
-		return nil, err
-	}
-	if to, err := s.special(*next); err != nil || to && !from {
-		return nil, err
-	}
-	return next, nil
-}
-
-// special is whether episode id is in season 0 or none, which play order
-// puts last.
-func (s *HomeService) special(id uid.ID) (bool, error) {
-	ep, err := s.items.Get(id)
-	if err != nil || ep.ParentID == nil {
-		return false, err
-	}
-	se, err := s.items.Get(*ep.ParentID)
-	if err != nil {
-		return false, err
-	}
-	return se.SeasonNumber == nil || *se.SeasonNumber == 0, nil
 }
 
 // onNow is the stations the viewer sees with something on air, by name.
