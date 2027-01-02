@@ -21,6 +21,7 @@ import type { WatchStep } from "@rabbit-ears/core/watched";
 import { Art } from "@rabbit-ears/web-ui";
 import { PlayMark } from "../components/browse-tiles";
 import { StationTile } from "../components/station-tile";
+import { DismissMenu, MenuTile } from "../components/tile-menu";
 import { VideoTile } from "../components/youtube-parts";
 import { Section, Tile, WatchDot, WatchedBar } from "../components/tile";
 import { PROGRESSED, touches, useLiveEvents } from "../live";
@@ -232,6 +233,7 @@ function Hero({ cards }: { cards: (Card & { span?: string })[] }) {
               <Link className="btn g" to={featured.detail}>
                 Details
               </Link>
+              <DismissMenu itemId={featured.id} name={featured.head} className="btn g ico" />
             </div>
           </div>
           {featured.done === undefined ? null : <WatchedBar fraction={featured.done} />}
@@ -240,16 +242,18 @@ function Hero({ cards }: { cards: (Card & { span?: string })[] }) {
           <div className="also">
             <span className="label">Also in progress</span>
             {rest.slice(0, 3).map((c) => (
-              <Link key={c.id} className="row-link" to={c.play}>
-                <Art id={c.id} src={c.thumb} kind={c.ph} cls="thumb">
-                  <WatchDot step={c.step} />
-                </Art>
-                <span>
-                  <b>{c.head}</b>
-                  <span className="sub">{c.line}</span>
-                  {c.done === undefined ? null : <WatchedBar fraction={c.done} />}
-                </span>
-              </Link>
+              <MenuTile key={c.id} itemId={c.id} name={c.head}>
+                <Link className="row-link" to={c.play}>
+                  <Art id={c.id} src={c.thumb} kind={c.ph} cls="thumb">
+                    <WatchDot step={c.step} />
+                  </Art>
+                  <span>
+                    <b>{c.head}</b>
+                    <span className="sub">{c.line}</span>
+                    {c.done === undefined ? null : <WatchedBar fraction={c.done} />}
+                  </span>
+                </Link>
+              </MenuTile>
             ))}
           </div>
         ) : null}
@@ -302,37 +306,41 @@ function ContainerTile({ entry, k }: { entry: Entry; k: In }) {
   const span = placeIn(k.p, k.name);
   const id = (v ?? i)!.id;
   return (
-    <Link className="wide" to={playIn(k, id, w)} aria-label={`Play ${name}, ${span}`}>
-      <Art
-        id={id}
-        src={v ? artOf(v.posterUrl) : artKey(i!, true)}
-        kind={v ? "video" : placeholderKind(i!.kind)}
-        cls="w"
-      >
-        <WatchDot step={(v ?? w)?.watchStep ?? 0} />
-        <PlayMark />
-      </Art>
-      <b>{name}</b>
-      <span className="sub">{span}</span>
-    </Link>
+    <MenuTile itemId={id} name={name}>
+      <Link className="wide" to={playIn(k, id, w)} aria-label={`Play ${name}, ${span}`}>
+        <Art
+          id={id}
+          src={v ? artOf(v.posterUrl) : artKey(i!, true)}
+          kind={v ? "video" : placeholderKind(i!.kind)}
+          cls="w"
+        >
+          <WatchDot step={(v ?? w)?.watchStep ?? 0} />
+          <PlayMark />
+        </Art>
+        <b>{name}</b>
+        <span className="sub">{span}</span>
+      </Link>
+    </MenuTile>
   );
 }
 
 function EpisodeTile({ entry }: { entry: Entry }) {
   const { item: e, show, watchState } = entry;
   return (
-    <Link
-      className="wide"
-      to={resumeHref(e!.id, watchState)}
-      aria-label={`Play ${title(show ?? e!)}, ${epCode(e!)} ${epTitle(e!)}`.trim()}
-    >
-      <Art id={e!.id} src={artKey(e!, true)} kind={placeholderKind(e!.kind)} cls="w">
-        <WatchDot step={watchState?.watchStep ?? 0} />
-        <PlayMark />
-      </Art>
-      <b>{title(e!)}</b>
-      <span className="sub">{episodeSubOut(e!, show ? title(show) : e!.showTitle)}</span>
-    </Link>
+    <MenuTile itemId={e!.id} name={title(show ?? e!)}>
+      <Link
+        className="wide"
+        to={resumeHref(e!.id, watchState)}
+        aria-label={`Play ${title(show ?? e!)}, ${epCode(e!)} ${epTitle(e!)}`.trim()}
+      >
+        <Art id={e!.id} src={artKey(e!, true)} kind={placeholderKind(e!.kind)} cls="w">
+          <WatchDot step={watchState?.watchStep ?? 0} />
+          <PlayMark />
+        </Art>
+        <b>{title(e!)}</b>
+        <span className="sub">{episodeSubOut(e!, show ? title(show) : e!.showTitle)}</span>
+      </Link>
+    </MenuTile>
   );
 }
 

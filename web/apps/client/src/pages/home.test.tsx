@@ -1,10 +1,11 @@
 // Home: the hero and its Also in progress, rows playing inside their containers, tile marks,
 // and refreshing only the watching rows when only watching changed.
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
 import { AGGREGATE_MS } from "../live";
-import { acct, calls, item, me, renderApp, shell, ts, until } from "../test-support";
+import { acct, calls, item, me, none, renderApp, shell, ts, until } from "../test-support";
 
 const named = (id: number, kind: string, name: string, extra = {}) =>
   item(id, kind, { parsedTitle: name, metadata: { runtimeMinutes: 100 }, ...extra });
@@ -336,6 +337,58 @@ describe("Home tiles", () => {
     expect(screen.getByRole("link", { name: /Fresh Upload/ }).getAttribute("href")).toBe(
       `/video/${uid(40)}`,
     );
+  });
+});
+
+describe("Dismiss", () => {
+  const HOME = `GET /profiles/${uid(1)}/home`;
+  const dismissal = (id: number) => `DELETE /profiles/${uid(1)}/watch-state/${uid(id)}/position`;
+  const reads = () => calls.filter((c) => c.key === HOME).length;
+
+  it("ends the runs at a Next up tile's episode, and reads Home again", async () => {
+    const u = userEvent.setup();
+    home(
+      [
+        nextUp({
+          item: item(30, "episode", { parsedTitle: "Pilot" }),
+          show: item(31, "show", { parsedTitle: "Next Show" }),
+        }),
+      ],
+      { [dismissal(30)]: none },
+    );
+    await u.click(await screen.findByRole("button", { name: "More for Next Show" }));
+    const before = reads();
+    await u.click(screen.getByRole("menuitem", { name: "Dismiss" }));
+    await waitFor(() => expect(calls.filter((c) => c.key === dismissal(30))).toHaveLength(1));
+    expect(calls.find((c) => c.key === dismissal(30))!.query).toBe("?endRuns=true");
+    await until(() => reads() > before);
+  });
+
+  it("dismisses the hero and the tiles of Also in progress, and a container's Next up tile", async () => {
+    const u = userEvent.setup();
+    home(
+      [
+        watching(
+          { item: named(10, "movie", "Iron Man"), watchState: state(10, 60_000) },
+          { item: named(11, "movie", "Thor"), watchState: state(11, 60_000) },
+        ),
+        nextUp(inPlaylist({ video: video(20, "Talk") })),
+      ],
+      { [dismissal(10)]: none, [dismissal(11)]: none, [dismissal(20)]: none },
+    );
+    await u.click(await screen.findByRole("button", { name: "More for Iron Man" }));
+    await u.click(screen.getByRole("menuitem", { name: "Dismiss" }));
+    await waitFor(() => expect(calls.some((c) => c.key === dismissal(10))).toBe(true));
+    await u.click(screen.getByRole("button", { name: "More for Thor" }));
+    await u.click(
+      within(screen.getByRole("menu", { name: "More for Thor" })).getByRole("menuitem"),
+    );
+    await waitFor(() => expect(calls.some((c) => c.key === dismissal(11))).toBe(true));
+    await u.click(screen.getByRole("button", { name: "More for Talk" }));
+    await u.click(
+      within(screen.getByRole("menu", { name: "More for Talk" })).getByRole("menuitem"),
+    );
+    await waitFor(() => expect(calls.some((c) => c.key === dismissal(20))).toBe(true));
   });
 });
 

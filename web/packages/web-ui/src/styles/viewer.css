@@ -2056,6 +2056,40 @@
     left: 0;
     right: auto;
   }
+  /* A Home tile's More button sits over its top-right, shown on hover or focus where there is hover. */
+  .tilewrap {
+    position: relative;
+    flex: none;
+    min-width: 0;
+  }
+  .tilemore {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+  }
+  .tilemore .btn {
+    height: 32px;
+    background: rgba(0, 0, 0, 0.55);
+  }
+  .tilemore .menu.drop {
+    width: 160px;
+  }
+  @media (hover: hover) {
+    .tilemore {
+      opacity: 0;
+    }
+    .tilewrap:hover .tilemore,
+    .tilewrap:focus-within .tilemore {
+      opacity: 1;
+    }
+  }
+  /* The hero clips what overflows it, so its menu opens upward. */
+  .hero-tile .menu.drop {
+    top: auto;
+    bottom: calc(100% + 6px);
+    left: 0;
+    right: auto;
+  }
   /* A poster's checkbox sits over its top-left, shown on hover or focus where there is hover, and never while selecting. */
   .seltile {
     position: relative;
