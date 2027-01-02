@@ -1169,7 +1169,7 @@ export interface paths {
         post?: never;
         /**
          * Dismiss from in progress, forgetting where to resume.
-         * @description positionMs becomes 0, so the item is no longer in progress anywhere; watched, playCount, lastPlayedAt and editionId stay. Playing it again starts at the beginning. A state not in progress is left as it is.
+         * @description positionMs becomes 0, so the item is no longer in progress anywhere; watched, playCount, lastPlayedAt and editionId stay. Playing it again starts at the beginning. A state not in progress is left as it is. With endRuns it also ends every run of the profile, of a show, a playlist or a collection, whose current item this is, and it works, answering 204, on an item with no resume position or no watch state at all. A run's current item is the one listShowRuns, listPlaylistProgress and listCollectionProgress name for the profile: the row its audience sees, files missing from disk passed over. Watched marks, play counts and last-played times never change, and nothing remembers that the item was dismissed. Health.features lists show-runs.
          */
         delete: operations["dismissWatchState"];
         options?: never;
@@ -1340,7 +1340,10 @@ export interface paths {
          */
         put: operations["putPlaylistProgress"];
         post?: never;
-        /** Clear the profile's progress through the playlist. */
+        /**
+         * Clear the profile's progress through the playlist.
+         * @description With clearPosition it also clears the resume position of the run's current item, as dismissWatchState does, read before the run ends; watched marks, play counts and last-played times never change. Health.features lists show-runs.
+         */
         delete: operations["deletePlaylistProgress"];
         options?: never;
         head?: never;
@@ -1365,7 +1368,10 @@ export interface paths {
          */
         put: operations["putCollectionProgress"];
         post?: never;
-        /** Clear the profile's progress through the collection. */
+        /**
+         * Clear the profile's progress through the collection.
+         * @description With clearPosition it also clears the resume position of the run's current item, as dismissWatchState does, read before the run ends; watched marks, play counts and last-played times never change. Health.features lists show-runs.
+         */
         delete: operations["deleteCollectionProgress"];
         options?: never;
         head?: never;
@@ -1421,7 +1427,7 @@ export interface paths {
         post?: never;
         /**
          * End the profile's run of the show.
-         * @description Watch state stays as it is, resume positions included. Health.features lists show-runs.
+         * @description Watch state stays as it is, resume positions included, unless clearPosition clears the resume position of the run's current item, as dismissWatchState does, read before the run ends; watched marks, play counts and last-played times never change. Health.features lists show-runs.
          */
         delete: operations["deleteShowRun"];
         options?: never;
@@ -10111,6 +10117,8 @@ export interface components {
         CollectionId: components["schemas"]["Id"];
         /** @description When it was cleared, as a device that was offline knows it; a time ahead of the server's is taken as now. Progress that changed later stays, and the answer is still 204. */
         ProgressAt: string;
+        /** @description Also clear the resume position of the run's current item, in the same transaction and as of the same instant. Absent or false, the run ends and every watch state stays as it is. */
+        ClearPosition: boolean;
         WatchTogetherId: components["schemas"]["Id"];
         /** @description The member's latest round trip to the server, in milliseconds, from a request that was not held. Without it the member needs the full second. */
         WatchTogetherRttMs: number;
@@ -11873,8 +11881,10 @@ export interface operations {
     dismissWatchState: {
         parameters: {
             query?: {
-                /** @description When it was dismissed, as a device that was offline knows it; a time ahead of the server's is taken as now. A state that changed later stays, and the answer is still 204. */
+                /** @description When it was dismissed, as a device that was offline knows it; a time ahead of the server's is taken as now. A state or run that changed later stays, and the answer is still 204. */
                 at?: string;
+                /** @description End the runs whose current item this is too. The position is cleared and every run ended in one transaction, and the profile's clients are told of each change. Absent or false, only the position is cleared, as before. */
+                endRuns?: boolean;
             };
             header?: never;
             path: {
@@ -12143,6 +12153,8 @@ export interface operations {
             query?: {
                 /** @description When it was cleared, as a device that was offline knows it; a time ahead of the server's is taken as now. Progress that changed later stays, and the answer is still 204. */
                 at?: components["parameters"]["ProgressAt"];
+                /** @description Also clear the resume position of the run's current item, in the same transaction and as of the same instant. Absent or false, the run ends and every watch state stays as it is. */
+                clearPosition?: components["parameters"]["ClearPosition"];
             };
             header?: never;
             path: {
@@ -12225,6 +12237,8 @@ export interface operations {
             query?: {
                 /** @description When it was cleared, as a device that was offline knows it; a time ahead of the server's is taken as now. Progress that changed later stays, and the answer is still 204. */
                 at?: components["parameters"]["ProgressAt"];
+                /** @description Also clear the resume position of the run's current item, in the same transaction and as of the same instant. Absent or false, the run ends and every watch state stays as it is. */
+                clearPosition?: components["parameters"]["ClearPosition"];
             };
             header?: never;
             path: {
@@ -12337,6 +12351,8 @@ export interface operations {
             query?: {
                 /** @description When it was cleared, as a device that was offline knows it; a time ahead of the server's is taken as now. Progress that changed later stays, and the answer is still 204. */
                 at?: components["parameters"]["ProgressAt"];
+                /** @description Also clear the resume position of the run's current item, in the same transaction and as of the same instant. Absent or false, the run ends and every watch state stays as it is. */
+                clearPosition?: components["parameters"]["ClearPosition"];
             };
             header?: never;
             path: {

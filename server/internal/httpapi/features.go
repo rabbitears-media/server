@@ -17,7 +17,7 @@ var features = map[string]string{
 	"request-events-to-requesters":  "0.63.0", // a request event reaches the profiles that requested it
 	"request-update-if-modified-at": "0.63.0", // updateRequest ifModifiedAt
 	"request-withdraw":              "0.64.0", // deleteRequest withdraw
-	"show-runs":                     "0.65.0", // listShowRuns, getShowRun, putShowRun, deleteShowRun, startPlayback with showId, a progress event's showId, playButton on ShowProgress and SeasonProgress
+	"show-runs":                     "0.65.0", // listShowRuns, getShowRun, putShowRun, deleteShowRun, startPlayback with showId, a progress event's showId, playButton on ShowProgress and SeasonProgress, dismissWatchState endRuns, deletePlaylistProgress, deleteCollectionProgress and deleteShowRun clearPosition
 	"subtitle-mode":                 "0.65.0", // subtitleMode of setProfilePreferences, startPlayback and selectPlaybackTracks
 	"watch-state-filters":           "0.63.0", // listWatchStates itemIds and kind, listShowProgress showIds
 }
