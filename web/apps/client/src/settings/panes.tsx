@@ -290,7 +290,7 @@ export function Playback() {
         <LanguageSelect label="Audio language" field="audioLanguage" blank="File’s default" />
       </Row>
       <Row title="Subtitle language">
-        <LanguageSelect label="Subtitle language" field="subtitleLanguage" blank="Same as audio" />
+        <LanguageSelect label="Subtitle language" field="subtitleLanguage" blank="Default" />
       </Row>
       {health.features?.includes("subtitle-mode") && (
         <Row title={SHOW_SUBTITLES}>

@@ -464,11 +464,7 @@ describe("playback", () => {
     );
     const subs = screen.getByLabelText("Subtitle language") as HTMLSelectElement;
     await waitFor(() =>
-      expect([...subs.options].map((o) => o.textContent)).toEqual([
-        "Same as audio",
-        "English",
-        "French",
-      ]),
+      expect([...subs.options].map((o) => o.textContent)).toEqual(["Default", "English", "French"]),
     );
     expect(subs.value).toBe("fra");
     await userEvent.selectOptions(audio, "jpn");
