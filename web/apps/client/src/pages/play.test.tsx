@@ -1,6 +1,6 @@
 // The player against a mocked API: the session's start and end, its controls and menus, Up next,
 // handoff from another device, and Watch Together's chip, notes and questions.
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Together } from "@rabbit-ears/core/together";
@@ -884,10 +884,54 @@ describe("a show's run", () => {
   });
   const sessionBody = () => calls.find((c) => c.key === "POST /playback/sessions")!.body;
 
-  it("moves with an episode played on its own, and with the next one", async () => {
-    play(`/play/${uid(22)}`, episodeRoutes());
+  const following = (itemId: number, extra = {}) => ({
+    [`GET /profiles/${uid(1)}/up-next/${uid(itemId)}`]: {
+      itemId: uid(23),
+      kind: "episode",
+      title: "T23",
+      item: item(23, "episode", { showId: uid(10) }),
+      ...extra,
+    },
+  });
+
+  it("moves with an episode the show's or a season's button starts", async () => {
+    play(`/play/${uid(22)}?show=${uid(10)}`, episodeRoutes());
     await started();
     expect(sessionBody()).toMatchObject({ itemId: uid(22), showId: uid(10) });
+  });
+
+  it("stays out of an episode played on its own", async () => {
+    play(`/play/${uid(22)}`, episodeRoutes());
+    await started();
+    expect(sessionBody()).not.toHaveProperty("showId");
+  });
+
+  it("carries the intent to the episode that follows in the sitting, and only then", async () => {
+    play(`/play/${uid(22)}?show=${uid(10)}`, episodeRoutes(following(22)));
+    await until(() => screen.queryByRole("button", { name: "Next" }));
+    await started();
+    act(() => void screen.getByRole("button", { name: "Next" }).click());
+    await waitFor(() =>
+      expect(location.pathname + location.search).toBe(`/play/${uid(23)}?show=${uid(10)}`),
+    );
+    cleanup();
+    calls.length = 0;
+    play(`/play/${uid(22)}`, episodeRoutes(following(22)));
+    await until(() => screen.queryByRole("button", { name: "Next" }));
+    await started();
+    act(() => void screen.getByRole("button", { name: "Next" }).click());
+    await waitFor(() => expect(location.pathname + location.search).toBe(`/play/${uid(23)}`));
+  });
+
+  it("does not carry it to an episode of another show", async () => {
+    play(
+      `/play/${uid(22)}?show=${uid(10)}`,
+      episodeRoutes(following(22, { item: item(23, "episode", { showId: uid(99) }) })),
+    );
+    await until(() => screen.queryByRole("button", { name: "Next" }));
+    await started();
+    act(() => void screen.getByRole("button", { name: "Next" }).click());
+    await waitFor(() => expect(location.pathname + location.search).toBe(`/play/${uid(23)}`));
   });
 
   it("stays out of a playlist's play, a shuffle and a movie", async () => {

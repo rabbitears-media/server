@@ -340,6 +340,23 @@ describe("Home tiles", () => {
   });
 });
 
+describe("episodes on Home", () => {
+  it("play on their own, moving no show's run", async () => {
+    const episode = (id: number) => item(id, "episode", { parsedTitle: `E${id}`, showId: uid(31) });
+    const show = item(31, "show", { parsedTitle: "Some Show" });
+    home([
+      watching({ item: episode(30), show, watchState: state(30, 60_000) }),
+      nextUp({ item: episode(32), show }),
+    ]);
+    expect((await screen.findByRole("link", { name: "Resume" })).getAttribute("href")).toBe(
+      `/play/${uid(30)}`,
+    );
+    expect(screen.getByRole("link", { name: /^Play Some Show/ }).getAttribute("href")).toBe(
+      `/play/${uid(32)}`,
+    );
+  });
+});
+
 describe("Dismiss", () => {
   const HOME = `GET /profiles/${uid(1)}/home`;
   const dismissal = (id: number) => `DELETE /profiles/${uid(1)}/watch-state/${uid(id)}/position`;

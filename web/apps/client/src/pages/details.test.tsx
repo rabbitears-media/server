@@ -550,7 +550,7 @@ describe("show page", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Signal Hour (2019)" }),
     ).toBeTruthy();
-    expect(hrefOf("Continue")).toBe(`/play/${uid(32)}`);
+    expect(hrefOf("Continue")).toBe(`/play/${uid(32)}?show=${uid(20)}`);
     expect(screen.getByText("S1 E2").closest(".span1")!.textContent).toBe("S1 E2 · Pilot 2");
     expect(screen.getByText("2 seasons")).toBeTruthy();
     const seasons = within(screen.getByRole("region", { name: "Seasons" })).getAllByRole("link");
@@ -571,7 +571,7 @@ describe("show page", () => {
     cleanup();
     tv([ws(31, { watched: true })], {}, 31, "all_watched");
     expect(await screen.findByRole("link", { name: "Rewatch" })).toBeTruthy();
-    expect(hrefOf("Rewatch")).toBe(`/play/${uid(31)}`);
+    expect(hrefOf("Rewatch")).toBe(`/play/${uid(31)}?show=${uid(20)}`);
   });
 
   it("marks each season by its step in the show's progress", async () => {
@@ -709,7 +709,7 @@ describe("season page", () => {
     ]);
     expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual([null, "true", null]);
     expect(rows[1].getAttribute("href")).toBe(`/episode/${uid(32)}`);
-    expect(hrefOf("Continue")).toBe(`/play/${uid(32)}`);
+    expect(hrefOf("Continue")).toBe(`/play/${uid(32)}?show=${uid(20)}`);
   });
 
   it("says Start or Rewatch by the season's own state", async () => {
@@ -718,7 +718,7 @@ describe("season page", () => {
     cleanup();
     open([], { [`GET ${P}/show-progress/${uid(20)}`]: progress(0, 0, 100, 31, "all_watched") });
     expect(await screen.findByRole("link", { name: "Rewatch" })).toBeTruthy();
-    expect(hrefOf("Rewatch")).toBe(`/play/${uid(31)}`);
+    expect(hrefOf("Rewatch")).toBe(`/play/${uid(31)}?show=${uid(20)}`);
   });
 
   it("dismisses the show's run from More while the run is in the season", async () => {

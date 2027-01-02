@@ -70,8 +70,8 @@ const DISMISSIBLE: MoreKind[] = [...ITEM, "show", "season"];
 /**
  * The sections of a More menu, in order: a collection's progress rows while it has progress;
  * Start over while an item is in progress and Dismiss while it is or a show or season has a run,
- * with a movie's Edition between them, then Watch together; Go to, then Add to playlist and Add to station; For, for an adult. Sections
- * with no row are left out.
+ * with a movie's Edition between them, then Watch together; Go to, then Add to playlist and Add
+ * to station; For, for an adult. Sections with no row are left out.
  */
 export function layout(kind: MoreKind, f: MoreFlags): MoreRow[][] {
   const sections: MoreRow[][] = [

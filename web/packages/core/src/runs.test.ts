@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { API_BASE, createApi } from "./api";
 import { calls, mockFetch, none } from "./test-support";
-import { containerState, endShowRun, firstUnwatched, firstUnwatchedRow, runVerb } from "./runs";
+import {
+  containerState,
+  endShowRun,
+  firstUnwatched,
+  firstUnwatchedRow,
+  runVerb,
+  showHref,
+} from "./runs";
 import type { Progress } from "./progress";
 
 const progress = (status: Progress["status"]): Progress => ({
@@ -44,6 +51,13 @@ describe("containerState", () => {
     expect(containerState(undefined, { total: 0, unwatched: 0 })).toBe("none_watched");
     expect(containerState(undefined, { total: 5 })).toBeUndefined();
     expect(containerState(progress("next"), { total: 5 })).toBe("active_run");
+  });
+});
+
+describe("showHref", () => {
+  it("adds the show to a play href, after an edition if it has one", () => {
+    expect(showHref("/play/e1", "s1")).toBe("/play/e1?show=s1");
+    expect(showHref("/play/e1?edition=d1", "s1")).toBe("/play/e1?edition=d1&show=s1");
   });
 });
 

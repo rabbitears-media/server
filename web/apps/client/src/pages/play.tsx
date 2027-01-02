@@ -8,6 +8,7 @@ import { ApiError, ok, type Schemas } from "@rabbit-ears/core";
 import { showOf, upNext, type Item } from "@rabbit-ears/core/data";
 import { clock } from "@rabbit-ears/core/format";
 import { containerLine, startHref, type Container } from "@rabbit-ears/core/progress";
+import { showHref } from "@rabbit-ears/core/runs";
 import { findTogether } from "@rabbit-ears/core/together";
 import { Dialog } from "@rabbit-ears/web-ui";
 import { elsewhere, moveHere, type Handoff, type Session } from "../player/handoff";
@@ -111,6 +112,9 @@ function PlayScreen({ itemId, query }: { itemId: string; query: URLSearchParams 
         : collectionId
           ? { kind: "collection", id: collectionId }
           : undefined;
+      // Only the Play button of a show or season, and what follows in its sitting, names the show
+      // whose run moves; a container's or a shuffle's play moves that one's.
+      const showId = !container && fromRun === null ? query.get("show") || undefined : undefined;
       const next = tg
         ? undefined
         : fromRun !== null
@@ -121,14 +125,13 @@ function PlayScreen({ itemId, query }: { itemId: string; query: URLSearchParams 
                   ? startHref({ kind: "playlist", id: playlistId }, up.itemId, up.index)
                   : up.collectionId
                     ? startHref({ kind: "collection", id: up.collectionId }, up.itemId)
-                    : `/play/${up.itemId}`,
+                    : showId && up.item?.showId === showId
+                      ? showHref(`/play/${up.itemId}`, showId)
+                      : `/play/${up.itemId}`,
               title: up.title,
               line:
                 container && (await containerLine(session, container, up).catch(() => undefined)),
             };
-      // An episode played on its own, or on to the next of its show, moves the show's run; a
-      // container's or a shuffle's play moves that one's.
-      const showId = !container && fromRun === null ? item?.showId : undefined;
       const audioTrackId = query.get("audio") ?? undefined;
       // A Watch together always plays the default edition.
       const editionId = tg ? undefined : (row?.editionId ?? (query.get("edition") || undefined));

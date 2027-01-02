@@ -20,7 +20,7 @@ import {
 } from "@rabbit-ears/core/data";
 import { resumeHref } from "@rabbit-ears/core/editions";
 import { join, left, plural, runtime, seasonSub } from "@rabbit-ears/core/format";
-import { runVerb } from "@rabbit-ears/core/runs";
+import { runVerb, showHref } from "@rabbit-ears/core/runs";
 import { Art } from "@rabbit-ears/web-ui";
 import { ActionRow, PlayLink, PlaySpan, ShuffleButton } from "../components/action-row";
 import { AddToPlaylist, AddToStation } from "../components/add-to-playlist";
@@ -98,7 +98,7 @@ export default function ShowPage() {
             play={
               next && (
                 <PlayLink
-                  to={resumeHref(next.id, w)}
+                  to={showHref(resumeHref(next.id, w), s.id)}
                   label={runVerb(progress.playButton?.state) ?? "Play"}
                   together={tg}
                 />

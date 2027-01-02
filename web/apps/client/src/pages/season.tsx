@@ -16,7 +16,7 @@ import {
 } from "@rabbit-ears/core/data";
 import { resumeHref } from "@rabbit-ears/core/editions";
 import { join, plural, runtime } from "@rabbit-ears/core/format";
-import { runVerb } from "@rabbit-ears/core/runs";
+import { runVerb, showHref } from "@rabbit-ears/core/runs";
 import { Art, MenuItem } from "@rabbit-ears/web-ui";
 import { ActionRow, PlayLink, PlaySpan, ShuffleButton } from "../components/action-row";
 import { AddToPlaylist, AddToStation } from "../components/add-to-playlist";
@@ -85,7 +85,7 @@ export default function SeasonPage() {
             play={
               next && (
                 <PlayLink
-                  to={resumeHref(next.id, ws.get(next.id))}
+                  to={showHref(resumeHref(next.id, ws.get(next.id)), sh.id)}
                   label={runVerb(button?.state) ?? "Play"}
                   together={tg}
                 />

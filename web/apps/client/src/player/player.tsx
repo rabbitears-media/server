@@ -1340,7 +1340,8 @@ export function Player({
           remote = false;
           if (at === undefined) return goBack();
           if (live) return live.retune();
-          void navigate(`/play/${p.itemId}?pos=${Math.round(at)}`, { replace: true });
+          const show = p.showId ? `&show=${p.showId}` : "";
+          void navigate(`/play/${p.itemId}?pos=${Math.round(at)}${show}`, { replace: true });
         },
         reload: (s, at) => ((pb.stream = s), void attach(s, at)),
       }),

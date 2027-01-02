@@ -31,6 +31,10 @@ export function containerState(
   return unwatched <= 0 ? "all_watched" : "partly_watched";
 }
 
+/** The play href with the show whose run its Play starts or moves, which the player sends as showId. */
+export const showHref = (href: string, showId: string) =>
+  `${href}${href.includes("?") ? "&" : "?"}show=${showId}`;
+
 /** The index of the first of ids, a row each time it appears, not in watched; 0 when every one is. */
 export const firstUnwatched = (ids: readonly string[], watched: ReadonlySet<string>) =>
   Math.max(
