@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "@rabbit-ears/core/uid";
-import { acct, calls, me, none, page, renderApp, shell } from "../test-support";
+import { acct, calls, health, me, none, page, renderApp, shell } from "../test-support";
 
 const rows = [
   { kind: "next_up", enabled: true },
@@ -465,7 +465,7 @@ describe("playback", () => {
     const subs = screen.getByLabelText("Subtitle language") as HTMLSelectElement;
     await waitFor(() =>
       expect([...subs.options].map((o) => o.textContent)).toEqual([
-        "Forced only",
+        "Same as audio",
         "English",
         "French",
       ]),
@@ -475,6 +475,37 @@ describe("playback", () => {
     await waitFor(() =>
       expect(saved(`PUT /profiles/${uid(1)}/preferences`)).toEqual([{ audioLanguage: "jpn" }]),
     );
+  });
+
+  it("picks when to show subtitles, as labels alone, from the profile's own", async () => {
+    open("/settings/playback", { account: { subtitleMode: "never" }, ...put });
+    const mode = (await screen.findByLabelText("Show subtitles")) as HTMLSelectElement;
+    expect([...mode.options].map((o) => o.textContent)).toEqual([
+      "Always",
+      "For foreign speech",
+      "Never",
+    ]);
+    expect(mode.value).toBe("never");
+    expect(mode.closest(".row")!.querySelector(".sub")).toBeNull();
+    const order = [...document.querySelectorAll(".row b")].map((b) => b.textContent);
+    expect(order.indexOf("Show subtitles")).toBe(order.indexOf("Subtitle language") + 1);
+    await userEvent.selectOptions(mode, "always");
+    await waitFor(() =>
+      expect(saved(`PUT /profiles/${uid(1)}/preferences`)).toEqual([{ subtitleMode: "always" }]),
+    );
+  });
+
+  it("shows subtitles for foreign speech until the profile says otherwise", async () => {
+    open("/settings/playback", put);
+    expect(((await screen.findByLabelText("Show subtitles")) as HTMLSelectElement).value).toBe(
+      "foreign",
+    );
+  });
+
+  it("leaves out Show subtitles on a server that cannot set it", async () => {
+    open("/settings/playback", { "GET /health": { ...health, features: [] }, ...put });
+    await screen.findByLabelText("Subtitle language");
+    expect(screen.queryByLabelText("Show subtitles")).toBeNull();
   });
 
   it("still lets the profile's own language show when the library's cannot be read", async () => {

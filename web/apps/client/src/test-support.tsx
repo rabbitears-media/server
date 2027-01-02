@@ -16,7 +16,7 @@ export const health = {
   version: "1.0.0",
   setupRequired: false,
   serverName: "Den",
-  features: ["watch-state-filters"],
+  features: ["watch-state-filters", "subtitle-mode"],
 };
 
 export const acct = (id: number, name: string, kind = "adult", extra = {}) => ({

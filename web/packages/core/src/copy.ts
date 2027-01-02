@@ -8,6 +8,13 @@ export const MARK_UNWATCHED = "Mark as unwatched";
 export const TRY_AGAIN = "Try again";
 export const NEXT_UP = "Next up";
 export const CONTINUE_WATCHING = "Continue watching";
+export const SHOW_SUBTITLES = "Show subtitles";
+/** The profile's subtitle modes, as Account.subtitleMode names them, and what each is called. */
+export const SUBTITLE_MODES = {
+  always: "Always",
+  foreign: "For foreign speech",
+  never: "Never",
+} as const;
 
 /** How long a search box waits after the last keystroke before it searches. */
 export const SEARCH_DEBOUNCE_MS = 300;

@@ -11,6 +11,8 @@ describe("copy", () => {
       TRY_AGAIN: "Try again",
       NEXT_UP: "Next up",
       CONTINUE_WATCHING: "Continue watching",
+      SHOW_SUBTITLES: "Show subtitles",
+      SUBTITLE_MODES: { always: "Always", foreign: "For foreign speech", never: "Never" },
       SEARCH_DEBOUNCE_MS: 300,
     });
   });

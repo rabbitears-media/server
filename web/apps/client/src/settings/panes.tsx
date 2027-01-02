@@ -1,7 +1,7 @@
 // The panes that set one thing at a time: Browsing, Playback, This device, What's new.
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CONTINUE_WATCHING, NEXT_UP } from "@rabbit-ears/core/copy";
+import { CONTINUE_WATCHING, NEXT_UP, SHOW_SUBTITLES, SUBTITLE_MODES } from "@rabbit-ears/core/copy";
 import { ok, type Schemas } from "@rabbit-ears/core";
 import { language, possessive } from "@rabbit-ears/core/format";
 import { day } from "@rabbit-ears/core/changelog";
@@ -184,6 +184,31 @@ function LanguageSelect({
   );
 }
 
+function SubtitleModeSelect() {
+  const { profile } = useSession();
+  const { save } = usePrefs();
+  const own = profile.subtitleMode ?? "foreign";
+  const [value, setValue] = useState(own);
+  return (
+    <select
+      className="in"
+      aria-label={SHOW_SUBTITLES}
+      value={value}
+      onChange={(e) => {
+        const m = e.target.value as Schemas["SubtitleMode"];
+        setValue(m);
+        void save({ subtitleMode: m }).then((saved) => saved || setValue(own));
+      }}
+    >
+      {(Object.keys(SUBTITLE_MODES) as Schemas["SubtitleMode"][]).map((m) => (
+        <option key={m} value={m}>
+          {SUBTITLE_MODES[m]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 const SKIP_SECONDS: Schemas["SkipSeconds"][] = [10, 20, 30, 60];
 
 function SkipSelect({
@@ -249,7 +274,7 @@ function SegmentSelect({ label, kind }: { label: string; kind: Segment["kind"] }
 }
 
 export function Playback() {
-  const { me, profile } = useSession();
+  const { me, profile, health } = useSession();
   const { save } = usePrefs();
   return (
     <>
@@ -264,12 +289,14 @@ export function Playback() {
       <Row title="Audio language" text="Plays a title’s audio in this language when it has it.">
         <LanguageSelect label="Audio language" field="audioLanguage" blank="File’s default" />
       </Row>
-      <Row
-        title="Subtitle language"
-        text="Shows subtitles in this language when the audio is in another, and its forced subtitles when not."
-      >
-        <LanguageSelect label="Subtitle language" field="subtitleLanguage" blank="Forced only" />
+      <Row title="Subtitle language">
+        <LanguageSelect label="Subtitle language" field="subtitleLanguage" blank="Same as audio" />
       </Row>
+      {health.features?.includes("subtitle-mode") && (
+        <Row title={SHOW_SUBTITLES}>
+          <SubtitleModeSelect />
+        </Row>
+      )}
       <Row title="Skip forward" text="How far the player’s forward button and → jump.">
         <SkipSelect label="Skip forward" field="skipForwardSeconds" />
       </Row>
