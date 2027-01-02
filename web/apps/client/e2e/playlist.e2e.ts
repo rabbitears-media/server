@@ -82,7 +82,7 @@ test("a movies playlist holds its movies in order and plays from its first", asy
     await page.goto(`/playlist/${list.id}`);
     await expect(page.getByRole("heading", { name: "Double feature" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Entries" }).locator(".qrow")).toHaveCount(2);
-    const play = page.getByRole("main").getByRole("link", { name: "Play", exact: true });
+    const play = page.getByRole("main").getByRole("link", { name: "Start", exact: true });
     expect(await play.getAttribute("href")).toMatch(playHref);
   } finally {
     await list.remove();
@@ -104,7 +104,7 @@ test("a tv playlist holds a show as one row", async ({ page, request }) => {
     const entries = page.getByRole("region", { name: "Entries" });
     await expect(entries.locator(".qrow")).toHaveCount(1);
     await expect(entries).toContainText("Signal Hour");
-    const play = page.getByRole("main").getByRole("link", { name: "Play", exact: true });
+    const play = page.getByRole("main").getByRole("link", { name: "Start", exact: true });
     expect(await play.getAttribute("href")).toMatch(playHref);
   } finally {
     await list.remove();
