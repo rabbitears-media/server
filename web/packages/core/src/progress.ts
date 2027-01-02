@@ -76,10 +76,21 @@ export async function moveProgress(
       );
 }
 
-export const clearProgress = (ctx: Ctx, c: Container) =>
-  c.kind === "playlist"
-    ? ok(ctx.api.DELETE("/profiles/{profileId}/playlists/{playlistId}/progress", pl(ctx, c)))
-    : ok(ctx.api.DELETE("/profiles/{profileId}/collections/{collectionId}/progress", co(ctx, c)));
+/** Ends the container's run; clearPosition also clears the resume position of its current item. */
+export const clearProgress = (ctx: Ctx, c: Container, clearPosition = false) => {
+  const query = { clearPosition: clearPosition || undefined };
+  return c.kind === "playlist"
+    ? ok(
+        ctx.api.DELETE("/profiles/{profileId}/playlists/{playlistId}/progress", {
+          params: { ...pl(ctx, c).params, query },
+        }),
+      )
+    : ok(
+        ctx.api.DELETE("/profiles/{profileId}/collections/{collectionId}/progress", {
+          params: { ...co(ctx, c).params, query },
+        }),
+      );
+};
 
 /**
  * What the player's Up next card says of the container it continues: the place of the next row

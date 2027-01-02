@@ -2,8 +2,17 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { API_BASE, createApi } from "./api";
 import type { Item } from "./data";
-import { calls, mockFetch } from "./test-support";
-import { containerStep, stepLabel, stepsOf, titleStep, watchIcon, watchStatus } from "./watched";
+import { calls, mockFetch, none } from "./test-support";
+import {
+  containerStep,
+  dismissItem,
+  offersWatched,
+  stepLabel,
+  stepsOf,
+  titleStep,
+  watchIcon,
+  watchStatus,
+} from "./watched";
 
 // The server's cases, which every client's tests check.
 const vectors = JSON.parse(
@@ -141,5 +150,38 @@ describe("stepsOf", () => {
   it("reads nothing a kind it is not given needs", async () => {
     await stepsOf(ctx(["watch-state-filters"]), [movie]);
     expect(sent()).toEqual(["GET /watch-state?itemIds=m1&limit=200&offset=0"]);
+  });
+});
+
+describe("offersWatched", () => {
+  it("offers Mark as watched to a title with a resume position, watched before or not", () => {
+    expect(offersWatched(100, 5000)).toBe(true);
+    expect(offersWatched(40, 5000)).toBe(true);
+  });
+
+  it("offers the opposite of the mark to a title with no position", () => {
+    expect(offersWatched(0)).toBe(true);
+    expect(offersWatched(0, 0)).toBe(true);
+    expect(offersWatched(60, 0)).toBe(true);
+    expect(offersWatched(100)).toBe(false);
+    expect(offersWatched(100, 0)).toBe(false);
+  });
+});
+
+describe("dismissItem", () => {
+  const P = "/profiles/p1";
+  const ctx = () => ({
+    api: createApi({
+      baseUrl: `http://x${API_BASE}`,
+      fetch: mockFetch({ [`DELETE ${P}/watch-state/m1/position`]: none }),
+    }),
+    profile: { id: "p1" },
+  });
+  beforeEach(() => void (calls.length = 0));
+
+  it("forgets the position, and with endRuns ends the runs at the item", async () => {
+    await dismissItem(ctx(), "m1", true);
+    await dismissItem(ctx(), "m1");
+    expect(calls.map((c) => c.query)).toEqual(["?endRuns=true", ""]);
   });
 });

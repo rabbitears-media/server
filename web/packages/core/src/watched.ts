@@ -33,6 +33,12 @@ export function containerStep({ total, watched, started }: Counts): WatchStep {
   return partly(Math.max(watched, 0), total);
 }
 
+/**
+ * Whether the watched toggle of a title marks it watched: always while it has a resume position,
+ * watched before or not, else while it is not watched. It offers the opposite otherwise.
+ */
+export const offersWatched = (step: WatchStep, positionMs = 0) => positionMs > 0 || step < 100;
+
 const WATCH_ICONS = {
   0: "circle-filled",
   5: "circle-wedge-5",
@@ -125,5 +131,19 @@ export const markWatched = (ctx: ViewerCtx, itemIds: string[], watched: boolean)
     ctx.api.PUT("/profiles/{profileId}/watch-state/batch", {
       params: { path: { profileId: ctx.profile.id } },
       body: { itemIds, watched },
+    }),
+  );
+
+/**
+ * Forgets an item's resume position, keeping its watched mark. endRuns also ends every run
+ * whose current item it is, a server that lists show-runs in Health.features taking it.
+ */
+export const dismissItem = (ctx: ViewerCtx, itemId: string, endRuns = false) =>
+  ok(
+    ctx.api.DELETE("/profiles/{profileId}/watch-state/{itemId}/position", {
+      params: {
+        path: { profileId: ctx.profile.id, itemId },
+        query: { endRuns: endRuns || undefined },
+      },
     }),
   );
