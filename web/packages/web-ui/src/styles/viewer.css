@@ -2083,12 +2083,11 @@
       opacity: 1;
     }
   }
-  /* The hero clips what overflows it, so its menu opens upward. */
+  /* The hero clips what overflows it, so its menu opens upward, within it. */
   .hero-tile .menu.drop {
     top: auto;
     bottom: calc(100% + 6px);
-    left: 0;
-    right: auto;
+    width: 160px;
   }
   /* A poster's checkbox sits over its top-left, shown on hover or focus where there is hover, and never while selecting. */
   .seltile {
