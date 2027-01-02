@@ -936,6 +936,33 @@ func TestMigrationLeavesEveryProfileLanguageBlank(t *testing.T) {
 	}
 }
 
+// subtitleModeVersion is the migration that adds account.subtitle_mode.
+const subtitleModeVersion = 54
+
+func TestMigrationGivesEveryProfileTheForeignSubtitleMode(t *testing.T) {
+	d := open(t)
+	if err := db.MigrateTo(d, subtitleModeVersion-1); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, d, `INSERT INTO account (id, kind, email, name, created_at, modified_at) VALUES (?, 'adult', 'a@x', 'A', 1, 1)`, uid.N(1))
+	if err := db.MigrateTo(d, subtitleModeVersion); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings1(t, d, `SELECT subtitle_mode FROM account`); !slices.Equal(got, []string{"foreign"}) {
+		t.Errorf("an existing profile has %v, want foreign", got)
+	}
+	for _, bad := range []string{"", "Always", "off"} {
+		if _, err := d.Exec(`UPDATE account SET subtitle_mode = ?`, bad); err == nil {
+			t.Errorf("subtitle_mode = %q is allowed", bad)
+		}
+	}
+	for _, ok := range []string{"always", "foreign", "never"} {
+		if _, err := d.Exec(`UPDATE account SET subtitle_mode = ?`, ok); err != nil {
+			t.Errorf("subtitle_mode = %s: %v", ok, err)
+		}
+	}
+}
+
 func TestMigrationShowsEveryAdultsGravatar(t *testing.T) {
 	d := open(t)
 	if err := db.MigrateTo(d, 43); err != nil {

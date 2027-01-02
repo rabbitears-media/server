@@ -91,11 +91,14 @@ type Account struct {
 	// and credits, each a Skip constant; Create stores SkipButton for empty.
 	IntroSkip   string
 	CreditsSkip string
-	RevokedAt   *time.Time
-	CreatedAt   time.Time
-	ModifiedAt  time.Time
-	CreatedBy   *uid.ID
-	ModifiedBy  *uid.ID
+	// SubtitleMode is one of the Subtitles constants; Create stores
+	// SubtitlesForeign for empty.
+	SubtitleMode string
+	RevokedAt    *time.Time
+	CreatedAt    time.Time
+	ModifiedAt   time.Time
+	CreatedBy    *uid.ID
+	ModifiedBy   *uid.ID
 }
 
 // Pending reports an adult who has not yet accepted their join link.
@@ -117,7 +120,7 @@ func New(d db.DBTX) *Repo { return &Repo{d} }
 
 const cols = `id, kind, email, name, is_admin, household_id, password_hash, birthday, pin_hash, pin_failures, pin_locked_until,
 	filter_mode, movie_ceiling, tv_ceiling, color, hide_kids_content, no_autoplay, no_gravatar, skip_forward_seconds,
-	skip_back_seconds, audio_language, subtitle_language, intro_skip, credits_skip, revoked_at, created_at, modified_at, created_by, modified_by`
+	skip_back_seconds, audio_language, subtitle_language, intro_skip, credits_skip, subtitle_mode, revoked_at, created_at, modified_at, created_by, modified_by`
 
 func scan(s db.Scanner) (*Account, error) {
 	var a Account
@@ -125,7 +128,7 @@ func scan(s db.Scanner) (*Account, error) {
 	var locked, revoked sql.NullInt64
 	var created, modified int64
 	if err := s.Scan(&a.ID, &a.Kind, &email, &a.Name, &a.IsAdmin, &a.HouseholdID, &pw, &bday, &pin, &a.PINFailures, &locked,
-		&a.FilterMode, &movie, &tv, &color, &a.HideKidsContent, &a.NoAutoplay, &a.NoGravatar, &a.SkipForwardSeconds, &a.SkipBackSeconds, &audioLang, &subLang, &a.IntroSkip, &a.CreditsSkip, &revoked, &created, &modified, &a.CreatedBy, &a.ModifiedBy); err != nil {
+		&a.FilterMode, &movie, &tv, &color, &a.HideKidsContent, &a.NoAutoplay, &a.NoGravatar, &a.SkipForwardSeconds, &a.SkipBackSeconds, &audioLang, &subLang, &a.IntroSkip, &a.CreditsSkip, &a.SubtitleMode, &revoked, &created, &modified, &a.CreatedBy, &a.ModifiedBy); err != nil {
 		return nil, db.Wrap(err)
 	}
 	a.Email, a.PasswordHash, a.PINHash, a.MovieCeiling, a.TVCeiling = email.String, pw.String, pin.String, movie.String, tv.String
@@ -152,7 +155,7 @@ func (a *Account) args() []any {
 	return []any{a.Kind, db.NullStr(strings.TrimSpace(a.Email)), a.Name, a.IsAdmin, a.HouseholdID, db.NullStr(a.PasswordHash), bday,
 		db.NullStr(a.PINHash), a.PINFailures, db.NullMs(a.PINLockedUntil), mode, db.NullStr(a.MovieCeiling), db.NullStr(a.TVCeiling),
 		db.NullStr(a.Color), a.HideKidsContent, a.NoAutoplay, a.NoGravatar, a.SkipForwardSeconds, a.SkipBackSeconds,
-		db.NullStr(a.AudioLanguage), db.NullStr(a.SubtitleLanguage), a.IntroSkip, a.CreditsSkip, db.NullMs(a.RevokedAt)}
+		db.NullStr(a.AudioLanguage), db.NullStr(a.SubtitleLanguage), a.IntroSkip, a.CreditsSkip, a.SubtitleMode, db.NullMs(a.RevokedAt)}
 }
 
 // Create inserts a, minting its ID unless set, and fills the audit fields.
@@ -186,10 +189,13 @@ func (r *Repo) Create(a *Account, by *uid.ID) error {
 	if a.CreditsSkip == "" {
 		a.CreditsSkip = SkipButton
 	}
+	if a.SubtitleMode == "" {
+		a.SubtitleMode = SubtitlesForeign
+	}
 	_, err := r.d.Exec(`INSERT INTO account (kind, email, name, is_admin, household_id, password_hash, birthday, pin_hash, pin_failures,
 		pin_locked_until, filter_mode, movie_ceiling, tv_ceiling, color, hide_kids_content, no_autoplay, no_gravatar, skip_forward_seconds,
-		skip_back_seconds, audio_language, subtitle_language, intro_skip, credits_skip, revoked_at, created_at, modified_at, created_by, modified_by, id)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		skip_back_seconds, audio_language, subtitle_language, intro_skip, credits_skip, subtitle_mode, revoked_at, created_at, modified_at, created_by, modified_by, id)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		append(a.args(), db.Ms(now), db.Ms(now), by, by, a.ID)...)
 	return db.Wrap(err)
 }
@@ -219,12 +225,12 @@ func (r *Repo) Update(a *Account, by *uid.ID) error {
 	if moved {
 		return db.ExecOne(r.d, `UPDATE account SET kind=?, email=?, name=?, is_admin=?, household_id=?, password_hash=?, birthday=?, pin_hash=?,
 			pin_failures=?, pin_locked_until=?, filter_mode=?, movie_ceiling=?, tv_ceiling=?, color=?, hide_kids_content=?, no_autoplay=?, no_gravatar=?,
-			skip_forward_seconds=?, skip_back_seconds=?, audio_language=?, subtitle_language=?, intro_skip=?, credits_skip=?, revoked_at=?, modified_at=?, modified_by=? WHERE id=?`,
+			skip_forward_seconds=?, skip_back_seconds=?, audio_language=?, subtitle_language=?, intro_skip=?, credits_skip=?, subtitle_mode=?, revoked_at=?, modified_at=?, modified_by=? WHERE id=?`,
 			append(args, db.Ms(a.ModifiedAt), by, a.ID)...)
 	}
 	return db.ExecOne(r.d, `UPDATE account SET kind=?, name=?, is_admin=?, password_hash=?, birthday=?, pin_hash=?,
 		pin_failures=?, pin_locked_until=?, filter_mode=?, movie_ceiling=?, tv_ceiling=?, color=?, hide_kids_content=?, no_autoplay=?, no_gravatar=?,
-		skip_forward_seconds=?, skip_back_seconds=?, audio_language=?, subtitle_language=?, intro_skip=?, credits_skip=?, revoked_at=?, modified_at=?, modified_by=? WHERE id=?`,
+		skip_forward_seconds=?, skip_back_seconds=?, audio_language=?, subtitle_language=?, intro_skip=?, credits_skip=?, subtitle_mode=?, revoked_at=?, modified_at=?, modified_by=? WHERE id=?`,
 		append(append([]any{args[0], args[2], args[3]}, args[5:]...), db.Ms(a.ModifiedAt), by, a.ID)...)
 }
 
