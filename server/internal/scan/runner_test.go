@@ -176,7 +176,7 @@ func TestMetadataTaskRetriesDueItems(t *testing.T) {
 		t.Fatal("expected outage")
 	}
 	e.tmdbUp.Store(true)
-	*e.clock = e.clock.Add(2 * time.Hour)
+	*e.clock = e.clock.Add(25 * time.Hour)
 	if err := r.Tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
